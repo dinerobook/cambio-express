@@ -20,6 +20,9 @@ written off too, and the P&L lost the money twice.
 * A row tagged ``returned_check`` with no check linked still needs a
   person: the check is missing from Returned checks.
 * Nothing here writes the daily book.
+* **Only with money services on.** A shop without them types no returned
+  check: its bounced one takes an expense category like any other row
+  (owner, 2026-12-30).
 """
 from __future__ import annotations
 
@@ -33,6 +36,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from api.Modules.BankSync.Models import BankTransaction
+from api.Modules.BankSync.Services.categories import money_services_on
 from api.Modules.BankSync.Services.categorize import bank_date_for
 from api.Modules.ReturnChecks.Models import ReturnCheck
 
@@ -111,7 +115,7 @@ class CheckIndex:
     def __init__(self, db: Session, store_id: int, txns: Sequence[Any]) -> None:
         self._by_amount: dict[int, list[Candidate]] = defaultdict(list)
         debits = [t for t in txns if int(t.amount_cents or 0) < 0]
-        if not debits:
+        if not debits or not money_services_on(db, store_id):
             return
         days = [bank_date_for(t) for t in debits]
         reach = timedelta(days=ASK_DAYS)
@@ -258,7 +262,7 @@ def link_store(db: Session, store_id: int) -> int:
     """Link every row that is surely one returned check. Returns how
     many. Idempotent. Caller commits."""
     rows = _open_rows(db, store_id)
-    if not rows:
+    if not rows or not money_services_on(db, store_id):
         return 0
     index = CheckIndex(db, store_id, rows)
     options = {int(r.id): index.candidates(r, days=SURE_DAYS) for r in rows}

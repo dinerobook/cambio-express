@@ -22,17 +22,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # table -> columns no model maps any more, dropped by the next release.
 WAITING: dict[str, set[str]] = {
-    "retail_department": {
-        "parent_id", "sort_order", "track_inventory", "retail_margin",
-        "min_ring_cents", "max_ring_cents", "age_time_restricted",
-        "import_to_deli", "pos_icon",
-    },
-    "retail_department_type": {"default_track_inventory", "enable_margin"},
-    "retail_fuel_grade": {"sort_order"},
-    "retail_product": {"brand", "nacs_code"},
     # Real figures of older days: dropped only at the owner's word.
     "retail_store_daily_entry": {"fuel_gallons"},
-    "tenancy_user": {"module_access"},
+    # The counted drawer and the note of a register's close: no page
+    # typed or showed them any more (2026-12-30).
+    "retail_register_close": {"cash_counted_cents", "notes"},
 }
 
 
@@ -109,7 +103,7 @@ def test_a_waiting_column_is_still_there_and_fills_itself(columns):
             assert column["nullable"] or column["default"] is not None, (table, name)
 
 
-def test_a_department_is_saved_without_the_columns_that_wait(migrated):
+def test_a_department_is_saved_without_the_columns_that_went(migrated):
     from api.Modules.DayClose.Models import Department, DepartmentType
 
     with Session(migrated) as db:

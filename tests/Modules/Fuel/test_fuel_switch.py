@@ -14,12 +14,13 @@ from api.Modules.Billing.Services.feature_flags import (
 )
 from api.Modules.Fuel.Services import FUEL_FLAG, fuel_enabled
 from tests._app import db, db_session
+from tests._fuel_grades import no_grades
 from tests._modules import clear_store_modules, set_store_modules
 from tests._unique import unique
 from tests.conftest import login_admin, login_superadmin, make_employee_client
 from tests.Modules.Fuel.test_fuel_book import _fgm
 from tests.Modules.RetailPL.test_retail_pl import (
-    _bank, _change, _day, _fuel_category, _pl, _typed,
+    _bank, _change, _day, _pl, _typed,
 )
 
 RETAIL_TYPES = ("cstore", "gas_station", "grocery")
@@ -141,6 +142,8 @@ def test_a_store_without_pumps_switches_it_off(client):
 
 def test_off_and_on_again_keeps_what_was_typed(client):
     sid = _new_store("gas_station")
+    with db_session():
+        no_grades(sid)
     h = _h(login_admin(client, sid))
     made = client.post("/api/v2/fuel/grades", headers=h,
                        json={"code": "001", "name": "Regular"})
@@ -274,7 +277,7 @@ def test_typed_fuel_bills_keep_the_pl(seed):
     rng = random.Random(seed)
     sid = _new_store(rng.choice(RETAIL_TYPES))
     with db_session():
-        bank_fuel = _fuel_category(sid)
+        bank_fuel = "rec_fuel"
         for n in range(rng.randint(1, 12)):
             day = date(2026, 11, 1) + timedelta(days=2 * n)
             fuel = rng.choice([0, rng.randint(1, 900_000)])

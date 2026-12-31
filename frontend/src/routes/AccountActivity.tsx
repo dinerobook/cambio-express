@@ -4,6 +4,7 @@ import {
 } from "../components/ui";
 import { AuditTable } from "../components/AuditTable";
 import { AuditFilterFields } from "../components/AuditFilterFields";
+import { useHasMsb } from "../lib/useHasMsb";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./AccountActivity.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -17,6 +18,7 @@ import { tn, useT } from "../i18n";
 
 export default function AccountActivity() {
   const t = useT();
+  const msb = useHasMsb();
   const filters = useUrlFilterState(
     { target: "", action: "" },
     { pageSizeKey: "my-activity" },
@@ -39,7 +41,7 @@ export default function AccountActivity() {
         title={
           <>
             {t("audit.myTitle")}
-            <InfoTip text={t("audit.myTip")} />
+            <InfoTip text={t(msb ? "audit.myTip" : "audit.myTipShop")} />
           </>
         }
       />
@@ -76,7 +78,7 @@ export default function AccountActivity() {
           rows={data?.rows}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={t("audit.myEmpty")}
+          emptyTitle={t(msb ? "audit.myEmpty" : "audit.myEmptyShop")}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
             onPage: filters.setPage,

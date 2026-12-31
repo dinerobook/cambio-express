@@ -31,9 +31,12 @@ export interface Coordinates {
 
 /** Resolve to the current browser-reported coordinates. Times
  *  out after ``timeoutMs`` (default 10 s) — slow IP-based
- *  geolocation otherwise blocks the punch UI indefinitely. */
+ *  geolocation otherwise blocks the punch UI indefinitely. The
+ *  browser does not count the time its permission question stands
+ *  open, so ``answerMs`` limits the whole: somebody who walks away
+ *  from the question must not leave the page waiting for good. */
 export function getCurrentCoordinates(
-  timeoutMs = 10_000,
+  timeoutMs = 10_000, answerMs = 45_000,
 ): Promise<Coordinates> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -42,8 +45,12 @@ export function getCurrentCoordinates(
       ));
       return;
     }
+    const limit = setTimeout(() => {
+      reject(new GeolocationUnavailableError(t("geo.noAnswer")));
+    }, answerMs);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        clearTimeout(limit);
         resolve({
           lat:      pos.coords.latitude,
           lng:      pos.coords.longitude,
@@ -51,6 +58,7 @@ export function getCurrentCoordinates(
         });
       },
       (err) => {
+        clearTimeout(limit);
         if (err.code === err.PERMISSION_DENIED) {
           reject(new GeolocationDeniedError(
             t("geo.denied"),

@@ -6,10 +6,10 @@ the repo. The invariants under test:
 
   * sale parse: items, merchandise codes, taxes, tenders, change,
     summary totals, BusinessDate,
-  * fuel lines carry grade + gallons and aggregate per grade,
+  * fuel lines carry grade + gallons,
   * refunds are negative end-to-end and net out of the day,
   * cancelled lines (and thus void events) contribute nothing,
-  * register-open events capture the drawer float,
+  * register-open events are read and count nothing,
   * aggregation groups by (business date, register),
   * tender bucketing: cash vs card networks vs other,
   * malformed / non-POSJournal / XXE input fails loudly.
@@ -22,8 +22,8 @@ from api.Modules.PosImport.Services import (
     LINE_STATUS_CANCEL,
     PosJournalParseError,
     aggregate_events,
-    parse_pjr,
 )
+from tests.Modules.PosImport.journal_fixtures import parse_pjr
 
 
 def _doc(event_xml: str) -> str:
@@ -283,10 +283,10 @@ def test_cancelled_lines_never_reach_day_totals():
         assert agg.other_tender_cents == 0
 
 
-def test_register_open_captures_drawer_float():
+def test_a_register_open_is_read_and_counts_nothing():
     ev = parse_pjr(REGISTER_OPEN)
-    assert ev.kind == "other"
-    assert ev.opening_cash_cents == 50000
+    assert (ev.kind, ev.detail_type) == ("other", "open")
+    assert not ev.counts_toward_sales
 
 
 def test_rejects_garbage_and_wrong_documents():
@@ -321,7 +321,7 @@ def test_day_aggregation_shapes_a_register_close():
         parse_pjr(FUEL_SALE),                        # reg 2: fuel 30
         parse_pjr(REFUND),                           # reg 1: −20 cash
         parse_pjr(VOID),                             # nothing
-        parse_pjr(REGISTER_OPEN),                    # reg 1 float 500
+        parse_pjr(REGISTER_OPEN),                    # nothing
     ]
     days = aggregate_events(events)
     assert [(a.business_date.isoformat(), a.register_id) for a in days] == [
@@ -330,11 +330,7 @@ def test_day_aggregation_shapes_a_register_close():
     reg1, reg2 = days
     # 2.99 + 5.00 − 20.00 refund = −12.01 net merchandise.
     assert reg1.net_sales_cents == -1201
-    assert reg1.refunds_cents == 2000
     assert reg1.tax_cents == 25 + 41
-    assert reg1.sale_count == 2
-    assert reg1.refund_count == 1
-    assert reg1.opening_cash_cents == 50000
     # Cash: 4.00 − 0.76 change − 20.00 refund = −16.76.
     assert reg1.cash_cents == -1676
     assert reg1.card_cents == 541
@@ -343,9 +339,6 @@ def test_day_aggregation_shapes_a_register_close():
     assert reg2.net_sales_cents == 3000
     assert reg2.card_cents == 3000
     assert reg2.departments == {"1024": 3000}
-    assert reg2.fuel["001"].gallons == pytest.approx(11.198)
-    assert reg2.fuel["001"].amount_cents == 3000
-    assert reg2.fuel["001"].description == "UNLEAD REG"
 
 
 def test_aggregation_ignores_undated_events():

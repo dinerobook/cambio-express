@@ -53,11 +53,11 @@ describe("MonthCalendar", () => {
   it("shows the day's figure and variance when supplied", () => {
     renderMonth({
       dayFor: (iso) => iso === "2026-08-02"
-        ? { hasData: true, primary: "$1,963", variance: 24.63 }
+        ? { hasData: true, primary: "$1,963", variance: 12.75 }
         : undefined,
     });
     expect(screen.getByText("$1,963")).toBeInTheDocument();
-    expect(screen.getByText(/24\.63/)).toBeInTheDocument();
+    expect(screen.getByText(/12\.75/)).toBeInTheDocument();
   });
 
   it("omits the variance pill when the day balanced", () => {

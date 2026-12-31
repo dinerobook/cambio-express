@@ -56,11 +56,11 @@ Ground truth from a real Passport 22.01 site (23 business days,
   NetAmount (``PjrEvent.sales_cents``). That figure is also
   exactly the sum of the normal lines' SalesAmount, which Passport
   writes after promotions; TransactionTotalGrossAmount is before
-  promotions (a $50.73 pump sale with a $2.06 promotion has gross
-  50.73 and a 48.67 FuelLine). Checked on 103,954 real sales and
+  promotions (a $40.00 pump sale with a $2.00 promotion has gross
+  40.00 and a 38.00 FuelLine). Checked on 103,954 real sales and
   refunds: Net = Grand and Net − Tax = Σ lines on every one, and
-  tenders − (sales + tax) is −$60 over the whole export, where
-  using Gross instead is −$10,936 (the promotions).
+  tenders − (sales + tax) comes to almost nothing over the whole
+  export, while Gross would be out by the sum of every promotion.
 * **A prepaid fuel ticket is written twice.** Passport writes the
   deposit (a normal FuelPrepayLine, the other items, the tenders)
   when the customer pays. When the pump stops it writes a
@@ -96,11 +96,11 @@ Ground truth from a real Passport 22.01 site (23 business days,
     the prepaid money handed back as change. It names no deposit,
     so it is paired with the suspended deposit on the same register
     and business day that holds the cancelled pump and amount. 45
-    such deposits were counted on top of the real sale ($1,701.71).
+    such deposits were counted on top of the real sale.
   - **The middle ticket of a three-ticket chain** names the
     deposit by its OWN start time, so its key matches nothing; it
     is paired by register and transaction number instead (2
-    deposits, $149.67).
+    deposits).
 
   A deposit followed by nothing still counts, as before.
 * Change back to the customer appears as a negative cash tender
@@ -267,8 +267,6 @@ class PjrEvent:
     gross_cents: int = 0
     net_cents: int = 0
     tax_cents: int = 0
-    # OtherEvent register-open detail: the opening drawer float.
-    opening_cash_cents: int | None = None
     # G-5 — event detail for the transaction viewer. None/"" when
     # the file omits them; nothing here feeds a money total.
     event_sequence_id: str = ""
@@ -661,13 +659,6 @@ def _parse_item_line(line_el, *, status: str = LINE_STATUS_NORMAL,
     return items
 
 
-def parse_pjr(data: bytes | str) -> PjrEvent:
-    """Parse a POSJournal file and return its FIRST event — the whole
-    file for a one-event PJR*.xml. Every reader that books or stages
-    uses ``parse_pjr_events`` (a combined file holds many)."""
-    return parse_pjr_events(data)[0]
-
-
 def parse_pjr_events(
     data: bytes | str, unread: list[str] | None = None,
 ) -> list[PjrEvent]:
@@ -786,14 +777,11 @@ def _parse_event(event_el, kind: str) -> PjrEvent:
             link, "OriginalEventStartDate", "OriginalEventStartTime",
         )
 
-    # Register open/close detail (OtherEvent): opening drawer cash.
-    detail = event_el.find(".//RegisterDetail")
-    if detail is not None and detail.get("detailType") == "open":
-        event.opening_cash_cents = _cents(detail, "CashInDrawer")
     # What a non-sale event was: an alert says so in its Description
     # ("NoSale" — the drawer opened with nothing sold), a register
     # detail in its detailType ("open" / "close").
     if kind == "other":
+        detail = event_el.find(".//RegisterDetail")
         alert = event_el.find(".//AlertDetail")
         if alert is not None:
             event.detail_type = _text(alert, "Description")[:40]
@@ -1019,14 +1007,6 @@ def _supersede_unlinked(
 
 
 @dataclass
-class FuelGradeAggregate:
-    grade_id: str
-    description: str
-    gallons: float = 0.0
-    amount_cents: int = 0
-
-
-@dataclass
 class RegisterDayAggregate:
     """One register's business day, rolled up from its journal
     events. Maps onto DayClose's RegisterClose + DepartmentSale:
@@ -1043,16 +1023,11 @@ class RegisterDayAggregate:
     business_date: date
     register_id: str
     net_sales_cents: int = 0
-    refunds_cents: int = 0
     tax_cents: int = 0
     cash_cents: int = 0
     card_cents: int = 0
     other_tender_cents: int = 0
-    opening_cash_cents: int | None = None
-    sale_count: int = 0
-    refund_count: int = 0
     departments: dict[str, int] = field(default_factory=dict)
-    fuel: dict[str, FuelGradeAggregate] = field(default_factory=dict)
 
 
 def aggregate_events(
@@ -1081,20 +1056,8 @@ def aggregate_events(
             )
             by_key[key] = agg
 
-        if ev.kind == "other" and ev.opening_cash_cents is not None:
-            # Register open — capture the first drawer float seen.
-            if agg.opening_cash_cents is None:
-                agg.opening_cash_cents = ev.opening_cash_cents
-            continue
         if not ev.counts_toward_sales:
             continue
-
-        if ev.kind == "sale":
-            agg.sale_count += 1
-        else:
-            agg.refund_count += 1
-            # Refund amounts are negative; track magnitude too.
-            agg.refunds_cents += -ev.sales_cents
 
         agg.net_sales_cents += ev.sales_cents
         agg.tax_cents += ev.tax_cents
@@ -1107,16 +1070,6 @@ def aggregate_events(
             agg.departments[code] = (
                 agg.departments.get(code, 0) + item.amount_cents
             )
-            if item.is_fuel:
-                grade = agg.fuel.get(item.fuel_grade_id)
-                if grade is None:
-                    grade = FuelGradeAggregate(
-                        grade_id=item.fuel_grade_id,
-                        description=item.description,
-                    )
-                    agg.fuel[item.fuel_grade_id] = grade
-                grade.gallons += item.gallons
-                grade.amount_cents += item.amount_cents
         for tender in ev.tenders:
             if tender.status != LINE_STATUS_NORMAL:
                 continue
@@ -1137,12 +1090,12 @@ def aggregate_events(
 
 __all__ = [
     "CARD_TENDER_CODES", "CASH_TENDER_CODES",
-    "LINE_STATUS_CANCEL", "LINE_STATUS_NORMAL", "FuelGradeAggregate",
+    "LINE_STATUS_CANCEL", "LINE_STATUS_NORMAL",
     "LINK_REASON_FUEL_PREPAY", "NO_SALE_DETAIL", "OUTSIDE_REGISTER_KEY",
     "OUTSIDE_REGISTER_LABEL", "SALES_KINDS",
     "PjrEvent", "PjrItemLine", "PjrPrepayLine", "PjrTender",
     "PosJournalParseError", "RegisterDayAggregate",
     "UNLINKED_RESTATE_WINDOW", "aggregate_events", "event_source_name",
-    "file_of_source", "name_events", "parse_pjr", "parse_pjr_events",
+    "file_of_source", "name_events", "parse_pjr_events",
     "transaction_key", "supersede_prepaid_deposits",
 ]

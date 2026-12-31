@@ -4,12 +4,13 @@ import { lookupScanCode, type ScanLookup } from "../api/catalog";
 import { useDepartments } from "../api/dayclose";
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
-import { fmtNumber } from "../lib/formatters";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   lineProblem, newItemGap, type LineDraft, type NewItemDraft,
   type NewItemGap, type NewItemPart,
 } from "../lib/invoiceLines";
 import { DepartmentPicker } from "./DepartmentPicker";
+import { MarginInput } from "./MarginInput";
 import {
   Alert, Button, ErrorState, Field, Input, Modal, ModalActions, MoneyInput,
 } from "./ui";
@@ -24,17 +25,15 @@ import { t, tn, useT } from "../i18n";
 
 /** The one button of a new item's line. `open`: nobody said enough about
  *  it yet. */
-export function FinishButton({ line, open, onFinish, className }: {
+export function FinishButton({ line, open, onFinish }: {
   line: LineDraft;
   open: boolean;
   onFinish: (code: string) => void;
-  className?: string;
 }) {
   const name = line.name || line.code;
   return (
     <Button
-      size="sm" tone={open ? "primary" : "secondary"} className={className}
-      data-finish=""
+      size="sm" tone={open ? "primary" : "secondary"} data-finish=""
       aria-label={t(open ? "invForm.addAsNewOf" : "invForm.changeNewOf", { name })}
       onClick={() => onFinish(line.code)}
     >
@@ -45,11 +44,17 @@ export function FinishButton({ line, open, onFinish, className }: {
 
 /** What the store calls it, where it belongs and what it sells at.
  *  `children` come after the name. */
-function Boxes({ item, onChange, gap, startsLower = false, children }: {
+function Boxes({
+  item, cost = 0, onChange, gap, whole = false, startsLower = false, children,
+}: {
   item: NewItemPart;
+  /** What one costs on this invoice; 0 = not typed yet. */
+  cost?: number;
   onChange: (change: Partial<NewItemPart>) => void;
   /** The one that is asked for now. */
   gap: NewItemGap | "wrongPrice" | null;
+  /** Its department and price cannot wait. */
+  whole?: boolean;
   /** The cursor starts in a box of `children`, not on the name. */
   startsLower?: boolean;
   children?: ReactNode;
@@ -60,7 +65,7 @@ function Boxes({ item, onChange, gap, startsLower = false, children }: {
   return (
     <>
       <Field
-        label={t("pb.itemName")}
+        label={t("pb.itemName")} required
         error={gap === "name" ? t("invForm.nameNeeded") : undefined}
       >
         <Input
@@ -79,24 +84,26 @@ function Boxes({ item, onChange, gap, startsLower = false, children }: {
       {loaded.data != null && !canPick && (
         <p className={`ds-muted ${styles.note}`}>{t("item.departmentsByOthers")}</p>
       )}
-      <div className={styles.pair}>
-        {canPick && (
-          <Field
-            label={t("dept.colDepartment")}
-            error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
-          >
-            <DepartmentPicker
-              value={item.departmentId}
-              onPick={(departmentId) => onChange({ departmentId })}
-            />
-          </Field>
-        )}
+      {canPick && (
+        <DepartmentPicker
+          label={t("dept.colDepartment")} value={item.departmentId} required={whole}
+          onPick={(departmentId) => onChange({ departmentId })}
+          error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
+        />
+      )}
+      <div className={styles.price}>
         <MoneyInput
-          label={t("invForm.sellsAt")} value={item.price} fullWidth
+          label={t("item.retailPrice")} value={item.price} fullWidth required={whole}
           onChange={(price) => onChange({ price })}
           error={gap === "wrongPrice" ? t("invForm.tooMuch")
             : gap === "price" ? t("invForm.priceNeeded") : undefined}
         />
+        {cost > 0 && (
+          <MarginInput
+            price={item.price} cost={cost} onPrice={(price) => onChange({ price })}
+            hint={t("invForm.oneCosts", { amount: fmtMoney2(cost) })}
+          />
+        )}
       </div>
     </>
   );
@@ -111,17 +118,17 @@ function toWrongBox(form: HTMLFormElement) {
 // ── A number that was scanned ──
 
 export function InvoiceFinishItem({
-  line, left, reading, onChange, onNext, onNotItem, onClose, focusAfter,
+  line, one, left, onChange, onNext, onStoreUse, onClose, focusAfter,
 }: {
   /** null = closed. What is typed goes on the line at once. */
   line: LineDraft | null;
+  /** What one of it costs (`costsOfOne`). */
+  one: number | null;
   /** How many more wait to be finished. */
   left: number;
-  /** What one costs, and the margin. */
-  reading: ReactNode;
   onChange: (change: Partial<NewItemPart>) => void;
   onNext: () => void;
-  onNotItem: () => void;
+  onStoreUse: () => void;
   onClose: () => void;
   focusAfter: () => HTMLElement | null;
 }) {
@@ -129,25 +136,25 @@ export function InvoiceFinishItem({
   return (
     <Modal
       open={line != null} onClose={onClose} focusAfter={focusAfter}
-      title={t("invForm.newItem")}
+      title={t("invForm.addAsNew")}
     >
       {line != null && (
         <FinishForm
-          key={line.code} line={line} left={left} reading={reading}
-          onChange={onChange} onNext={onNext} onNotItem={onNotItem} onClose={onClose}
+          key={line.code} line={line} one={one} left={left} onChange={onChange}
+          onNext={onNext} onStoreUse={onStoreUse} onClose={onClose}
         />
       )}
     </Modal>
   );
 }
 
-function FinishForm({ line, left, reading, onChange, onNext, onNotItem, onClose }: {
+function FinishForm({ line, one, left, onChange, onNext, onStoreUse, onClose }: {
   line: LineDraft;
+  one: number | null;
   left: number;
-  reading: ReactNode;
   onChange: (change: Partial<NewItemPart>) => void;
   onNext: () => void;
-  onNotItem: () => void;
+  onStoreUse: () => void;
   onClose: () => void;
 }) {
   const departments = useDepartments().data?.departments ?? [];
@@ -169,11 +176,14 @@ function FinishForm({ line, left, reading, onChange, onNext, onNotItem, onClose 
         <strong>{line.code}</strong>
         {left > 0 && <span>{tn("invForm.moreAfter", left, fmtNumber)}</span>}
       </p>
-      <Boxes item={line} onChange={onChange} gap={asked || wrongPrice ? gap : null} />
-      {reading}
+      <Boxes
+        item={line} cost={one ?? 0} onChange={onChange} whole
+        gap={asked || wrongPrice ? gap : null}
+      />
+      <p className={`ds-muted ${styles.note}`}>{t("invForm.storeUseHint")}</p>
       <ModalActions>
-        <Button tone="ghost" type="button" onClick={onNotItem}>
-          {t("invForm.notItem")}
+        <Button tone="ghost" type="button" onClick={onStoreUse}>
+          {t("invForm.storeUse")}
         </Button>
         <Button tone="secondary" type="button" onClick={onClose}>
           {t("invForm.finishLater")}
@@ -210,7 +220,7 @@ export function InvoiceNewItem({
   return (
     <Modal
       open={draft != null} disabled={busy} onClose={onClose} focusAfter={focusAfter}
-      title={t("invForm.newItem")}
+      title={t("itemList.newItemTitle")}
     >
       {draft != null && (
         <NewItemForm
@@ -268,7 +278,7 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
         gap={asked && !name ? "name" : null}
       >
         <Field
-          label={t("invForm.newCode")} hint={t("invForm.newCodeHint")}
+          label={t("item.upc")} hint={t("invForm.newCodeHint")} required
           error={asked && !code ? t("invForm.newCodeNeeded")
             : wrong.code === code && wrong.text ? wrong.text : undefined}
         >
@@ -282,7 +292,7 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
       </Boxes>
       {known && (
         <Alert tone="warning">
-          {t("invForm.newTaken", { name: known.name })}
+          {t("item.codeTaken", { name: known.name })}
           <div className="ds-alert-actions">
             <Button
               size="sm" type="button" style={{ whiteSpace: "normal" }}
@@ -298,7 +308,7 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
           {t("common.cancel")}
         </Button>
         <Button type="submit" busy={busy} disabled={busy || known != null}>
-          {t("invForm.newAdd")}
+          {t("itemList.newItemTitle")}
         </Button>
       </ModalActions>
     </form>

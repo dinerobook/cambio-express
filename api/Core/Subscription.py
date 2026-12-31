@@ -116,7 +116,7 @@ class SubscriptionGateMiddleware(BaseHTTPMiddleware):
     lets an already-authenticated edge case through.
 
     It finds the store through the JWT only, so a route that
-    authenticates with its own key instead (the site agent's
+    authenticates with its own key instead (DineroBook Processor's
     ``X-Agent-Key``) is never gated here and must ask
     ``write_block_reason`` itself — ``agent_store_block`` in
     ``api/Modules/PosImport/Services/agent.py`` does.

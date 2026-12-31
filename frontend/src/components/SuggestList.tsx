@@ -4,8 +4,8 @@ import * as Popover from "@radix-ui/react-popover";
 import styles from "./SuggestList.module.css";
 
 // The list a box opens under itself while a person types: the
-// customers of a sender's name (SenderAutocomplete), the items of a
-// typed name on a purchase invoice (InvoiceScan).
+// customers of a sender's name (SenderAutocomplete), the store's items
+// (FindItem).
 //
 // It renders in a Radix Popover portal, the same way the shared date
 // field's calendar does (#935). It used to be an absolutely positioned

@@ -11,7 +11,7 @@ import {
 import { Receipt } from "../components/Receipt";
 import { TicketNotes } from "../components/ReceiptPanel";
 import { apiErrorMessage } from "../lib/api";
-import { formatDate, formatTimestamp } from "../lib/datetime";
+import { REGISTER_CLOCK, formatDate, formatTimestamp } from "../lib/datetime";
 import { isGone, useBackToTransactions } from "../lib/useOpenReceipt";
 import styles from "./TransactionDetail.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -47,15 +47,16 @@ export default function TransactionDetail() {
       </PageShell>
     );
   }
-  // A day the register re-sent is booked again with new ticket ids,
-  // so an old link finds nothing: say so and lead back to the list,
-  // where the ticket is, rather than offer a Retry that cannot work.
+  // A day the register re-sent is booked again with new ids, so
+  // an old link finds nothing: say so and lead back to the list, where
+  // the transaction is, rather than offer a Retry that cannot work.
   if (isGone(query.error)) {
     return (
       <PageShell>
         <PageHeader title={t("posTx.title")} />
         <EmptyState
           title={t("posTx.ticketGone")}
+          body={t("posTx.ticketGoneBody")}
           cta={<Button tone="primary" onClick={back}>{t("posTx.back")}</Button>}
         />
       </PageShell>
@@ -77,11 +78,11 @@ export default function TransactionDetail() {
   const at = tx.ended_at ?? tx.started_at;
 
   return (
-    <PageShell maxWidth="60rem">
+    <PageShell>
       <PageCrumbs current={tx.transaction_no || `#${tx.id}`} />
       <PageHeader
         title={t("posTx.ticketTitle", { ticket: tx.transaction_no || `#${tx.id}` })}
-        subtitle={at ? formatTimestamp(at) : formatDate(tx.reporting_date)}
+        subtitle={at ? formatTimestamp(at, REGISTER_CLOCK) : formatDate(tx.reporting_date)}
         actions={
           <div className={styles.flags}>
             {tx.detail_type
@@ -118,11 +119,11 @@ export default function TransactionDetail() {
               <MetaRow label={t("posTx.till")} value={tx.till_id || "—"} />
               <MetaRow
                 label={t("posTx.started")}
-                value={tx.started_at ? formatTimestamp(tx.started_at) : "—"}
+                value={tx.started_at ? formatTimestamp(tx.started_at, REGISTER_CLOCK) : "—"}
               />
               <MetaRow
                 label={t("posTx.ended")}
-                value={tx.ended_at ? formatTimestamp(tx.ended_at) : "—"}
+                value={tx.ended_at ? formatTimestamp(tx.ended_at, REGISTER_CLOCK) : "—"}
               />
               <MetaRow label={t("posTx.journalFile")} value={tx.source_file || "—"} mono />
             </dl>

@@ -3,6 +3,7 @@
 
 import { CHECK_HOME, workspaceForPath } from "../components/navConfig";
 import { ACCOUNTANT_ROLE, canAccessWith, findAccess, type IdentityLike } from "./access";
+import { MONEY_SERVICES_MODULE } from "./storeModules";
 import { checksAvailable, sidebarPages } from "./workspace";
 
 /** Go here after signing in or moving to another store: `<Gate>` sends
@@ -22,8 +23,10 @@ export function homePathFor(identity: IdentityLike, features?: string[]): string
     // A staff login lands on the first platform page its role opens.
     return STAFF_HOMES.find((p) => canAccessWith(identity, p)) ?? PROFILE;
   }
-  // A leftover accountant login has no dashboard: Reports is its home.
-  if (identity?.role === ACCOUNTANT_ROLE) return "/reports";
+  // A leftover accountant login has no dashboard: MSB reports is its
+  // home, or in a store without Money services what its sidebar holds.
+  if (identity?.role === ACCOUNTANT_ROLE
+    && features?.includes(MONEY_SERVICES_MODULE) !== false) return "/reports";
   if (!identity || canAccessWith(identity, STORE_HOME)) return STORE_HOME;
   const { role } = identity;
   const permissions = identity.permissions ?? [];

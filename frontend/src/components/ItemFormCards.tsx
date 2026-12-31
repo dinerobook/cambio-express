@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import {
   lookupScanCode, type Category, type PriceBookItem, type PriceGroup,
@@ -9,17 +9,19 @@ import { canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { taxText } from "../lib/departmentTypes";
 import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
+import { getDisplayTimezone } from "../lib/datetime";
+import { costFromCase, marginOf, suggestedPrice } from "../lib/itemPrice";
+import { FindItem } from "./FindItem";
+import { MarginInput } from "./MarginInput";
+import { PickOrAdd } from "./PickOrAdd";
 import {
-  costFromCase, marginOf, priceForMargin, suggestedPrice,
-} from "../lib/itemPrice";
-import {
-  Alert, Button, Card, Checkbox, Disclosure, Field, InfoList,
+  Alert, AppLink, Button, Card, Checkbox, CopyButton, Disclosure, Field, InfoList,
   InfoRow, Input, MoneyInput, Section, Select,
 } from "./ui";
 import styles from "./ItemFormCards.module.css";
 import { t, tn, useT, type MessageKey } from "../i18n";
 
-// The item page's cards (routes/ItemPage.tsx): what the item is, what
+// The cards of an item's form (ItemForm.tsx): what the item is, what
 // it costs and sells for, what the register does with it, and the
 // figures at the side. The boxes a store uses every day stand open;
 // the rest wait behind "More ... options".
@@ -28,61 +30,35 @@ export interface CardProps {
   d: ItemDraft;
   set: (change: Partial<ItemDraft>) => void;
 }
+interface WithFinder extends CardProps {
+  /** Another one for every item that is added with this form. */
+  turn: number;
+}
 
 /** A box that takes digits only (a count, a whole number). */
 const digits = (text: string) => text.replace(/\D/g, "").slice(0, 7);
 
 const pct = (n: number) => `${n.toFixed(2)}%`;
 
-/** A picker with the button that adds a new row to its list. */
-function Pick({
-  label, value, name, required = false, onChange, rows, addLabel, onAdd, hint,
-}: {
-  label: string;
-  value: string;
-  name?: string;
-  /** One must be picked: "Select" on top, not "None". */
-  required?: boolean;
-  onChange: (next: string) => void;
-  rows: { id: number; name: string }[];
-  addLabel: string;
-  /** Left out for who may not add one: no button then. */
-  onAdd?: () => void;
-  hint?: ReactNode;
-}) {
-  return (
-    <div className={onAdd && styles.pick}>
-      <Field label={label} hint={hint} required={required}>
-        <Select
-          name={name} value={value} required={required}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          <option value="">{t(required ? "common.selectPlaceholder" : "pb.noneOption")}</option>
-          {rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </Select>
-      </Field>
-      {onAdd && (
-        <Button tone="secondary" className={styles.pickAdd} onClick={onAdd}>
-          {addLabel}
-        </Button>
-      )}
-    </div>
-  );
-}
-
 // ── Item details ─────────────────────────────────────────────
 
 export type AddingList = "category" | "group" | "vendor" | "department";
 
 export function ItemDetailsCard({
-  d, set, departments, categories, groups, vendors, isNew, onAdd,
-}: CardProps & {
+  d, set, turn, departments, categories, groups, vendors, onAdd,
+  onCode, onCodeDone, codeError, isNew,
+}: WithFinder & {
   departments: Department[] | undefined;
   categories: Category[];
   groups: PriceGroup[];
   vendors: Vendor[];
-  isNew: boolean;
   onAdd: (list: AddingList) => void;
+  onCode: (code: string) => void;
+  /** Left, or Enter in it (`onward`). */
+  onCodeDone: (onward: boolean) => void;
+  codeError: ReactNode;
+  /** Not in the price book yet: its first count is asked here too. */
+  isNew: boolean;
 }) {
   useT(); // re-render on a language switch
   const noDepartments = departments != null && departments.length === 0;
@@ -91,33 +67,55 @@ export function ItemDetailsCard({
     <Card>
       <Section title={t("item.details")}>
         <div className={styles.grid}>
+          <div className={`${styles.beside} ${styles.wide}`}>
+            <Field label={t("item.upc")} required error={codeError}>
+              <Input
+                type="text" name="item-code" value={d.code} required maxLength={30}
+                className="ds-mono" data-own-scan="always"
+                autoComplete="off" autoCorrect="off" spellCheck={false}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => onCode(e.target.value)}
+                onBlur={() => onCodeDone(false)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault(); // a scanner's Enter, not Save
+                  e.currentTarget.select(); // the next scan replaces it
+                  onCodeDone(true);
+                }}
+              />
+            </Field>
+            <CopyButton
+              text={d.code} className={styles.button} disabled={!d.code}
+              aria-label={t("item.copyUpc")}
+            />
+          </div>
           <Field label={t("pb.itemName")} required style={{ gridColumn: "1 / -1" }}>
             <Input
               type="text" name="item-name" value={d.name} required maxLength={160}
               onChange={(e) => set({ name: e.target.value })}
             />
           </Field>
-          <Pick
+          <PickOrAdd
             label={t("dept.colDepartment")} value={d.departmentId}
             name="item-department" required={!noDepartments}
             onChange={(departmentId) => set({ departmentId })}
             rows={departments ?? []}
-            addLabel={t("item.addDepartment")}
+            none={noDepartments ? t("pb.noneOption") : undefined} add={t("dept.add")}
             onAdd={canDo("departments.create") ? () => onAdd("department") : undefined}
             hint={!noDepartments ? undefined
               : t(canDo("departments.create") ? "item.noDepartments" : "item.departmentsByOthers")}
           />
-          <Pick
+          <PickOrAdd
             label={t("item.category")} value={d.categoryId}
             onChange={(categoryId) => set({ categoryId })}
             rows={categories}
-            addLabel={t("itemList.addCategory")} onAdd={() => onAdd("category")}
+            none={t("pb.noneOption")} add={t("itemList.addCategory")} onAdd={() => onAdd("category")}
           />
-          <Pick
+          <PickOrAdd
             label={t("item.priceGroup")} value={d.priceGroupId}
             onChange={(priceGroupId) => {
-              // The items of a group cost the same: joining one takes
-              // its price.
+              // The items of a group sell at the same price: joining one
+              // takes it.
               const joined = groups.find((g) => String(g.id) === priceGroupId);
               set({
                 priceGroupId,
@@ -125,40 +123,39 @@ export function ItemDetailsCard({
               });
             }}
             rows={groups}
-            addLabel={t("itemList.addGroup")} onAdd={() => onAdd("group")}
+            none={t("pb.noneOption")} add={t("itemList.addGroup")} onAdd={() => onAdd("group")}
             hint={group?.price != null
               ? t("item.groupPriceIs", { price: fmtMoney2(group.price) })
               : undefined}
           />
-          <Pick
+          <PickOrAdd
             label={t("inv.colVendor")} value={d.vendorId}
             onChange={(vendorId) => set({ vendorId })}
             rows={vendors}
-            addLabel={t("item.addVendor")} onAdd={() => onAdd("vendor")}
+            none={t("pb.noneOption")} add={t("pb.addVendor")} onAdd={() => onAdd("vendor")}
           />
+          <Field label={t("item.vendorNumber")} hint={t("item.vendorNumberHint")}>
+            <Input
+              type="text" value={d.itemNumber} maxLength={40}
+              onChange={(e) => set({ itemNumber: e.target.value })}
+            />
+          </Field>
+          <Field label={t("item.size")}>
+            <Input
+              type="text" value={d.size} maxLength={40}
+              placeholder={t("item.sizeExample")}
+              onChange={(e) => set({ size: e.target.value })}
+            />
+          </Field>
+          {isNew && d.packId == null && <InStockNow d={d} set={set} />}
         </div>
         <Disclosure summary={t("item.moreDetails")}>
           <div className={styles.grid}>
-            {!isNew && (
-              <Field label={t("posTx.colScanCode")} required>
-                <Input
-                  type="text" value={d.code} maxLength={30}
-                  onChange={(e) => set({ code: e.target.value })}
-                />
-              </Field>
-            )}
             <Field label={t("item.receiptName")}>
               <Input
                 type="text" value={d.receiptName} maxLength={160}
                 placeholder={t("item.receiptNameSame")}
                 onChange={(e) => set({ receiptName: e.target.value })}
-              />
-            </Field>
-            <Field label={t("item.size")}>
-              <Input
-                type="text" value={d.size} maxLength={40}
-                placeholder={t("item.sizeExample")}
-                onChange={(e) => set({ size: e.target.value })}
               />
             </Field>
             <Field label={t("item.unit")}>
@@ -171,13 +168,7 @@ export function ItemDetailsCard({
                 ))}
               </Select>
             </Field>
-            <Field label={t("item.vendorNumber")}>
-              <Input
-                type="text" value={d.itemNumber} maxLength={40}
-                onChange={(e) => set({ itemNumber: e.target.value })}
-              />
-            </Field>
-            <PackOf d={d} set={set} />
+            <PackOf key={turn} d={d} set={set} />
             {d.packId == null && (
               <Field label={t("item.stockMin")} hint={t("item.stockMinHint")}>
                 <Input
@@ -193,6 +184,29 @@ export function ItemDetailsCard({
   );
 }
 
+/** How many there are of a new item: its first count, taken with the
+ *  same Save. A count and the register's sales are matched by the minute,
+ *  so a store without a timezone picks that first. */
+function InStockNow({ d, set }: CardProps) {
+  const canCount = getDisplayTimezone() != null;
+  return (
+    <Field
+      label={t("item.inStock")}
+      hint={canCount ? t("item.inStockHint") : (
+        <>
+          {t("item.inStockTimezone")}{" "}
+          <AppLink to="/settings/general">{t("count.timezoneSet")}</AppLink>
+        </>
+      )}
+    >
+      <Input
+        type="text" inputMode="numeric" value={d.inStock} disabled={!canCount}
+        onChange={(e) => set({ inStock: digits(e.target.value) })}
+      />
+    </Field>
+  );
+}
+
 // ── Price details ────────────────────────────────────────────
 
 export function PriceDetailsCard({
@@ -204,10 +218,6 @@ export function PriceDetailsCard({
   group: PriceGroup | undefined;
 }) {
   useT(); // re-render on a language switch
-  // The margin as typed, while typed: the price it makes is a whole
-  // cent, so the real margin is a hair off and would jump under the
-  // person's hands.
-  const [marginTyped, setMarginTyped] = useState<number | null>(null);
   const units = Number(d.caseSize);
   const fromCase = costFromCase(units, d.caseCost, d.caseDiscount);
   const margin = marginOf(d.price, d.cost);
@@ -216,8 +226,6 @@ export function PriceDetailsCard({
   const goalMet = margin != null && goal > 0 && margin >= goal;
   const rebateMargin = d.caseRebate > 0 && units > 0
     ? marginOf(d.price, Math.max(d.cost - d.caseRebate / units, 0)) : null;
-
-
   const others = group == null ? 0
     : group.item_count - (savedPrice != null ? 1 : 0);
   const groupMoves = group != null && others > 0 && group.price != null
@@ -242,41 +250,36 @@ export function PriceDetailsCard({
           <MoneyInput
             label={t("item.costOfOne")} value={d.cost} fullWidth
             onChange={(cost) => set({ cost })}
-            hint={fromCase == null ? undefined
-              : fromCase === d.cost ? t("item.costFilled") : (
-                <>
-                  {t("item.costFromCase", { amount: fmtMoney2(fromCase) })}{" "}
-                  <Button
-                    size="sm" tone="secondary"
-                    onClick={() => set({ cost: fromCase })}
-                  >
-                    {t("item.use")}
-                  </Button>
-                </>
-              )}
+            hint={fromCase == null ? undefined : fromCase === d.cost ? (
+              // The discount's own box waits behind "More price options".
+              d.caseDiscount > 0
+                ? t("item.costFilledLess", { amount: fmtMoney2(d.caseDiscount) })
+                : t("item.costFilled")
+            ) : (
+              <>
+                {t("item.costFromCase", { amount: fmtMoney2(fromCase) })}{" "}
+                <Button
+                  size="sm" tone="secondary"
+                  onClick={() => set({ cost: fromCase })}
+                >
+                  {t("item.use")}
+                </Button>
+              </>
+            )}
           />
         </div>
         <h3 className={styles.band}>{t("item.youCharge")}</h3>
         <div className={styles.thirds}>
-          <Field label={t("posTx.colPrice")} required={!d.priceRequired}>
+          <Field label={t("item.retailPrice")} required={!d.priceRequired}>
             <MoneyInput
               value={d.price} fullWidth required={!d.priceRequired}
               onChange={(price) => set({ price })}
             />
           </Field>
-          <div onBlur={() => setMarginTyped(null)}>
-            <MoneyInput
-              label={t("item.margin")} prefix="%" fullWidth allowNegative
-              value={marginTyped ?? Number((margin ?? 0).toFixed(2))}
-              disabled={d.cost <= 0}
-              hint={t(d.cost > 0 ? "item.marginHint" : "item.marginNeedsCost")}
-              onChange={(next) => {
-                setMarginTyped(next);
-                const price = priceForMargin(d.cost, next);
-                if (price != null) set({ price });
-              }}
-            />
-          </div>
+          <MarginInput
+            price={d.price} cost={d.cost} onPrice={(price) => set({ price })}
+            hint={t("item.marginHint")}
+          />
         </div>
         {groupMoves && group && (
           <Alert tone="warning">
@@ -298,7 +301,7 @@ export function PriceDetailsCard({
               onChange={(caseRebate) => set({ caseRebate })}
             />
             <MoneyInput
-              label={t("item.marginGoal")} prefix="%" fullWidth
+              label={t("item.marginGoal")} prefix="" fullWidth
               value={Number.parseFloat(d.marginGoal) || 0}
               onChange={(n) => set({ marginGoal: n > 0 ? String(n) : "" })}
               error={Number.parseFloat(d.marginGoal) >= 100
@@ -350,8 +353,8 @@ function FollowSelect({
 const AGES = ["18", "19", "21"];
 
 export function PosDetailsCard({
-  d, set, department,
-}: CardProps & { department: Department | undefined }) {
+  d, set, turn, department,
+}: WithFinder & { department: Department | undefined }) {
   useT(); // re-render on a language switch
   /** "21+ (like Beer)", or plainly when no department is picked. */
   const same = (value: string | null) =>
@@ -405,7 +408,7 @@ export function PosDetailsCard({
                 onChange={(e) => set({ nacs: e.target.value })}
               />
             </Field>
-            <LinkedItem d={d} set={set} />
+            <LinkedItem key={turn} d={d} set={set} />
             <MoneyInput
               label={t("item.returnPrice")} value={d.returnPrice} fullWidth
               hint={t("item.returnPriceHint")}
@@ -476,7 +479,7 @@ function PackOf({ d, set }: CardProps) {
   );
 }
 
-/** A box that finds another item by its scan code. */
+/** A box that finds another item, by its UPC or its name. */
 function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
   label: string;
   hint: string;
@@ -490,21 +493,25 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The box; none any more once an item is picked, or the next item
+   *  started: an answer that comes after that is nobody's. Nor is one
+   *  that comes while the item is being saved: it is not on it. */
+  const box = useRef<HTMLDivElement>(null);
 
-  async function find() {
-    const typed = code.trim();
-    if (!typed || busy) return;
+  function take(item: PriceBookItem) {
+    if (item.pos_code === own.trim()) return setError(t("item.linkedSelf"));
+    onPick(item);
+    setCode("");
+  }
+
+  async function find(typed: string) {
     setBusy(true);
     setError(null);
     try {
-      const found = await lookupScanCode(typed);
-      const { item } = found;
+      const { item } = await lookupScanCode(typed, true);
+      if (box.current == null || box.current.closest("[inert]")) return;
       if (item == null) setError(t("item.linkedMissing"));
-      else if (item.pos_code === own.trim()) setError(t("item.linkedSelf"));
-      else {
-        onPick(item);
-        setCode("");
-      }
+      else take(item);
     } catch {
       setError(t("item.findFailed"));
     } finally {
@@ -512,36 +519,27 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
     }
   }
 
-  return (
-    <Field label={label} error={error} hint={picked == null ? hint : undefined}>
-      {picked != null ? (
+  if (picked != null) {
+    return (
+      <Field label={label}>
         <span className="ds-input-row">
           <span>{picked}</span>
           <Button tone="secondary" onClick={onClear}>
             {t("item.linkedRemove")}
           </Button>
         </span>
-      ) : (
-        <span className="ds-input-row">
-          <Input
-            type="text" value={code} maxLength={30}
-            placeholder={t("item.scanPlaceholder")}
-            onChange={(e) => { setCode(e.target.value); setError(null); }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault(); // a scanner's Enter, not Save
-              void find();
-            }}
-          />
-          <Button
-            tone="secondary" busy={busy} disabled={!code.trim()}
-            onClick={() => { void find(); }}
-          >
-            {t("item.find")}
-          </Button>
-        </span>
-      )}
-    </Field>
+      </Field>
+    );
+  }
+  return (
+    <div ref={box} className={styles.beside}>
+      <FindItem
+        label={label} hint={hint} error={error} value={code} busy={busy}
+        onChange={(next) => { setCode(next); setError(null); }}
+        onPick={take} onCode={(typed) => { void find(typed); }}
+        button={t("item.find")} className={styles.button}
+      />
+    </div>
   );
 }
 
@@ -558,13 +556,13 @@ export function ItemSummary({ d }: { d: ItemDraft }) {
       <p className={styles.summaryName}>{d.name.trim() || t("item.newItem")}</p>
       <InfoList>
         <InfoRow
-          label={t("posTx.colPrice")} emphasis
+          label={t("item.retailPrice")} emphasis
           value={d.price > 0 ? money(d.price)
             : d.priceRequired ? t("item.atRegister") : "—"}
         />
         <InfoRow label={t("item.costOfOne")} money value={money(d.cost > 0 ? d.cost : null)} />
         <InfoRow label={t("item.profitOne")} money value={money(profit)} />
-        <InfoRow label={t("item.marginShort")} mono value={margin == null ? "—" : pct(margin)} />
+        <InfoRow label={t("item.margin")} mono value={margin == null ? "—" : pct(margin)} />
         <InfoRow
           label={t("item.profitCase")} money
           value={money(profit != null && units > 0 ? profit * units : null)}

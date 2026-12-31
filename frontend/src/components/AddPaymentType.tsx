@@ -70,7 +70,7 @@ export default function AddPaymentType({
   }
 
   return (
-    <Modal open onClose={onClose} disabled={busy} title={t("pay.add")}>
+    <Modal open onClose={onClose} disabled={busy} title={t("pay.addTitle")}>
       <form onSubmit={onSubmit} className="ds-form">
         {error && <Alert tone="error">{error}</Alert>}
         <Alert tone="info">{t("pay.add.where")}</Alert>
@@ -99,7 +99,7 @@ export default function AddPaymentType({
             value={place} required
             onChange={(e) => setPlace(e.target.value as StoreBookPaymentPlace)}
           >
-            <option value="" disabled>{t("pay.place.choose")}</option>
+            <option value="" disabled>{t("common.selectPlaceholder")}</option>
             {PAYMENT_PLACES.map((p) => (
               <option key={p} value={p}>{t(placeOption(p))}</option>
             ))}
@@ -116,7 +116,7 @@ export default function AddPaymentType({
             {t("pay.addAnother")}
           </Button>
           <Button type="submit" busy={busy} disabled={busy || !ready}>
-            {t("pay.add")}
+            {t("pay.addTitle")}
           </Button>
         </ModalActions>
       </form>

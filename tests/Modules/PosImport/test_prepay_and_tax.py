@@ -21,7 +21,7 @@ from datetime import date
 import pytest
 
 from api.Modules.PosImport.Services import (
-    aggregate_events, commit_business_day, parse_pjr,
+    aggregate_events, commit_business_day,
     stage_journal_file, staged_events_for_day,
 )
 from api.Modules.PosImport.Services.agent import rebook_for_late_completion
@@ -29,6 +29,8 @@ from api.Modules.PosImport.Services.naxml import (
     LINK_REASON_FUEL_PREPAY, supersede_prepaid_deposits,
 )
 from tests._app import db, db_session
+from tests._register_close import tender_variance_cents
+from tests.Modules.PosImport.journal_fixtures import counted, parse_pjr
 from tests.Modules.PosImport.test_agent import _issue_key, _agent_upload
 from tests.Modules.PosImport.test_ingest import _map_codes, _mk_department
 from tests.Modules.PosImport.test_naxml import _sale
@@ -182,13 +184,13 @@ def _completion(*, tag="SaleEvent", start=f"{D} 13:02:10",
     )
 
 
-# A pump sale with a $2.06 promotion and a taxed $10 item, paid by
-# card: Gross 60.73 is before the promotion, the lines (58.67) after.
+# A pump sale with a $2.00 promotion and a taxed $10 item, paid by
+# card: Gross 50.00 is before the promotion, the lines (48.00) after.
 PROMO_SALE = _event(
     "SaleEvent", txn="3001", start=f"{D} 09:15:00", business_date=D,
-    lines=_item("10.00") + _fuel("48.67", "17.388", promotion="-2.06")
-    + _tax("10.00", "0.83") + _tender("59.50", code="creditCards"),
-    gross="60.73", net="59.50", tax="0.83",
+    lines=_item("10.00") + _fuel("38.00", "13.576", promotion="-2.00")
+    + _tax("10.00", "0.83") + _tender("48.83", code="creditCards"),
+    gross="50.00", net="48.83", tax="0.83",
 )
 
 
@@ -253,14 +255,14 @@ def test_net_amount_carries_tax_so_sales_take_it_off():
     lines, so departments add up to gross_sales and tenders to
     gross_sales + tax."""
     ev = parse_pjr(PROMO_SALE)
-    assert ev.net_cents == ev.grand_total_cents == 5950
-    assert ev.sales_cents == 5867
+    assert ev.net_cents == ev.grand_total_cents == 4883
+    assert ev.sales_cents == 4800
     assert sum(i.amount_cents for i in ev.items) == ev.sales_cents
     # Gross is before the promotion — the wrong pre-tax figure.
-    assert ev.gross_cents == 6073
+    assert ev.gross_cents == 5000
 
     agg = aggregate_events([ev])[0]
-    assert agg.net_sales_cents == 5867
+    assert agg.net_sales_cents == 4800
     assert agg.tax_cents == 83
     assert sum(agg.departments.values()) == agg.net_sales_cents
     assert agg.card_cents == agg.net_sales_cents + agg.tax_cents
@@ -276,12 +278,12 @@ def test_commit_books_pre_tax_gross_sales_and_balances_tenders():
         )
         db.session.commit()
         close = _close(sid, DAY)
-        assert close.gross_sales_cents == 5867
+        assert close.gross_sales_cents == 4800
         assert close.sales_tax_cents == 83
         # Tenders − (gross + tax): the tax used to land here twice.
-        assert close.tender_variance_cents == 0
+        assert tender_variance_cents(close) == 0
         # The hourly chart is on the same pre-tax basis.
-        assert _hourly(sid, DAY) == {9: 5867}
+        assert _hourly(sid, DAY) == {9: 4800}
 
 
 def test_refund_magnitude_is_pre_tax_too():
@@ -290,7 +292,6 @@ def test_refund_magnitude_is_pre_tax_too():
     ev.kind = "refund"
     agg = aggregate_events([ev])[0]
     assert agg.net_sales_cents == -500
-    assert agg.refunds_cents == 500
     assert agg.tax_cents == -41
 
 
@@ -331,12 +332,11 @@ def test_completion_supersedes_its_deposit_in_the_day_totals():
     assert completion.superseded is False
     # The ticket once, as pumped: $2 cola + $30 fuel, $0.16 tax,
     # $32.16 net cash.
-    assert agg.sale_count == 1
+    assert counted([deposit, completion]) == 1
     assert agg.net_sales_cents == 3200
     assert agg.tax_cents == 16
     assert agg.cash_cents == 3216
     assert agg.departments == {"10": 200, "1024": 3000}
-    assert agg.fuel["001"].amount_cents == 3000
 
 
 def test_commit_counts_a_prepaid_ticket_once_everywhere():
@@ -359,7 +359,7 @@ def test_commit_counts_a_prepaid_ticket_once_everywhere():
         assert close.gross_sales_cents == 3200
         assert close.sales_tax_cents == 16
         assert close.cash_total_cents == 3216
-        assert close.tender_variance_cents == 0
+        assert tender_variance_cents(close) == 0
         assert _hourly(sid, DAY) == {13: 3200}
         [cola] = db.session.query(PosItemDaySale).filter_by(store_id=sid).all()
         assert (cola.quantity, cola.amount_cents) == (1.0, 200)
@@ -398,7 +398,7 @@ def test_refund_completion_supersedes_a_refund_deposit():
     ), "PJR-rcomp.xml")
     [agg] = aggregate_events([deposit, completion])
     assert deposit.superseded is True
-    assert agg.refund_count == 1
+    assert counted([deposit, completion]) == 1
     assert agg.net_sales_cents == -3000
     assert agg.cash_cents == -3000
     assert agg.departments == {"40": -5000, "1024": 2000}
@@ -418,10 +418,9 @@ def test_void_completion_hands_all_the_money_back():
     assert deposit.superseded is True
     assert deposit.superseded_by_file == "PJR-void.xml"
     assert deposit.prepay_voided is True
-    assert sum(a.sale_count for a in aggs) == 0
+    assert counted([deposit, void]) == 0
     assert sum(a.net_sales_cents for a in aggs) == 0
     assert sum(a.cash_cents for a in aggs) == 0
-    assert all(not a.fuel for a in aggs)
 
 
 def test_a_sale_completion_wins_over_a_void_naming_the_same_deposit():
@@ -510,7 +509,7 @@ def test_chained_completion_supersedes_the_completion_it_restates():
     [agg] = aggregate_events(events)
     assert [e.superseded for e in events] == [True, True, False]
     assert events[1].superseded_by_file == "PJR-2.xml"
-    assert agg.sale_count == 1
+    assert counted(events) == 1
     assert agg.net_sales_cents == 3200
     assert agg.cash_cents == 3216
 
@@ -598,7 +597,7 @@ def test_cancelled_prepay_keeps_the_other_items_once():
     ), "PJR-cancel.xml")
     [agg] = aggregate_events([deposit, cancel])
     assert deposit.superseded is True
-    assert agg.sale_count == 1
+    assert counted([deposit, cancel]) == 1
     assert agg.net_sales_cents == 200
     assert agg.cash_cents == 200
     assert agg.departments == {"10": 200}
@@ -752,7 +751,7 @@ def test_chain_naming_the_deposit_by_its_own_time_counts_once():
     [agg] = aggregate_events(events)
     assert [e.superseded for e in events] == [True, True, False]
     assert deposit.superseded_by_file == "PJR-mid.xml"
-    assert agg.sale_count == 1
+    assert counted(events) == 1
     assert agg.net_sales_cents == 2734
     assert agg.cash_cents == 2734
 
@@ -801,7 +800,7 @@ def test_cancelled_prepay_is_booked_once_through_the_commit():
         close = _close(sid, DAY)
         assert close.gross_sales_cents == 3000
         assert close.cash_total_cents == 3000
-        assert close.tender_variance_cents == 0
+        assert tender_variance_cents(close) == 0
         assert _hourly(sid, DAY) == {11: 3000}
         rows = {
             t.source_file: t
@@ -911,7 +910,7 @@ def test_one_set_of_events_holding_both_days_pairs_them():
     assert by_day[DAY2].net_sales_cents == 3200
 
 
-# ── 2. Prepaid fuel: the site agent ────────────────────────
+# ── 2. Prepaid fuel: sent file by file ─────────────────────
 
 
 def test_live_hourly_counts_a_prepaid_ticket_once_in_either_order():
@@ -983,7 +982,7 @@ def test_completion_after_the_day_was_booked_rebooks_it(client, test_store_id):
     with db_session():
         close = _close(test_store_id, DAY)
         assert close.gross_sales_cents == 299
-        assert close.tender_variance_cents == 0
+        assert tender_variance_cents(close) == 0
         deposit = (
             db.session.query(PosTransaction)
             .filter_by(store_id=test_store_id, source_file="P-001.xml").one()

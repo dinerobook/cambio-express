@@ -183,7 +183,6 @@ export interface PosTransactionQuery {
   end: string;
   q?: string;
   kind?: string;
-  registerId?: string;
   voidedOnly?: boolean;
   page?: number;
   perPage?: number;
@@ -198,7 +197,6 @@ function posTransactionsQs(params: PosTransactionQuery): string {
   });
   if (params.q) qs.set("q", params.q);
   if (params.kind) qs.set("kind", params.kind);
-  if (params.registerId) qs.set("register_id", params.registerId);
   if (params.voidedOnly) qs.set("voided_only", "true");
   return qs.toString();
 }

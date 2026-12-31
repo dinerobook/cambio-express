@@ -12,6 +12,49 @@
   color: var(--db-text-muted);
 }
 
+/* A name with money from more than one place: the whole name opens it. */
+.opener {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  min-height: 1.75rem;
+  margin: -0.25rem 0 -0.25rem -0.25rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.opener:hover {
+  background: var(--db-fill-subtle);
+}
+
+.opener:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 0;
+}
+
+/* One of its parts, under it. The cells' padding is inline (the kit's). */
+.part > .name,
+.part > .note {
+  padding-left: 1.35rem;
+}
+
+.part > .name {
+  color: var(--db-text-muted);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
 /* Room for the pill's words on one line; a long name wraps instead.
  * Only a table with buttons, the one that is tight. */
 .from {

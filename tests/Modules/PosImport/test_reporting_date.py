@@ -19,6 +19,7 @@ from datetime import date, datetime
 from api.Modules.PosImport.Services.reporting_date import (
     Period, date_for, majority_date, provisional_date,
 )
+from tests._register_close import day_closes
 from tests.Modules.PosImport.movement_fixtures import mcm
 from tests.Modules.PosImport.test_agent import (
     _admin, _agent_upload, _issue_key,
@@ -58,9 +59,8 @@ def _report(business_date, begin, end):
     )
 
 
-def _closes(client, h, day):
-    body = client.get(f"/api/v2/dayclose/day/{day}", headers=h).json()
-    return [round(c["gross_sales"], 2) for c in body["closes"]]
+def _closes(store_id, day):
+    return [c["gross_sales"] for c in day_closes(store_id, day)["closes"]]
 
 
 def _transactions(client, h, day):
@@ -152,8 +152,8 @@ def test_store_b_day_shows_on_its_majority_date_everywhere(
         "2025-12-06 23:55:00", "2025-12-06",
     ))
 
-    assert _closes(client, h, "2025-12-06") == [17.99]
-    assert _closes(client, h, "2025-12-05") == []
+    assert _closes(test_store_id, "2025-12-06") == [17.99]
+    assert _closes(test_store_id, "2025-12-05") == []
     of_the_day = [
         r for d in ("2025-12-05", "2025-12-06")
         for r in _transactions(client, h, d) if r["business_date"] == "2025-12-05"
@@ -193,8 +193,7 @@ def test_store_b_day_shows_on_its_majority_date_everywhere(
 def test_close_report_after_booking_moves_the_day(client, test_store_id):
     """Normal order at a store: the next day's first sale books the
     day, its close report lands a moment later. The report re-dates
-    the booked day, and a drawer count typed on it goes with it."""
-    from api.Modules.DayClose.Models import RegisterClose
+    the booked day."""
     from api.Modules.PosImport.Models import PosTransaction
 
     h, key = _setup(client, test_store_id)
@@ -208,24 +207,15 @@ def test_close_report_after_booking_moves_the_day(client, test_store_id):
         "2025-12-06 20:00:00", "2025-12-06",
     ))
     # No report yet: both sales are on 5 Dec, so the day is guessed 5 Dec.
-    assert _closes(client, h, "2025-12-05") == [5.98]
-    with db_session():
-        db.session.query(RegisterClose).filter_by(
-            store_id=test_store_id, report_date=date(2025, 12, 5),
-        ).update({RegisterClose.cash_counted_cents: 600})
-        db.session.commit()
+    assert _closes(test_store_id, "2025-12-05") == [5.98]
 
     # The close report: the day ran 5 Dec 19:00 → 6 Dec 19:00.
     _agent_upload(client, key, "MCM-5.xml", _report(
         "2025-12-05", "2025-12-05 19:00:00", "2025-12-06 19:00:00",
     ))
-    assert _closes(client, h, "2025-12-05") == []
-    assert _closes(client, h, "2025-12-06") == [5.98]
+    assert _closes(test_store_id, "2025-12-05") == []
+    assert _closes(test_store_id, "2025-12-06") == [5.98]
     with db_session():
-        moved = db.session.query(RegisterClose).filter_by(
-            store_id=test_store_id, report_date=date(2025, 12, 6),
-        ).one()
-        assert moved.cash_counted_cents == 600
         dates = {
             (t.business_date, t.reporting_date)
             for t in db.session.query(PosTransaction).filter_by(
@@ -237,7 +227,7 @@ def test_close_report_after_booking_moves_the_day(client, test_store_id):
     _agent_upload(client, key, "MCM-5-again.xml", _report(
         "2025-12-05", "2025-12-05 19:00:00", "2025-12-06 19:00:00",
     ))
-    assert _closes(client, h, "2025-12-06") == [5.98]
+    assert _closes(test_store_id, "2025-12-06") == [5.98]
 
 
 def test_skipped_close_splits_one_business_date(client, test_store_id):
@@ -257,8 +247,8 @@ def test_skipped_close_splits_one_business_date(client, test_store_id):
         "2025-06-01 10:00:00", "2025-05-31", amount="5.00",
     ))
     _commit(test_store_id, "2025-05-31")
-    assert _closes(client, h, "2025-05-31") == [2.99]
-    assert _closes(client, h, "2025-06-01") == [5.0]
+    assert _closes(test_store_id, "2025-05-31") == [2.99]
+    assert _closes(test_store_id, "2025-06-01") == [5.0]
     assert [r["reporting_date"] for r in _transactions(client, h, "2025-06-01")] == [
         "2025-06-01",
     ]
@@ -285,10 +275,10 @@ def test_early_close_puts_two_business_dates_on_one_date(
     ))
     _commit(test_store_id, "2026-01-23")
     _commit(test_store_id, "2026-01-24")
-    assert _closes(client, h, "2026-01-24") == [7.99]
-    assert _closes(client, h, "2026-01-23") == []
+    assert _closes(test_store_id, "2026-01-24") == [7.99]
+    assert _closes(test_store_id, "2026-01-23") == []
     _commit(test_store_id, "2026-01-23")
-    assert _closes(client, h, "2026-01-24") == [7.99]
+    assert _closes(test_store_id, "2026-01-24") == [7.99]
     assert len(_transactions(client, h, "2026-01-24")) == 2
 
 
@@ -306,7 +296,7 @@ def test_old_days_move_to_their_date_one_per_upload(client, test_store_id):
         "2025-12-05 20:00:00", "2025-12-05",
     ))
     _commit(test_store_id, "2025-12-05")
-    assert _closes(client, h, "2025-12-05") == [2.99]
+    assert _closes(test_store_id, "2025-12-05") == [2.99]
     with db_session():
         # As the migration leaves an old day: not dated by its period.
         db.session.query(PosTransaction).filter_by(
@@ -325,13 +315,13 @@ def test_old_days_move_to_their_date_one_per_upload(client, test_store_id):
             store_id=test_store_id,
         ).update({PosJournalFile.received_at: utc_now() - timedelta(minutes=5)})
         db.session.commit()
-    assert _closes(client, h, "2025-12-05") == [2.99]
+    assert _closes(test_store_id, "2025-12-05") == [2.99]
 
     _agent_upload(client, key, "PJR-z.xml", _sale_at(
         "2025-12-07 09:00:00", "2025-12-07",
     ))
-    assert _closes(client, h, "2025-12-05") == []
-    assert _closes(client, h, "2025-12-06") == [2.99]
+    assert _closes(test_store_id, "2025-12-05") == []
+    assert _closes(test_store_id, "2025-12-06") == [2.99]
     with db_session():
         left = db.session.query(PosTransaction).filter_by(
             store_id=test_store_id, dated_by_period=False,

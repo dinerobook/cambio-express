@@ -73,13 +73,6 @@ def test_dailybook_bad_period_bound(client, test_store_id):
     _assert_detail(resp, "to")
 
 
-def test_dayclose_bad_day(client, test_store_id):
-    resp = client.get(
-        "/api/v2/dayclose/day/2026-02-30", headers=_h(client, test_store_id),
-    )
-    _assert_detail(resp, "day")
-
-
 def test_storebook_bad_day(client, test_store_id):
     resp = client.get(
         "/api/v2/storebook/not-a-date", headers=_h(client, test_store_id),

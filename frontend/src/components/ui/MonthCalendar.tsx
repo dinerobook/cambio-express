@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 
 import { daysInMonth, isoDate, weekdayNamesShort } from "../../lib/datetime";
 import { useT } from "../../i18n";
+import { CrossIcon } from "./CrossIcon";
 import styles from "./MonthCalendar.module.css";
 
 /** A month grid of days, each linking to that day's page.
@@ -145,16 +146,16 @@ export function MonthCalendar({
                     aria-label={`${info.check.word}: ${info.check.detail}`}
                     title={info.check.detail}
                   >
-                    <svg
-                      width="12" height="12" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" strokeWidth="3.2"
-                      strokeLinecap="round" strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      {info.check.ok
-                        ? <path d="M5 12.5l4.5 4.5L19 7.5" />
-                        : <path d="M6 6l12 12M18 6L6 18" />}
-                    </svg>
+                    {info.check.ok ? (
+                      <svg
+                        width="12" height="12" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" strokeWidth="3.2"
+                        strokeLinecap="round" strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 12.5l4.5 4.5L19 7.5" />
+                      </svg>
+                    ) : <CrossIcon size={12} strokeWidth={3.2} />}
                     <span className={styles.checkWord} aria-hidden="true">
                       {info.check.word}
                     </span>

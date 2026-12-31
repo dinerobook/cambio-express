@@ -14,7 +14,7 @@ one row**:
   counts on that line, in the month of its booking day;
 * every other daily book figure is a row of its own: an entry
   (MSB cash / check purchases, expenses, payroll), else the day's
-  figure for the line (sales, fees, the Store daily book);
+  figure for the line (sales, fees);
 * the return-check workflow and any value typed on the P&L are one
   row each. Where a person's own figure counts (`own_figures.py`), it
   is the line's one counted row; the bank's and the daily books' rows
@@ -94,7 +94,7 @@ class LedgerRow:
     category_slug: str = ""
     rule_id: int | None = None
     item_kind: str = ""  # daily kind, Services box service, or book attr
-    book: str = ""       # msb | store | ""
+    book: str = ""       # msb | ""
     account_label: str = ""
     report_date_override: date | None = None
     bank_date: date | None = None   # the bank's own posting date
@@ -373,8 +373,6 @@ def _daily_rows(
     from api.Modules.DailyBook.Models import (
         DailyLineItem, DailyReport, MoneyServiceSummary,
     )
-    from api.Modules.StoreBook.Models import StoreDailyEntry
-
     from api.Modules.Monthly.Services.custom_categories import (
         PREFIX as PLC_PREFIX, enabled,
     )
@@ -466,17 +464,6 @@ def _daily_rows(
             add(key=f"day:msb:{r.report_date.isoformat()}:{attr}", source="day",
                 day=r.report_date, amount=cents / 100.0, line=line,
                 item_kind=attr, book="msb", counted_with=counted_with)
-    store_lines = _book_lines("store")
-    for e in db.query(StoreDailyEntry).filter(
-        StoreDailyEntry.store_id == store_id,
-        StoreDailyEntry.entry_date >= start,
-        StoreDailyEntry.entry_date <= end,
-    ):
-        for attr, line in store_lines.items():
-            cents = int(getattr(e, f"{attr}_cents", 0) or 0)
-            add(key=f"day:store:{e.entry_date.isoformat()}:{attr}", source="day",
-                day=e.entry_date, amount=cents / 100.0, line=line,
-                item_kind=attr, book="store")
     service_lines = _book_lines("service")
     for d, svc, cents in db.query(
         MoneyServiceSummary.report_date, MoneyServiceSummary.service,

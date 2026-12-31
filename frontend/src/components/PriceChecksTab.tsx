@@ -149,7 +149,7 @@ export function PriceChecksTab() {
 
   const register: DataColumn<AtRegister>[] = [
     {
-      key: "code", header: t("posTx.colScanCode"),
+      key: "code", header: t("item.upc"),
       render: (row) => <span className="ds-mono">{row.pos_code}</span>,
     },
     {

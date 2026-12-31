@@ -22,14 +22,19 @@ gives each row exactly one **category slug**, and the slug decides
 where the money lands in the books.
 
 
-## The three category families — the slug decides everything
+## The category families — the slug decides everything
 
 `GET /api/v2/bank/categories` is the ONLY source of the picker.
 The SPA never carries its own slug list (it did once, and drifted
 from what the server accepted). `bank_category_groups` is what the
 server lists and `is_valid_bank_category` is what it accepts, and
 the second is now DEFINED as "a slug the first offers" rather than
-a parallel list — they cannot drift. The one deliberate extra the
+a parallel list — they cannot drift. **Each store is offered only the
+businesses it does** (owner, 2026-12-30): the daily book, the Monthly
+P&L, the ACH tags and "returned check" need `module_money_services`,
+the two Retail groups `module_day_close`. What a row or a rule is still
+on and nobody can pick any more (a deleted name, a business switched
+off) comes in `past`, for its name only. The one deliberate extra the
 validator takes is the unstripped `bank_charge_0210` beside the
 `bank_charge_210` the picker offers.
 
@@ -37,6 +42,7 @@ validator takes is the unstripped `bank_charge_0210` beside the
 |---|---|---|
 | **Daily book** | every `LINE_ITEM_KINDS` key (`check_deposit`, `cash_expense`, `drop`, …) except `BOOK_ONLY_KINDS` (the held-check kinds, which only the daily book's hold / deposit flow writes) | Books a `msb_daily_line_item` on a day's book **through the same service path a cashier's entry takes** (`recompute_line_items_total` → `ensure_daily_report`), so the day's rolled-up column moves at once and the report row is created if the day had none. |
 | **Monthly P&L** | `BANK_PL_CATEGORIES` (`pl_credit_card_fees`, `pl_money_order_rent`, …, `pl_other_income_3`) | Touches nothing on tag. The monthly P&L sums these rows straight into the mapped `MonthlyFinancial` column (`bank_pl_sums_for_month`). |
+| **Retail P&L** | `rec_<id>` (a name of the shop's own, `retail_expense_category`), `rec_fuel`, `rec_lottery` | Touches nothing on tag; counts on the Retail P&L by booking day, and never on the Monthly P&L: the name picked decides which statement the money is on. Bank charges are on the Monthly P&L; on the Retail P&L in a store without money services. RetailPL CLAUDE.md. |
 | **Other** | `BANK_CATEGORIES_NON_POSTING` + one `bank_charge_<last4>` per connected account | A tag only. `held_checks_deposited` is the bank deposit of checks the store held: the cash left on the day of the hold, so nothing is booked — the cashier closes the hold with Deposit in the daily book. `sales_tax_paid` is the sales tax the store pays the state: never income or expense, so never on the P&L (owner, 2026-11-27). The `bank_charge*` family additionally feeds `MonthlyFinancial.bank_charges_total` via prefix match — it predates `pl_*`. |
 
 ### The P&L options are the store's, not ours
@@ -426,6 +432,11 @@ typed by hand too. The two are one event.
   under "Possibly counted twice" (`possible_doubles`).
 - The link lets go when the check's amount changes or it is deleted;
   untagging the row lets go of its checks.
+- **Only with money services on.** Off, a returned item is a row like
+  any other and takes a name of the shop's ("Bad checks"). A rule that
+  books on the MSB daily book, a Monthly P&L line or an ACH tag waits
+  too, and that book is neither matched nor asked about; on again, all
+  of it goes on.
 - Reading or changing it needs the bank box AND `return_checks.read`
   (the checks carry customers' names); audited.
 - A customer paying back by Zelle, wire or check is another row:

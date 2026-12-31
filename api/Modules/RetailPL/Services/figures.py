@@ -13,7 +13,14 @@ halves of a month still add up to the month.
 **It never counts money twice.** When the line's money goes to another
 line later (the person types that bill, a bank row changes category),
 that part comes off the changed figure; with none of it left the figure
-is named under "Not counted".
+is named under "Not counted". On a line vendor invoices are on, an
+invoice may go to another line or month at any time (paid from the
+register after all, for store use). There the changed figure is never
+more than **what the line comes to by itself now, and what the person
+had put on top of it** (``_counting``), whatever was moved, corrected
+or deleted: nothing here follows an invoice. What it cannot know (that
+the 20.00 on top is in the invoice too by now) the person sees: the
+automatic amount stands beside the figure.
 """
 from __future__ import annotations
 
@@ -30,6 +37,7 @@ from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
 from api.Modules.RetailPL.Services.commission import (
     LOTTERY_ESTIMATE, OTHER_ESTIMATE, REAL_FIGURE,
 )
+from api.Modules.RetailPL.Services.invoices import CASH, INVOICES, STORE_USE
 from api.Modules.RetailPL.Services.money import categories
 from api.Modules.RetailPL.Services.shapes import (
     FuelPart, LeftOut, Line, RetailPL, RetailPLError,
@@ -45,11 +53,13 @@ MOVED = frozenset({
 })
 # The lines that are a source's own: the page names them.
 OWN_KEYS = (
-    FUEL_COST, "invoices", "lottery", "fuel_card_fees", LOTTERY_ESTIMATE,
-    OTHER_ESTIMATE,
+    FUEL_COST, INVOICES, STORE_USE, "lottery", "fuel_card_fees",
+    LOTTERY_ESTIMATE, OTHER_ESTIMATE,
 )
 
 ESTIMATES = (LOTTERY_ESTIMATE, OTHER_ESTIMATE)
+# The lines vendor invoices are on, and where they stand.
+INVOICE_LINES = {CASH: "cost", INVOICES: "cost", STORE_USE: "expenses"}
 
 WorkOut = Callable[[date, date], RetailPL]
 
@@ -59,8 +69,8 @@ def month_end(first: date) -> date:
 
 
 def _find(out: RetailPL, key: str) -> tuple[str, Line] | None:
-    """The automatic line called ``key``. What a person typed on the
-    page is changed where it was typed."""
+    """The automatic line called ``key``. What a person typed is changed
+    where it was typed: the Daily book's Expenses tab."""
     for section in SECTIONS:
         for line in getattr(out, section):
             if line.key == key and line.source != "typed":
@@ -128,8 +138,16 @@ def apply_figures(
                 continue
         elif (found := _find(month, row.key)) is not None:
             changes.append((
-                row, found[0], found[1].amount_cents, _counting(row, month),
+                row, found[0], found[1].amount_cents,
+                _counting(row, month, found[1].amount_cents),
             ))
+            continue
+        elif row.auto_then_cents is not None and (
+            rest := _counting(row, month, 0)
+        ) > 0:
+            # The last invoice left the line: what the person had put on
+            # top stays.
+            changes.append((row, INVOICE_LINES[row.key], 0, rest))
             continue
         elif row.key in ESTIMATES and not _real_there(row.key, month):
             # The percent was taken off since; what was said stands.
@@ -143,7 +161,8 @@ def apply_figures(
     for row, part in fuel:
         _change_fuel(out, row, part)
     for row, section, auto, figure in changes:
-        line = _line_for(out, row.key, section, months[row.month])
+        line = _line_for(
+            out, row.key, section, months[row.month], names.get(row.key, ""))
         if line.auto_cents is None:
             line.auto_cents = line.amount_cents
         line.amount_cents += figure - auto
@@ -165,16 +184,21 @@ def _real_there(key: str, month: RetailPL) -> bool:
     )
 
 
-def _counting(row: RetailPLFigure, month: RetailPL) -> int:
+def _counting(row: RetailPLFigure, month: RetailPL, auto: int) -> int:
     """What of a changed figure still counts. A person said what the
     line's money comes to; the part another line counts since then (they
-    typed one of its bills) is off it, so no bill counts twice."""
+    typed one of its bills) is off it, so no bill counts twice.
+    ``auto``: what the line comes to by itself now."""
     if row.key == LOTTERY_ESTIMATE:
         return _estimate_counting(row, month)
-    since = _moved(month, row.key) - row.moved_cents
-    if since <= 0 or row.amount_cents <= 0:
-        return row.amount_cents
-    return max(row.amount_cents - since, 0)
+    figure = row.amount_cents
+    if figure <= 0:
+        return figure
+    if row.auto_then_cents is not None:
+        on_top = max(figure - row.auto_then_cents, 0)
+        return min(figure, auto + on_top)
+    since = max(_moved(month, row.key) - row.moved_cents, 0)
+    return max(figure - since, 0)
 
 
 def _said_for(row: RetailPLFigure, month: RetailPL) -> tuple[int, int]:
@@ -236,7 +260,9 @@ def _names(db: Session, store_id: int) -> dict[str, str]:
     }
 
 
-def _line_for(out: RetailPL, key: str, section: str, month: RetailPL) -> Line:
+def _line_for(
+    out: RetailPL, key: str, section: str, month: RetailPL, name: str,
+) -> Line:
     """The line on the dates shown; empty when its money is on the
     month's other days."""
     found = _find(out, key)
@@ -245,8 +271,10 @@ def _line_for(out: RetailPL, key: str, section: str, month: RetailPL) -> Line:
     there = _find(month, key)
     line = Line(
         key=key, name=there[1].name, amount_cents=0, source=there[1].source,
-    ) if there is not None else Line(    # an estimate with no percent now
-        key=key, name="", amount_cents=0, source="estimate",
+    ) if there is not None else Line(    # nothing stands on it now
+        key=key, name=name if key == CASH else "", amount_cents=0,
+        source="estimate" if key in ESTIMATES
+        else "book" if key == CASH else "invoices",
     )
     getattr(out, section).append(line)
     return line
@@ -272,12 +300,13 @@ def set_figure(
     if abs(cents) > MAX_CENTS:
         raise RetailPLError("That amount is too large.")
     auto = work_out(first, month_end(first))
-    there = (
-        auto.fuel if key == FUEL_COST else _find(auto, key)
-    ) is not None
-    # An estimate already changed stays on the page after the money it was
-    # worked out from is gone, so it can still be changed.
-    if not there and not (row is not None and key in ESTIMATES):
+    found = _find(auto, key)
+    there = (auto.fuel if key == FUEL_COST else found) is not None
+    # An estimate or an invoice line already changed stays on the page
+    # after the money it stood for is gone, so it can still be changed.
+    if not there and not (row is not None and (
+        key in ESTIMATES or row.auto_then_cents is not None
+    )):
         raise LookupError("That line is not on this month's statement.")
     if row is None:
         row = one_row(db, RetailPLFigure, dict(
@@ -285,6 +314,9 @@ def set_figure(
         ), amount_cents=cents)
     row.amount_cents, row.updated_by = cents, user_id
     row.moved_cents = _moved(auto, key)
+    row.auto_then_cents = (
+        found[1].amount_cents if found else 0
+    ) if key in INVOICE_LINES else None
     row.for_days = ",".join(
         str(day.day) for day, (cents, real) in sorted(auto.lottery_days.items())
         if real != cents

@@ -182,7 +182,7 @@ STORE_REPORT_CATEGORIES: list[dict[str, Any]] = [
         "reports": [
             {"key": "price_book_items",
              "label": "Price book",
-             "description": "Every item with scan code, price, cost, department, and vendor.",
+             "description": "Every item with UPC, price, cost, department, and vendor.",
              "url": "/price-book"},
         ],
     },

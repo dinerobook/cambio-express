@@ -233,11 +233,7 @@ def lookup_scan_codes(
     return out
 
 
-def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
-    return lookup_scan_codes(db, store_id, [raw])[raw]
-
-
 __all__ = [
     "ProductSeed", "ScanLookup", "ensure_products", "items_by_barcode",
-    "link_item", "lookup_scan_code", "lookup_scan_codes", "products_by_key",
+    "link_item", "lookup_scan_codes", "products_by_key",
 ]

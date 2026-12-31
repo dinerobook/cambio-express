@@ -28,7 +28,6 @@ import { monthName } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { t, tNodes, useT } from "../i18n";
-import { navWord } from "../i18n/navWords";
 
 // Edit page for the monthly P&L at /app/monthly/edit?year=Y&month=M.
 //
@@ -232,11 +231,7 @@ export default function EditMonthly() {
     <PageShell>
       <header>
 
-        <PageCrumbs
-          under="/reports"
-          via={[{ label: navWord("Monthly P&L"), to: "/monthly" }]}
-          current={t("common.edit")}
-        />
+        <PageCrumbs current={t("common.edit")} />
 
         <PageHeader title={t("pl.editTitle")} tip={t("pl.editNote")} />
         <p className={styles.headerMono}>

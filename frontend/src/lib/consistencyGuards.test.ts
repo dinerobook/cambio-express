@@ -476,7 +476,6 @@ const PAGE_KEPT_ADD_FORMS = new Set([
   "transfers/new",                 // money entry: the transfer form
   "batches/new",                   // an ACH batch picks its transfers
   "purchase-invoices/new",         // line items
-  "price-book/new",                // one item: about 30 boxes in three cards
   "return-checks/batches/new",     // one row per check the bank sent back
   "check-cashing/customers/new",   // desk app (DeskPage)
   "check-cashing/companies/new",   // desk app (DeskPage)

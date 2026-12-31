@@ -1,0 +1,6 @@
+/* Daily book → Expenses. Tokens only. */
+
+.about {
+  margin: 0;
+  color: var(--db-text-muted);
+}

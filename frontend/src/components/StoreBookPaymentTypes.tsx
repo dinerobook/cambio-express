@@ -1,5 +1,5 @@
 import {
-  useState, type Dispatch, type FormEvent, type SetStateAction,
+  useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction,
 } from "react";
 
 import {
@@ -13,8 +13,8 @@ import { PAYMENT_PLACES, placeOption } from "../lib/paymentPlaces";
 import { lineNaming } from "../lib/storeBookLines";
 import type { UnsavedGuard } from "../lib/useUnsavedGuard";
 import {
-  Alert, Button, Card, ConfirmDelete, DataTable, EmptyState, FormActions,
-  Input, Pill, RowActions, Section, Select, useToast, type DataColumn,
+  Alert, Button, Card, ConfirmDelete, DataTable, FormActions,
+  Input, Pill, RowActions, Select, useToast, type DataColumn,
 } from "./ui";
 import { useT } from "../i18n";
 import AddPaymentType from "./AddPaymentType";
@@ -51,7 +51,7 @@ export type PaymentTypeDrafts = Record<string, PaymentTypeDraft>;
 type Draft = PaymentTypeDraft;
 
 export default function StoreBookPaymentTypes({
-  data, onChange, draft, setDraft, guard,
+  data, onChange, draft, setDraft, guard, add, adding, onAdded,
 }: {
   data: StoreBookAccounts;
   onChange: (next: StoreBookAccounts) => void;
@@ -60,13 +60,16 @@ export default function StoreBookPaymentTypes({
   setDraft: Dispatch<SetStateAction<PaymentTypeDrafts>>;
   /** The page's guard over `draft`. */
   guard: UnsavedGuard;
+  /** The page header's Add, for the empty list. */
+  add: ReactNode;
+  adding: boolean;
+  onAdded: () => void;
 }) {
   const t = useT();
   const toast = useToast();
   const rows = data.payment_types;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<StoreBookPaymentType | null>(null);
   const lineNames = lineNaming(data);
 
@@ -157,7 +160,7 @@ export default function StoreBookPaymentTypes({
               aria-label={t("pay.placeAria", { code: r.code })}
               onChange={(e) => edit(r, { place: e.target.value as StoreBookPaymentPlace })}
             >
-              {place == null && <option value="" disabled>{t("pay.place.choose")}</option>}
+              {place == null && <option value="" disabled>{t("common.selectPlaceholder")}</option>}
               {PAYMENT_PLACES.map((p) => (
                 <option key={p} value={p}>{t(placeOption(p))}</option>
               ))}
@@ -198,32 +201,16 @@ export default function StoreBookPaymentTypes({
     }] : []),
   ];
 
-  const addButton = (
-    <Button type="button" perm="chart_of_accounts.update" onClick={() => setAdding(true)}>
-      {t("pay.add")}
-    </Button>
-  );
-
   return (
     <>
     <form onSubmit={onSubmit} className={styles.form}>
-      <Section
-        title={t("coa.tab.payments")} tip={t("pay.intro")}
-        actions={rows.length > 0 ? addButton : undefined}
-      >
-        {rows.length === 0 ? (
-          <Card>
-            <EmptyState
-              title={t("pay.empty.title")} body={t("pay.empty.body")} cta={addButton}
-            />
-          </Card>
-        ) : (
-          <DataTable
-            columns={columns} rows={rows} rowKey={(r) => r.code}
-            emptyTitle={t("pay.empty.title")}
-          />
-        )}
-      </Section>
+      <Card>
+        <DataTable
+          columns={columns} rows={rows} rowKey={(r) => r.code}
+          emptyTitle={t("pay.empty.title")} emptyBody={t("pay.empty.body")}
+          emptyCta={add}
+        />
+      </Card>
       {error && <Alert tone="error">{error}</Alert>}
       {rows.length > 0 && (
         <FormActions guard={guard} note={t("coa.applies")}>
@@ -242,7 +229,7 @@ export default function StoreBookPaymentTypes({
     {adding && (
       <AddPaymentType
         taken={rows.map((r) => r.code)}
-        onAdded={onChange} onClose={() => setAdding(false)}
+        onAdded={onChange} onClose={onAdded}
       />
     )}
     <ConfirmDelete

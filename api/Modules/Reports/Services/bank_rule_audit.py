@@ -35,7 +35,7 @@ def bank_rule_audit(
       - totals: `count`, `amount`, `rules` (distinct rule count).
     """
     from api.Modules.BankSync.Models import BankRule, BankTransaction
-    from api.Modules.BankSync.Services import bank_category_label
+    from api.Modules.BankSync.Services import bank_category_label, retail_names
     from api.Modules.Reports.Services.date_helpers import (
         day_end, day_start,
     )
@@ -65,6 +65,7 @@ def bank_rule_audit(
         }
         if rule_ids else {}
     )
+    names = retail_names(db, [str(r.target_kind or "") for r in rules.values()])
 
     rows: list[dict[str, Any]] = []
     for rid, count, cents in rows_q:
@@ -75,7 +76,7 @@ def bank_rule_audit(
             match  = ""
         else:
             label  = f"Rule #{rule.id}"
-            target = bank_category_label(str(rule.target_kind or ""))
+            target = bank_category_label(str(rule.target_kind or ""), names)
             match  = (
                 f'{rule.desc_match_type or "any"}: '
                 f'"{rule.desc_match_value or ""}"'

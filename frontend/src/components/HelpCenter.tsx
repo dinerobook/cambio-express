@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useSessionStatus } from "../api/account";
 import { HELP_REGISTRY, type HelpEntry } from "../lib/help/registry";
 import { searchHelp } from "../lib/help/search";
+import { useHasMsb } from "../lib/useHasMsb";
 import styles from "./HelpCenter.module.css";
 import { AppLink, Empty } from "./ui";
 import { useT } from "../i18n";
@@ -77,10 +79,14 @@ export function HelpCenter() {
     }
   }, [open]);
 
+  const features = useSessionStatus().data?.features;
   const results = useMemo<HelpEntry[]>(
-    () => searchHelp(query, HELP_REGISTRY),
-    [query],
+    () => searchHelp(query, HELP_REGISTRY.filter(
+      (e) => !e.module || !features || features.includes(e.module),
+    )),
+    [query, features],
   );
+  const msb = useHasMsb();
 
   return (
     <>
@@ -128,7 +134,7 @@ export function HelpCenter() {
                 ref={inputRef}
                 type="search"
                 className={styles.searchInput}
-                placeholder={t("help.placeholder")}
+                placeholder={t(msb ? "help.placeholder" : "help.placeholderShop")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 autoComplete="off"

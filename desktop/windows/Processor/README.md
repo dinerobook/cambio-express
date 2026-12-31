@@ -1,7 +1,6 @@
 # DineroBook Processor and DineroBook Manager (Windows)
 
-The store PC side of Gilbarco imports, replacing the Python site agent
-(`agent/`) for new installs (owner, 2026-11-18). **DineroBook
+The store PC side of Gilbarco imports (owner, 2026-11-18). **DineroBook
 Processor** is a Windows service (`DineroBookProcessor`) that sends
 every file Passport writes to its BOOutbox folder to DineroBook.
 It can read Passport's second folder, BOInBox, at the same time (see
@@ -365,19 +364,6 @@ every file is new: they go oldest first, and a new sale waits its turn.
 
 A file a superadmin deleted in **Developer → Files** comes back there if it
 is still in the store's folder.
-
-### Moving from the Python agent
-
-Stop the old agent first (its Task Scheduler task or NSSM service), or
-both upload every file. The old files go once more and come back
-`duplicate`, which is harmless but takes hours on a big folder. For new
-sales to go ahead of them: after Install, **Stop** the service, copy the
-agent's `uploaded.txt` to
-`%ProgramData%\DineroBook\Processor\state\sent.txt` (same format), and
-**Start** it (the whole folder is still copied to this computer first).
-The old key keeps
-working until revoked: revoke it in DineroBook, **Account → Devices →
-Register computers** ("Revoke this computer").
 
 ## Files on the PC
 

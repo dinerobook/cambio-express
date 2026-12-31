@@ -50,11 +50,16 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   // Every store capability its own box (owner, 2026-12-02).
   departments: "perm.resDepartments",
   chart_of_accounts: "perm.resChartOfAccounts",
+  // The Daily book's own fields, on a tab of that page.
+  custom_fields: "perm.resCustomFields",
   // The Fuel page's day, its invoices and payments, its grades.
   fuel: "perm.resFuel",
   fuel_invoices: "perm.resFuelInvoices",
   fuel_setup: "perm.resFuelSetup",
-  // One switch: only the delete (owner, 2026-12-25).
+  // What the store pays, on a tab of the Daily book, and its names
+  // (owner, 2026-12-30); the Retail P&L that counts them.
+  expenses: "perm.resExpenses",
+  expense_categories: "perm.resExpenseCategories",
   retail_pl: "perm.resRetailPl",
   register_connection: "perm.resRegisterConnection",
   tv_display: "perm.resTvDisplay",

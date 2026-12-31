@@ -11,7 +11,7 @@ DB is naive UTC, and mixing aware with naive raises ``TypeError`` in
 comparisons. When the DB layer is ready for aware timestamps, flip the
 implementation here.
 """
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -99,6 +99,23 @@ def parse_iso_day(raw: str, *, field: str) -> date:
             status_code=422,
             detail={"field": field, "message": f"{field}: use YYYY-MM-DD."},
         )
+
+
+# No bill or invoice says such a day: the year was typed wrong. The pages
+# have the same (``couldBe``, frontend/src/lib/invoiceDates.ts).
+_FIRST_PAPER_DAY = date(2000, 1, 1)
+_PAPER_DAYS_AHEAD = 366
+
+
+def paper_day(day: date, *, field: str) -> date:
+    """The day a person typed from a paper (an invoice, an expense), or a
+    422 naming the field when no paper could say it. Money saved in the
+    year 2126 is on no page anybody opens."""
+    if not _FIRST_PAPER_DAY <= day <= utc_now().date() + timedelta(days=_PAPER_DAYS_AHEAD):
+        raise HTTPException(status_code=422, detail={
+            "field": field, "message": "This date cannot be right. Check the year.",
+        })
+    return day
 
 
 def resolve_period(
@@ -189,15 +206,14 @@ def local_day_start_utc(day: date, timezone: str | None) -> datetime:
 
 
 def local_to_utc(value: datetime | None, timezone: str | None) -> datetime | None:
-    """A wall-clock time read in ``timezone`` (naive) as naive UTC —
-    the form every API timestamp leaves in, which the SPA renders in
-    the store's zone.
+    """A wall-clock time read in ``timezone`` (naive) as naive UTC, to
+    compare a time a device at the store wrote in its own clock with a
+    moment we stored: was this sale rung before the price was typed?
 
-    For times a device at the store wrote in its own clock, with no
-    zone: the register's journal (``PosTransaction.started_at`` and
-    friends) says 14:02 for a sale at 2:02 PM in Texas. Sent as-is,
-    the SPA reads 14:02 as UTC and shows 09:02. Blank or unknown
-    zones read UTC, so the value comes back unchanged."""
+    Never for showing a register time: that leaves as the register
+    wrote it (``register_clock``, PosImport ``Services/transactions.py``).
+    Blank or unknown zones read UTC, so the value comes back
+    unchanged."""
     if value is None:
         return None
     local = value.replace(tzinfo=_zone(timezone))

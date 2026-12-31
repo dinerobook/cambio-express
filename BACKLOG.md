@@ -531,9 +531,8 @@ impact ÷ effort. Numbers are an estimate.
 
 Passport writes seven NAXML document families to its back-office
 folder: PJR (POSJournal, one file per register event) and six
-movement reports, one file per family per period close. The site
-agent now sends all seven (default `pattern` in
-`agent/dinerobook_agent.py`); staging routes each file by its root
+movement reports, one file per family per period close. DineroBook
+Processor sends all seven; staging routes each file by its root
 element (`stage_journal_file`), and the five movement families with
 content land in their own tables, one row per detail, money in
 integer cents (`api/Modules/PosImport/Services/movement.py` parses,
@@ -576,7 +575,7 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - Columns that stayed empty on all three days at this site: FGM
   discounts, dispenser discounts, pump tests, tax-exempt volume; ISM
   `TransactionCount` and discounts; MCM discounts; TLM refunded,
-  exempt and forgiven-refunded amounts. Install the agent at 2–3 more
+  exempt and forgiven-refunded amounts. Connect 2–3 more
   stores before deciding which of them to show or drop.
 
 **Still to do (not built — each needs the owner's go-ahead):**
@@ -587,33 +586,53 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       and payouts. Opt-in per store (`register_day_book`), shown under
       each line as the register's figure, never over a typed number
       (`api/Modules/StoreBook/CLAUDE.md`). The Retail P&L reads the book.
-- [ ] The day's "Registers" section and the dashboard's drawer
-      over/short tile were removed (owner, 2026-11-23). Left behind
-      on purpose, to remove in their own PR once nothing else needs
-      them (the routes that typed and deleted a register close went
-      2026-12-25): `GET /dayclose/day/{day}` (only the tests read it),
-      `cash_counted` on a register close, and
-      `over_short` / `uncounted_drawers` in the dashboard's day-close
-      snapshot. Booking tickets still writes register closes; the
-      dashboard sales, department reports and journal export read
-      them.
-- [ ] Server parts no screen reads, left in the 2026-12-24 Retail
-      audit because tests or the upload path lean on them: the fuel
-      grades, refunds and opening cash on the PJR day aggregate,
-      `parse_pjr`, and the transactions list's `register_id` /
-      `changed_since` filters.
+- [ ] After the Retail clean-up release (2026-12-30): drop
+      `cash_counted_cents` and `notes` from `retail_register_close`
+      (no model maps them; `WAITING` in
+      `tests/Core/test_no_leftover_columns.py`). Booking the register's
+      files still writes the closes; the Dashboard's sales, the
+      department reports and the journal export read them.
+- [ ] A field of the store's own is matched to a built-in line by the
+      line's English name (`stand_ins`). One typed in Spanish ("Compras
+      en efectivo") and deleted does not stand in for "Cash purchases";
+      beside a live one only the page refuses the built-in line by its
+      Spanish name, the server by the English one. Nor does one that got
+      another name: "House account" typed by hand, then renamed, is other
+      money on the days before the rename too, so a day sent again fills
+      the built-in line beside it.
+- [ ] Commission of money typed by hand on a field two departments share,
+      when they leave it (on `main` too, before the field's Delete). Made
+      the same day and moved off (or deleted) that day, in one save or two:
+      the last one alone has the commission of all of it ("Air pump" 5%,
+      "Bait" 50%, 100.00 typed: 5.00 becomes 50.00). One deleted before
+      2026-12-10 beside one still used: its percent takes over the typed
+      days when the other leaves, and the other's is back when it is added
+      again on the field. Added again after the field was deleted, the total stays and only
+      its line on the Retail P&L changes (lottery or other commission).
+      `remember_line` (`api/Modules/StoreBook/Services/accounts.py`)
+      needs a rule of its own: whose percent typed money has.
 - [x] Chart of accounts (owner, 2026-11-28): a store says which
       daily book line each register department goes to, added or
       subtracted (`/account/chart-of-accounts`, same flag). The default is
       the department's type, so nothing moves until a store changes
       it (`api/Modules/StoreBook/CLAUDE.md`).
-- [x] A store's own daily book lines (owner, 2026-11-28): add a line
-      (name + column), hide any line, rename / delete its own unused
-      ones; departments go on them on the Chart of accounts page
-      (`api/Modules/StoreBook/CLAUDE.md`, same switch).
+- [x] A store's own daily book lines (owner, 2026-11-28; "Custom
+      fields" on the Chart of accounts since 2026-12-29, a box of its
+      own, off until the platform turns it on): add a field (name, In or
+      Out), rename / delete its own, switch a built-in one off;
+      departments go on them on the same page
+      (`api/Modules/StoreBook/CLAUDE.md`).
 - [x] Retail P&L (owner, 2026-12-22; `api/Modules/RetailPL/CLAUDE.md`):
       store and fuel profit for any dates, typed amounts and changed
       figures beside the bank.
+- [x] Expenses typed on the Daily book's Expenses tab, Retail's own
+      expense names, money services and Retail apart (owner,
+      2026-12-30; `api/Modules/RetailPL/SCENARIOS.md`).
+- [ ] After the Expenses release: take `_ASKED_BY_OLD_PAGES`
+      (`module_check_cashing` for a page left open over the deploy) out
+      of `api/Modules/Billing/Services/feature_flags.py`, with its test.
+- [ ] Retail's own Data export (expenses, purchases, Daily book) and a
+      Retail daily summary email: today both hold money services only.
 - [ ] Typing beside an automatic bank on the MSB pages (owner,
       2026-12-22, audited): the Monthly P&L locks a line one bank row
       feeds; a day whose cash nobody counted reads as a loss. Built:
@@ -636,6 +655,8 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       inventory and over / short; Plus as a blend of the tanks
       (`api/Modules/Fuel/CLAUDE.md`).
 - [x] Fuel invoices (#1152) and fuel payments (#1153), 2026-12-16.
+- [x] Regular, Plus and Super ready in every store (owner,
+      2026-12-29; `api/Modules/Fuel/Services/ready_grades.py`).
 - [ ] Fuel book, not built yet: the fuel page's link to the daily
       book's fuel line; a fuel payment's card total typed by hand; a
       low-tank alert (a bell item).
@@ -657,9 +678,6 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - [ ] Only business-day reports (`PrimaryReportPeriod` 2,
       `DAY_REPORT_PERIOD`) are summarised; confirm what other
       periods a site sends before using them.
-- [ ] Existing installs keep `pattern = PJR*.xml` in their
-      `agent.ini`; each store's agent needs that line replaced (see
-      `agent/README.md` → "Upgrading an older install").
 
 ## Fuel prepay — left open by the 2026-11-20 audit
 
@@ -721,7 +739,8 @@ Not built yet:
       Not built, ask the owner first: a one-click "remove from all my stores" for the
       owner; MSB daily book view-only for accountants (owner left it
       off); Store reports (retail) for accountants — the server list
-      only carries `/reports/*`, `/monthly/*` and the tax pack.
+      only carries `/reports/*`, `/monthly/*`, the Retail P&L, the
+      expenses and the tax pack.
 - [x] **Daily Book Money Transfers — editable per-company breakdown.**
       Landed. New `GET/PUT /api/v2/daily/{store}/{date}/mt-breakdown`
       endpoints back the Transfers tab: each row carries saved
@@ -1309,7 +1328,7 @@ gaps. Ordered by "what I'd do next" at the top.
       created_at, created_by_user_id) + admin CRUD endpoints
       (``GET/POST/PATCH/DELETE /api/v2/admin/timeclock/shifts``)
       + a /app/admin/timeclock/schedule weekly grid (7-day
-      columns, inline add/edit form per day, today highlight).
+      columns, add / edit in a popup, today highlight).
       Tenancy: every CRUD path resolves ``store_id`` from the
       JWT and 404s cross-tenant ids.  Times are store-local
       (Date + Time, no tz) so a schedule survives a timezone
@@ -1458,6 +1477,15 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
 
 ## Housekeeping (lowest priority)
 
+- **Dashboard: drop what an old open page needed.** A page opened
+  before the one Dashboard went live (2026-12-30) asks
+  `GET /dashboard/summary` without `one=1` and gets `view` and empty
+  lists in place of nulls (`_for_an_old_page`). In a release after that
+  one remove the function, `view`, the `one` parameter (page and tests),
+  rows 18 and 18a of `api/Modules/Dashboard/SCENARIOS.md` with their
+  tests, `NO_CARDS` in the query of `src/api/dashboard.ts` (the test
+  fixture keeps it) and `ABOUT` in `Dashboard.tsx`.
+
 - [ ] **Prune stale `claude/*` branches on GitHub.** ~514
       orphan branches accumulated during the multi-month Flask
       removal + SPA cutover + per-module migration arcs. All have
@@ -1471,20 +1499,10 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
       -E 'main|pre-prod'`. No-op for production; tidies the
       branch picker only.
 
-- **Drop the columns the models let go of** (2026-12-28, the next release).
-  Only the fields of Gilbarco's Department Maintenance are kept on a
-  department (owner, 2026-12-23). `retail_department.parent_id`,
-  `sort_order`, `track_inventory`, `retail_margin`, `min_ring_cents`,
-  `max_ring_cents`, `age_time_restricted`, `import_to_deli`, `pos_icon`
-  and `retail_department_type.default_track_inventory`, `enable_margin`
-  left the models on 2026-12-28, with four nothing ever read:
-  `retail_fuel_grade.sort_order`, `retail_product.brand` and
-  `nacs_code`, `tenancy_user.module_access`. Any release after that one
-  drops them: a migration (`parent_id` with its foreign key), and their
-  entries out of `WAITING` in `tests/Core/test_no_leftover_columns.py`.
 - **The Daily book's old gallons** (2026-12-28).
   `retail_store_daily_entry.fuel_gallons` is read by nothing since the
-  gallons box went, and is in `WAITING` too, but it holds real figures of
+  gallons box went, and is in `WAITING`
+  (`tests/Core/test_no_leftover_columns.py`), but it holds real figures of
   older days: ask the owner before dropping it. Its rows in
   `retail_store_daily_entry_original` and `RETIRED_COUNT_FIELDS`
   (`api/Modules/StoreBook/Models`) go with it.

@@ -131,7 +131,8 @@ def test_boot_seeds_a_new_resource_once(restore_global):
             "register_connection", "tv_display", "roles", "payroll",
             "billing", "support_tickets", "dashboard", "dashboard_overview", "purchases",
             "money_services", "month_close", "profit_split",
-            "fuel_invoices", "retail_pl", "purchases_verify", "fuel",
+            "fuel_invoices", "retail_pl", "purchases_verify", "fuel", "custom_fields",
+            "expenses", "expense_categories",
         ]
     m = get_global_matrix()["matrix"]["employee"]
     m["support_tickets"] = {a: False for a in ("create", "read", "update")}
@@ -186,9 +187,14 @@ def test_a_committed_session_write_is_enforced_at_once(test_store_id, monkeypatc
     copy is reloaded by the commit itself — no caller has to
     remember to."""
     import api.Core.Permissions as P
+    from api.Core.Permissions import admin_modules
     from api.Core.Permissions import check_permission, reset_store_to_defaults, set_store_permissions
     monkeypatch.setattr(P, "_RELOAD_INTERVAL", 3600.0)
     P.reload_policy()
+    # The store's switches are remembered, as they are live: the tests'
+    # one shared connection would undo the open write to read them.
+    monkeypatch.setattr(admin_modules, "_TTL", 3600.0)
+    admin_modules.store_open_modules(test_store_id)
     try:
         with db_session():
             set_store_permissions(
@@ -201,6 +207,7 @@ def test_a_committed_session_write_is_enforced_at_once(test_store_id, monkeypatc
         assert check_permission("employee", test_store_id, "transfers", "read") is False
         assert check_permission("employee", test_store_id, "users", "read") is True
     finally:
+        admin_modules.forget_store_modules()
         reset_store_to_defaults(test_store_id, "employee")
 
 

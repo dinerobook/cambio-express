@@ -10,8 +10,10 @@ export function useSuggestKeys<T>({ rows, open, close, pick, first = -1 }: {
   pick: (row: T) => void;
   first?: number;
 }) {
-  const [marked, setMarked] = useState(first);
-  const active = Math.min(marked, rows.length - 1);
+  // null: nobody moved yet.
+  const [marked, setMarked] = useState<number | null>(null);
+  const active = Math.min(marked ?? first, rows.length - 1);
+  const unmark = () => setMarked(null);
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>): boolean {
     if (!open || rows.length === 0) return false;
     if (e.key === "ArrowDown") setMarked((active + 1) % rows.length);
@@ -20,11 +22,11 @@ export function useSuggestKeys<T>({ rows, open, close, pick, first = -1 }: {
     } else if (e.key === "Enter" && active >= 0) pick(rows[active]);
     else if (e.key === "Escape") {
       close();
-      setMarked(first);
+      unmark();
       return true;
     } else return false;
     e.preventDefault();
     return true;
   }
-  return { active, mark: setMarked, unmark: () => setMarked(first), onKeyDown };
+  return { active, mark: setMarked, unmark, onKeyDown };
 }

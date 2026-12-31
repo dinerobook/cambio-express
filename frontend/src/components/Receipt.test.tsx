@@ -23,13 +23,13 @@ const count = (label: string) => screen.getByText(label).parentElement!;
 describe("<Receipt> quantities", () => {
   it("counts a returned item apart from what was sold", () => {
     render(<Receipt tx={ticket([line(1, 5, 2), line(2, -3)])} />);
-    expect(count("Sold qty")).toHaveTextContent("2");
+    expect(count("Quantity sold")).toHaveTextContent("2");
     expect(count("Returned / paid out")).toHaveTextContent("1");
   });
 
   it("says nothing was sold on a ticket of returns only", () => {
     render(<Receipt tx={ticket([line(1, -3)])} />);
-    expect(screen.queryByText("Sold qty")).not.toBeInTheDocument();
+    expect(screen.queryByText("Quantity sold")).not.toBeInTheDocument();
     expect(count("Returned / paid out")).toHaveTextContent("1");
   });
 });

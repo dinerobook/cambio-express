@@ -77,6 +77,7 @@ STORE_OWNED_MODELS: list[str] = [
     "DepartmentPastLine",
     # Retail P&L: typed money, a store's choices on bank categories.
     "RetailPLEntry", "RetailPLBankLine", "RetailPLFigure",
+    "RetailExpenseCategory",
     # Fuel book: day lines FK the day and the grade, blend parts FK
     # grades — children first.
     "FuelPaymentItem", "FuelPayment", "FuelCardFee",
@@ -200,7 +201,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         FuelInvoice, FuelInvoiceLine, FuelPayment, FuelPaymentItem,
     )
     from api.Modules.RetailPL.Models import (
-        RetailPLBankLine, RetailPLEntry, RetailPLFigure,
+        RetailExpenseCategory, RetailPLBankLine, RetailPLEntry,
+        RetailPLFigure,
     )
     from api.Modules.Transfers.Models import Transfer
     from api.Modules.Support.Models import SupportMessage, SupportTicket
@@ -293,6 +295,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (RetailPLEntry, "store_id"),
         (RetailPLBankLine, "store_id"),
         (RetailPLFigure, "store_id"),
+        (RetailExpenseCategory, "store_id"),
         # Fuel book: day lines FK the day and the grade, blend parts
         # FK grades — children first. Invoice lines FK the invoice and
         # the grade.

@@ -1,71 +1,61 @@
-"""RetailPL — money a person types on the statement."""
+"""RetailPL — the expenses and other income a person types on the Daily
+book's Expenses tab."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
 
 from sqlalchemy.orm import Session
 
-from api.Core.Database import one_row
+from api.Core.Clock import iso_or_none, utc_now
+from api.Core.Database import lock_store, one_row
 from api.Modules.RetailPL.Models import (
-    RetailPLBankLine, RetailPLEntry, RetailPLFigure,
+    RetailExpenseCategory, RetailPLBankLine, RetailPLEntry, RetailPLFigure,
 )
-from api.Modules.RetailPL.Services.commission import is_lottery_commission
+from api.Modules.RetailPL.Services import expense_categories as names
+from api.Modules.RetailPL.Services.expense_categories import (
+    BANK_CHARGES, BUILT_IN, CHARGES_ELSEWHERE, EXPENSE, FUEL, LOTTERY, Option,
+)
 from api.Modules.RetailPL.Services.figures import FUEL_COST
 from api.Modules.RetailPL.Services.money import (
-    BANK_CHARGES, FUEL, GOODS, LOTTERY, MEANS, Held, categories,
-    held_elsewhere, meaning, whole_months,
+    CASH, Held, categories, held_elsewhere, month_of, whole_months,
 )
-from api.Modules.RetailPL.Services.shapes import RetailPLError
+from api.Modules.RetailPL.Services.shapes import ChangedMeanwhile, RetailPLError
 
-# A name the store does not have yet ("Rent"), and its half.
-NEW = {"new_expense": "expense", "new_income": "income"}
-FUEL_CHANGED = (
-    "You already changed this month's fuel cost. To use another figure, "
-    "press “Change the fuel cost”."
-)
+# How an expense was paid, or income came in. The register's own cash is
+# none of them: that is the day's Daily book.
+PAID_BY = ("check", "bank", "card", CASH)
 # A slip of the finger, not a bill.
 MAX_CENTS = 100_000_000_00
+MAX_NOTE = 200
+FUEL_CHANGED = (
+    "This month's fuel cost was changed by hand. To use another figure, "
+    "press “Change the fuel cost” on the Retail P&L."
+)
 REFUSED = {
     "fuel_invoices": (
-        "This month's fuel cost fills itself from Fuel → Invoices. "
-        "To use your own figure, press “Change the fuel cost”."
+        "This month's fuel cost fills itself from Fuel → Invoices. To use "
+        "your own figure, press “Change the fuel cost” on the Retail P&L."
     ),
     "lottery_line": (
-        "A Daily book line has the lottery commission. To use your "
-        "own figure, press Change on that line."
+        "A Daily book line has the lottery commission. To use your own "
+        "figure, press Change on that line of the Retail P&L."
     ),
+    "monthly_pl": CHARGES_ELSEWHERE,
 }
 
 
-@dataclass
-class Option:
-    slug: str
-    # "" for the page's own three kinds: the page names them.
-    name: str
-    # cost | fuel | income | expense
+@dataclass(frozen=True)
+class Said:
+    """An expense as the person's popup says it."""
     section: str
-
-
-def entry_options(db: Session, store_id: int) -> list[Option]:
-    """What a person can type: the page's own three, then the store's
-    categories as its bank picker names them."""
-    from api.Modules.BankSync.Services.categories import _pl_options
-    out = [
-        Option(GOODS, "", "cost"), Option(FUEL, "", "fuel"),
-        Option(LOTTERY, "", "income"),
-    ]
-    known = categories(db, store_id)
-    for slug, name in [
-        *_pl_options(db, store_id),
-        (BANK_CHARGES, known[BANK_CHARGES].name),
-    ]:
-        cat = known.get(slug)
-        if cat is None or meaning(cat, slug) != slug:
-            continue
-        out.append(Option(slug, name, "income" if cat.income else "expense"))
-    return out
+    day: date
+    cents: int
+    # A name's slug or a built-in kind; "" beside a new name.
+    slug: str
+    note: str
+    paid_by: str | None
 
 
 def entries_between(
@@ -95,100 +85,139 @@ def _held(db: Session, store_id: int, day: date) -> Held:
         db, store_id, chart, {LOTTERY: plan.commission},
         *whole_months(day, day),
     )
-    return held_elsewhere(db, store_id, line_months=months[LOTTERY])
-
-
-def _check(db: Session, store_id: int, slug: str, day: date, cents: int) -> str:
-    """The category's name (or the kind), or why it is refused."""
-    if cents <= 0:
-        raise RetailPLError("Amount must be greater than zero.")
-    if cents > MAX_CENTS:
-        raise RetailPLError("That amount is too large.")
-    cats = categories(db, store_id)
-    if slug not in (GOODS, FUEL, LOTTERY) and slug not in cats:
-        raise RetailPLError("Pick what the money was for.")
-    kind = meaning(cats.get(slug), slug)
-    if kind in (FUEL, LOTTERY):
-        reason = _held(db, store_id, day).reason(kind, day)
-        if reason is not None:
-            raise RetailPLError(REFUSED[reason])
-    if kind == FUEL and _fuel_changed(db, store_id, day):
-        raise RetailPLError(FUEL_CHANGED)
-    return cats[slug].name if slug in cats else slug
-
-
-def _fuel_changed(db: Session, store_id: int, day: date) -> bool:
-    """The person's own fuel cost counts that month; a bill typed beside
-    it would change nothing, so it is not taken in silence."""
-    return db.query(RetailPLFigure.id).filter_by(
-        store_id=store_id, month=day.replace(day=1), key=FUEL_COST,
-    ).first() is not None
-
-
-def named_category(
-    db: Session, store_id: int, slug: str, name: str,
-) -> tuple[str, Any]:
-    """The category a person means, and its row when it was made now:
-    for "new_expense" / "new_income" the store's own of that name, made
-    when it has none. A store starts with no Rent and no Payroll, and
-    typing one must not send a person to another page."""
-    if slug not in NEW:
-        return slug, None
-    section = NEW[slug]
-    from api.Modules.Monthly.Services.custom_categories import (
-        CategoryError, create_category,
+    return held_elsewhere(
+        db, store_id, line_months=months[LOTTERY],
+        money_services=names.money_services_on(db, store_id),
     )
-    wanted = " ".join(name.split()).casefold()
-    if wanted in MEANS:
-        return MEANS[wanted], None
-    if section == "income" and is_lottery_commission(wanted):
-        return LOTTERY, None
-    for option in entry_options(db, store_id):
-        # The page's own kinds have no name: an empty one is none of them.
-        if (
-            wanted and option.name.casefold() == wanted
-            and option.section == section
-        ):
-            return option.slug, None
-    try:
-        made = create_category(db, store_id, name, section)
-    except CategoryError as exc:
-        raise RetailPLError(str(exc)) from exc
-    return str(made.slug), made
+
+
+def _refuse_held(db: Session, store_id: int, slug: str, day: date) -> None:
+    """Money another page already counts that month is not typed beside
+    it: it would change nothing, so it is never taken in silence."""
+    if slug not in (FUEL, LOTTERY, BANK_CHARGES):
+        return
+    reason = _held(db, store_id, day).reason(slug, day)
+    if reason is not None:
+        raise RetailPLError(REFUSED[reason])
+    if slug == FUEL and db.query(RetailPLFigure.id).filter_by(
+        store_id=store_id, month=day.replace(day=1), key=FUEL_COST,
+    ).first() is not None:
+        raise RetailPLError(FUEL_CHANGED)
+
+
+def _check_said(said: Said, was: RetailPLEntry | None) -> None:
+    if said.section not in names.SECTIONS:
+        raise RetailPLError("Pick Expenses or Other income.")
+    if said.cents <= 0:
+        raise RetailPLError("Type an amount above zero.")
+    if said.cents > MAX_CENTS:
+        raise RetailPLError("That amount is too large.")
+    # One typed before the question was asked may stay without it.
+    never_asked = was is not None and was.paid_by is None
+    if said.paid_by not in PAID_BY and not (
+        said.paid_by is None and never_asked
+    ):
+        raise RetailPLError("Pick how it was paid.")
+
+
+def _pick(
+    options: Iterable[Option], said: Said, was: RetailPLEntry | None,
+) -> str:
+    """The slug the money is on. A name deleted since stays on what it
+    was on, but is not picked again."""
+    if was is not None and said.slug == was.slug:
+        return said.slug
+    for option in options:
+        if option.slug == said.slug and option.section == said.section:
+            return option.slug
+    raise RetailPLError(
+        "Pick what the money was for." if said.section == EXPENSE
+        else "Pick where the money came from.",
+    )
+
+
+def named(
+    db: Session, store_id: int, name: str, section: str, *,
+    user_id: int | None,
+) -> tuple[str, RetailExpenseCategory | None]:
+    """The slug of a name typed in the popup, and its row when it was
+    made now. One the store has already is that one."""
+    kind = names.built_in(name, section)
+    if kind is not None and BUILT_IN[kind][0] == section:
+        return kind, None
+    key = names.name_key(name)
+    for c in names.store_names(db, store_id, deleted=False):
+        if c.section == section and names.name_key(c.name) == key:
+            return c.slug, None
+    made = names.add_name(db, store_id, name, section, user_id=user_id)
+    return made.slug, made
 
 
 def save_entry(
-    db: Session, store_id: int, *, day: date, slug: str, cents: int,
-    note: str, user_id: int | None, entry_id: int | None = None,
-) -> tuple[RetailPLEntry, str]:
-    """Add an entry, or change ``entry_id``. Returns it with the name
-    for the audit log. The caller commits."""
-    name = _check(db, store_id, slug, day, cents)
-    row = (
-        _find(db, store_id, entry_id) if entry_id is not None
-        else RetailPLEntry(store_id=store_id, created_by=user_id)
-    )
-    row.day, row.slug, row.amount_cents = day, slug, cents
-    row.note = " ".join(note.split())[:200]
+    db: Session, store_id: int, said: Said, *, user_id: int | None,
+    entry_id: int | None = None, seen_at: str | None = None,
+    new_name: str = "",
+) -> tuple[RetailPLEntry, RetailExpenseCategory | None]:
+    """Add an expense, or change ``entry_id``. Returns it, and the name
+    made with it. ``seen_at``: the version the person's popup was opened
+    on; one changed since is refused. The caller commits."""
+    # Two people on one expense, or a name deleted this moment.
+    lock_store(db, store_id)
+    was = find_entry(db, store_id, entry_id) if entry_id is not None else None
+    if was is not None and seen_at != version(was):
+        raise ChangedMeanwhile(
+            "This one was changed meanwhile. Open it again to see it as it "
+            "is now.",
+        )
+    _check_said(said, was)
+    made = None
+    if new_name.strip():
+        slug, made = named(
+            db, store_id, new_name, said.section, user_id=user_id,
+        )
+    else:
+        slug = _pick(names.expense_options(db, store_id), said, was)
+    if was is None or (slug, month_of(said.day)) != (was.slug, month_of(was.day)):
+        _refuse_held(db, store_id, slug, said.day)
+    row = was or RetailPLEntry(store_id=store_id, created_by=user_id)
+    row.day, row.slug, row.amount_cents = said.day, slug, said.cents
+    row.paid_by = said.paid_by
+    row.note = " ".join(said.note.split())[:MAX_NOTE]
+    # A save that changes nothing is still a new version.
+    row.updated_at = utc_now()
     db.add(row)
     db.flush()
-    return row, name
+    return row, made
 
 
-def _find(db: Session, store_id: int, entry_id: int) -> RetailPLEntry:
+def version(row: RetailPLEntry) -> str:
+    """What a popup sends back to say which version it was opened on."""
+    return iso_or_none(row.updated_at) or ""
+
+
+def find_entry(db: Session, store_id: int, entry_id: int) -> RetailPLEntry:
     row = db.query(RetailPLEntry).filter_by(
         id=entry_id, store_id=store_id,
     ).first()
     if row is None:
-        raise LookupError("That entry was not found.")
+        raise LookupError("That one was not found. Refresh the page.")
     return row
 
 
 def delete_entry(db: Session, store_id: int, entry_id: int) -> RetailPLEntry:
-    row = _find(db, store_id, entry_id)
+    # Two people on one expense: the second finds it gone.
+    lock_store(db, store_id)
+    row = find_entry(db, store_id, entry_id)
     db.delete(row)
     db.flush()
     return row
+
+
+def said_name(db: Session, slug: str) -> str:
+    """What the audit log calls what an expense is for."""
+    if slug in BUILT_IN:
+        return BUILT_IN[slug][1][0]
+    return names.names_of(db, [slug]).get(slug, slug)
 
 
 def set_bank_line(
@@ -197,9 +226,8 @@ def set_bank_line(
 ) -> str:
     """Count a bank category on the statement, or not (the books hold
     that money already). Returns its name. The caller commits."""
-    cat = categories(db, store_id).get(slug)
-    # A bank category that means the lottery's commission shows as that.
-    if cat is None and slug != LOTTERY:
+    # A bank row on "Lottery commission" shows as the lottery's line.
+    if slug != LOTTERY and slug not in categories(db, store_id):
         raise LookupError("That bank category was not found.")
     row = one_row(
         db, RetailPLBankLine, dict(store_id=store_id, slug=slug),
@@ -207,10 +235,11 @@ def set_bank_line(
     )
     row.counted, row.updated_by = counted, user_id
     db.flush()
-    return cat.name if cat is not None else slug
+    return said_name(db, slug)
 
 
 __all__ = [
-    "Option", "delete_entry", "entries_between", "entry_options",
-    "named_category", "save_entry", "set_bank_line",
+    "MAX_CENTS", "MAX_NOTE", "PAID_BY", "Said", "delete_entry",
+    "entries_between", "find_entry", "named", "said_name", "save_entry",
+    "set_bank_line", "version",
 ]

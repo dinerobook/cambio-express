@@ -79,6 +79,12 @@ vi.mock("../api/bankSync", async (importOriginal) => {
   };
 });
 
+let features: string[] = [];
+vi.mock("../api/account", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/account")>()),
+  useSessionStatus: () => ({ data: { features } }),
+}));
+
 const baseRule = {
   priority: 100, desc_match_type: "contains", desc_match_value: "",
   sign_filter: "", amount_min_cents: null, amount_max_cents: null,
@@ -146,6 +152,7 @@ function asRole(permissions: string[]) {
 }
 
 beforeEach(() => {
+  features = ["module_money_services", "module_day_close"];
   for (const fn of [
     createRule, updateRule, applyRule, reorderRules, toggleRule, deleteRule,
     refetch, useBankRules, useBuiltinRules, switchBuiltinRule, builtinRefetch,
@@ -203,6 +210,36 @@ describe("Bank rules list", () => {
     await userEvent.clear(search);
     await userEvent.type(search, "zzz");
     expect(screen.getByText("No rules match that search.")).toBeInTheDocument();
+  });
+});
+
+// Each business has its own list of names (owner, 2026-12-30).
+describe("Bank rules: the lists of names", () => {
+  const link = (name: string) => screen.queryByRole("link", { name });
+
+  it("links each business's own list, and only the ones the store does", () => {
+    const both = renderPage();
+    expect(link("P&L categories")).toHaveAttribute("href", "/account/categories");
+    expect(link("Expense categories"))
+      .toHaveAttribute("href", "/account/chart-of-accounts?tab=categories");
+    both.unmount();
+
+    features = ["module_day_close"];
+    const shop = renderPage();
+    expect(link("P&L categories")).toBeNull();
+    expect(link("Expense categories")).toBeInTheDocument();
+    shop.unmount();
+
+    features = ["module_money_services"];
+    renderPage();
+    expect(link("P&L categories")).toBeInTheDocument();
+    expect(link("Expense categories")).toBeNull();
+  });
+
+  it("the shop's list only for who may change it", () => {
+    asRole(["bank_sync.read", "bank_sync.update"]);
+    renderPage();
+    expect(link("Expense categories")).toBeNull();
   });
 });
 
@@ -461,6 +498,15 @@ describe("Your bank's own rules", () => {
     renderPage();
     expect(screen.getByText("Built-in bank rules")).toBeInTheDocument();
     expect(screen.getByText(/No bank is picked in Money services yet/)).toBeInTheDocument();
+  });
+
+  it("names no Money services to a shop without them", () => {
+    setCurrentIdentity(TEST_ADMIN);
+    features = ["module_day_close"];
+    setBuiltin({ ...NIZARI, picked: false, since: "" });
+    renderPage();
+    expect(screen.getByText(/^These are the rules every store starts with\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Money services/)).not.toBeInTheDocument();
   });
 
   it("a bank with no rules of its own says so", () => {

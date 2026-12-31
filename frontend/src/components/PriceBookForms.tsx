@@ -8,8 +8,8 @@ import {
 import styles from "./PriceBookForms.module.css";
 import { t, useT } from "../i18n";
 
-// The vendor popup: Price book → Vendors, "+ Vendor" on the item page,
-// "+ New vendor" on a purchase invoice.
+// The vendor popup: Price book → Vendors, and wherever a form picks a
+// vendor (an item's form, a purchase invoice).
 
 // ── Vendor popup (add / edit one vendor) ─────────────────────
 
@@ -93,7 +93,7 @@ function VendorForm({
   return (
     <form onSubmit={onSubmit} className="ds-form">
       {error && <Alert tone="error">{error}</Alert>}
-      <Field label={t("pb.vendorName")}>
+      <Field label={t("pb.vendorName")} required>
         <Input
           type="text" value={name} required maxLength={120}
           onChange={(e) => setName(e.target.value)}
@@ -143,7 +143,7 @@ function VendorForm({
           {t("common.cancel")}
         </Button>
         <Button type="submit" busy={busy} disabled={busy}>
-          {existing ? t("common.saveChanges") : t("pb.addVendorButton")}
+          {existing ? t("common.saveChanges") : t("pb.addVendorTitle")}
         </Button>
       </ModalActions>
     </form>

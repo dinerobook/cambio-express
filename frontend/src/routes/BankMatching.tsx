@@ -265,7 +265,7 @@ export function MatchReviewModal({
   const toast = useToast();
   const refresh = useRefreshBank();
   const cands = useMatchCandidates(row.id);
-  const labels = categoryLabels(useBankCategories().data?.groups);
+  const labels = categoryLabels(useBankCategories().data);
   useT();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -393,7 +393,7 @@ export function PossibleDoublesList() {
   const toastApiError = useApiErrorToast();
   const refresh = useRefreshBank();
   const doubles = usePossibleDoubles(true);
-  const labels = categoryLabels(useBankCategories().data?.groups);
+  const labels = categoryLabels(useBankCategories().data);
   useT();
   const [keep, setKeep] = useState<{ txn: number; line: number; day: string } | null>(null);
   const [busy, setBusy] = useState(false);

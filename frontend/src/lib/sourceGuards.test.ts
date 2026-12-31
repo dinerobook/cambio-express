@@ -66,6 +66,25 @@ describe("source guards", () => {
     expect(offenders(/\{\w+\.\w*(_date|_on|_day)\}\s*(<|·)/)).toEqual([]);
   });
 
+  it("shows a register time on the register's own clock", () => {
+    // A sale's time and a day close's period come as the register
+    // wrote them, not in UTC: without REGISTER_CLOCK they show five or
+    // six hours early (owner, 2026-12-29).
+    const call = "(formatTimestamp|formatDateTime|formatDayLabel|formatTime|csvTimestamp)";
+    const plain = new RegExp(`${call}\\((?!(?:[^()]|\\([^()]*\\))*REGISTER_CLOCK)`);
+    const sales = Object.entries(sources).filter(([path, src]) =>
+      /from "[./]+api\/posimport"/.test(src)
+      // When a store computer was last seen is a real moment.
+      && !path.endsWith("/RegisterComputers.tsx"));
+    expect(sales.length).toBeGreaterThan(4);
+    expect(sales.filter(([, src]) => plain.test(src)).map(([path]) => path)).toEqual([]);
+    // Wherever one of these fields is drawn, whatever the file imports.
+    const field = "\\.(started_at|ended_at|receipt_at|sold_at|period_start|period_end)";
+    expect(offenders(new RegExp(
+      `\\b(format(?!Relative)\\w+|csv(Date|Timestamp))\\([\\w.]+${field}\\)`,
+    ))).toEqual([]);
+  });
+
   it("never derives a calendar day from the UTC clock", () => {
     // `toISOString().slice(0, 10)` names the UTC day: tomorrow for a
     // US store after ~7pm. Use todayIso / toIsoDate / daysAgoIso.

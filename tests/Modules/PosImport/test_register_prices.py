@@ -174,3 +174,51 @@ def test_an_item_the_register_has_not_sold_yet(test_store_id, item):
     _send(test_store_id, _file("2026-12-03", "10:00:00", price="2.49"))
     assert _price(item)[0] == 269
     assert _at_register(test_store_id) == [(269, 249)]
+
+
+@pytest.mark.parametrize("state, before, after", [
+    ("", "11:59:00", "12:01:00"),
+    ("TX", "11:59:00", "12:01:00"),
+    ("NY", "12:59:00", "13:01:00"),
+])
+def test_a_store_with_no_timezone_takes_the_later_price(
+    test_store_id, item, state, before, after,
+):
+    """The price was typed at noon in Austin, 1 PM in New York. With no
+    timezone saved the register's clock is read in the store's state's,
+    or US Central, as a cost's date is: read as UTC, every sale of that
+    afternoon counted as older than the typed price."""
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        store = db.session.get(Store, test_store_id)
+        store.timezone, store.state = "", state
+        db.session.commit()
+    _send(test_store_id, _file("2026-12-01", before, price="3.09"))
+    assert _price(item)[0] == 249
+    _send(test_store_id, _file("2026-12-01", after, price="2.79"))
+    assert _price(item)[0] == 279
+
+
+@pytest.mark.parametrize("zone, state", [
+    ("America/Chicago", "TX"), ("America/New_York", ""), ("", "NY"), ("", ""),
+])
+def test_the_price_history_has_the_registers_own_time(
+    client, test_store_id, item, zone, state,
+):
+    """Rung at 6:05:09 PM on the register: that is what the item's
+    Price history says, with any timezone or none. What a person
+    changed is a moment, and has no register time."""
+    from api.Modules.Tenancy.Models import Store
+    from tests.conftest import login_admin
+    with db_session():
+        store = db.session.get(Store, test_store_id)
+        store.timezone, store.state = zone, state
+        db.session.commit()
+    _send(test_store_id, _file("2026-12-02", "18:05:09"))
+    rows = client.get(
+        f"/api/v2/catalog/items/{item}/changes",
+        headers={"Authorization": f"Bearer {login_admin(client, test_store_id)}"},
+    ).get_json()["rows"]
+    assert {r["source"]: r["sold_at"] for r in rows} == {
+        "register": "2026-12-02T18:05:09", "item": None,
+    }

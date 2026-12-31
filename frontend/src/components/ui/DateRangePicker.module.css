@@ -22,6 +22,14 @@
 /* In a filter bar, as tall as the boxes beside it. */
 :global(.ds-filter-bar) .trigger { min-height: 2.5rem; }
 
+/* And as wide as its two dates ("Feb 1, 2026 – …" says nothing); on a
+ * phone that is the whole row. */
+:global(.ds-filter-bar) > :has(.trigger) { flex: 0 0 auto; }
+
+@media (max-width: 640px) {
+  :global(.ds-filter-bar) > :has(.trigger) { flex: 1 1 100%; }
+}
+
 .trigger:hover { border-color: var(--db-text-muted); }
 
 .trigger:focus-visible {

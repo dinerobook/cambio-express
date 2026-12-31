@@ -1,14 +1,20 @@
 import { t, type MessageKey } from "../i18n";
+import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
 
 /** The target / action filter options the store audit feed supports,
  *  one list so the admin Audit log page and the superadmin store
  *  page's Activity section offer the same vocabulary. Labels are
- *  message keys: read them through `t()` during render. */
-export const AUDIT_TARGET_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
+ *  message keys: read them through `t()` during render. `module`: only
+ *  a store with that business is offered it. */
+export const AUDIT_TARGET_OPTIONS: ReadonlyArray<{
+  value: string; label: MessageKey; module?: string;
+}> = [
   { value: "", label: "audit.all" },
-  { value: "transfer", label: "audit.targetTransfer" },
-  { value: "daily_report", label: "audit.targetDailyReport" },
-  { value: "batch", label: "audit.targetBatch" },
+  { value: "transfer", label: "audit.targetTransfer", module: MONEY_SERVICES_MODULE },
+  { value: "daily_report", label: "audit.targetDailyReport", module: MONEY_SERVICES_MODULE },
+  { value: "batch", label: "audit.targetBatch", module: MONEY_SERVICES_MODULE },
+  { value: "expense", label: "audit.targetExpense", module: "module_day_close" },
+  { value: "expense_category", label: "audit.targetExpenseCategory", module: "module_day_close" },
 ];
 
 export const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
@@ -31,6 +37,12 @@ const ACTION_KEYS: Record<string, MessageKey> = {
   lock: "audit.actLock",
   unlock: "audit.actUnlock",
   status_changed: "audit.actStatusChanged",
+  expense_save: "audit.actExpenseSaved",
+  expense_delete: "audit.actExpenseDeleted",
+  expense_category_create: "audit.actExpenseCategoryAdded",
+  expense_category_update: "audit.actExpenseCategoryChanged",
+  expense_category_delete: "audit.actExpenseCategoryDeleted",
+  // Typed on the Retail P&L itself, until 2026-12-30.
   retail_pl_entry_save: "audit.actRetailPlSaved",
   retail_pl_entry_delete: "audit.actRetailPlDeleted",
   retail_pl_figure: "audit.actRetailPlFigure",
@@ -106,6 +118,8 @@ const TARGET_KEYS: Record<string, MessageKey> = {
   daily_report: "audit.targetDailyReport",
   batch: "audit.targetBatch",
   bank_category: "audit.targetBankCategory",
+  expense: "audit.targetExpense",
+  expense_category: "audit.targetExpenseCategory",
   retail_pl_entry: "audit.targetRetailPlAmount",
   retail_pl_line: "audit.targetRetailPlLine",
   // The platform log's targets.

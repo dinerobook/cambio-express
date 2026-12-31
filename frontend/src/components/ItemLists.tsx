@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -11,17 +11,15 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   LIST_WORDS, listPage, listPrice, type ItemListKind, type ItemListRow,
 } from "../lib/itemLists";
-import { hasPermission } from "../lib/permissions";
 import {
   Alert, Button, Card, ConfirmDelete, DataTable, Field, Input, Modal,
-  ModalActions, MoneyInput, RowActions, Section, useToast, type DataColumn,
+  ModalActions, MoneyInput, RowActions, useToast, type DataColumn,
 } from "./ui";
 import { t, tn, useT } from "../i18n";
 
 // Categories and price groups: the popup that names one (from their
-// tab, from its own page and from the item page's "+ Category" and
-// "+ Group") and their Price book tab. One of them with its items is
-// routes/ItemListPage.tsx.
+// tab, from its own page and from an item's form) and their Price book
+// tab. One of them with its items is routes/ItemListPage.tsx.
 
 /** Add or change one category or price group. */
 export function ItemListModal({
@@ -73,7 +71,7 @@ function ItemListForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    e.stopPropagation(); // never the item page's form behind the popup
+    e.stopPropagation(); // never the item's form behind the popup
     setBusy(true);
     setError(null);
     const rowId = existing?.id ?? null;
@@ -120,10 +118,15 @@ function ItemListForm({
 }
 
 /** A Price book tab: the store's categories, or its price groups. */
-export function ItemListTab({ kind }: { kind: ItemListKind }) {
+export function ItemListTab({ kind, add, adding, onAdded }: {
+  kind: ItemListKind;
+  /** The page header's Add, for the empty list. */
+  add: ReactNode;
+  adding: boolean;
+  onAdded: () => void;
+}) {
   useT(); // re-render on a language switch
   const words = LIST_WORDS[kind];
-  const canManage = hasPermission("catalog", "update");
   const qc = useQueryClient();
   const navigate = useNavigate();
   const categories = useCategories(kind === "category");
@@ -131,17 +134,16 @@ export function ItemListTab({ kind }: { kind: ItemListKind }) {
   const list = kind === "category" ? categories : groups;
   const rows: ItemListRow[] | undefined = kind === "category"
     ? categories.data?.categories : groups.data?.price_groups;
-  const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<ItemListRow | null>(null);
 
   const columns: DataColumn<ItemListRow>[] = [
-    { key: "name", header: t("common.name"), render: (r) => r.name },
+    { key: "name", header: t(words.one), render: (r) => r.name },
     {
       key: "items", header: t("pb.tabItems"), align: "right",
       render: (r) => fmtNumber(r.item_count),
     },
     ...(kind === "group" ? [{
-      key: "price", header: t("posTx.colPrice"), align: "right" as const,
+      key: "price", header: t("item.retailPrice"), align: "right" as const,
       render: (r: ItemListRow) => {
         const price = listPrice(r);
         return price == null ? "—" : fmtMoney2(price);
@@ -162,15 +164,7 @@ export function ItemListTab({ kind }: { kind: ItemListKind }) {
   ];
 
   return (
-    <Section
-      title={t(words.tab)}
-      tip={t(words.tip)}
-      actions={canManage ? (
-        <Button size="sm" onClick={() => setAdding(true)}>
-          {t(words.add)}
-        </Button>
-      ) : undefined}
-    >
+    <>
       <Card>
         <DataTable
           columns={columns}
@@ -185,13 +179,14 @@ export function ItemListTab({ kind }: { kind: ItemListKind }) {
           onRetry={() => { void list.refetch(); }}
           emptyTitle={t(words.none)}
           emptyBody={t(words.noneBody)}
+          emptyCta={add}
         />
       </Card>
       <ItemListModal
         kind={kind}
         open={adding}
         existing={null}
-        onClose={() => setAdding(false)}
+        onClose={onAdded}
         onDone={(r) => navigate(listPage(kind, r.id))}
       />
       <ConfirmDelete
@@ -205,6 +200,6 @@ export function ItemListTab({ kind }: { kind: ItemListKind }) {
         onDone={() => { void qc.invalidateQueries({ queryKey: ["catalog"] }); }}
         onClose={() => setDeleting(null)}
       />
-    </Section>
+    </>
   );
 }

@@ -39,7 +39,7 @@ class PLTransactionRow(BaseModel):
     category_slug: str
     rule_id: int | None
     item_kind: str
-    book: Literal["msb", "store", ""]
+    book: Literal["msb", ""]
     account_label: str
     report_date_override: date | None
     bank_date: date | None

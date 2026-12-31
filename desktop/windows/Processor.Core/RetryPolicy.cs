@@ -8,8 +8,8 @@ namespace DineroBook.Processor;
 public static class RetryPolicy
 {
     /// <summary>After a failed try (5xx, network, odd answer), the wait
-    /// before the next — the Python agent's 5 s, 15 s, 1 min, 5 min, then
-    /// every 5 minutes. A success starts the ladder over.</summary>
+    /// before the next: 5 s, 15 s, 1 min, 5 min, then every 5 minutes. A
+    /// success starts the ladder over.</summary>
     private static readonly TimeSpan[] Ladder =
     [
         TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15),

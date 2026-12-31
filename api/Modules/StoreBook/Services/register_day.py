@@ -13,7 +13,7 @@ a person opens the day.
 Opt-in per store (``REGISTER_DAY_FLAG``, off by default): nothing
 changes for a store until it is switched on.
 
-The rules, checked to the cent on three real days (5-7 Dec 2025):
+The rules, checked to the cent on three real days:
 
 * **Each department goes where the chart of accounts says**
   (``accounts.targets_for``): the store's own choice, else what the
@@ -40,8 +40,8 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   plain sums on both (``accounts.splits_by_tax_report``).
 * **A department's figure is its net sale**, after discounts,
   promotions and refunds (``accounts.department_amounts``), the figure
-  TLM agrees with. MCM ``SalesAmount`` is gross at Brew (Passport's
-  "Calculate Net Sales" off) and net where a store has it on: the day's
+  TLM agrees with. MCM ``SalesAmount`` is gross where Passport's
+  "Calculate Net Sales" is off and net where a store has it on: the day's
   MSM totalizer tells the two apart (``accounts.mcm_reports_net``), so
   nothing is taken off twice.
 * **A department's discounts and refunds may go to lines of their
@@ -129,9 +129,9 @@ from api.Modules.StoreBook.Models import (
     StoreRegisterBookStart,
 )
 from api.Modules.StoreBook.Services import (
-    DayLockedError, StoreBookError, apply_import, entry_for_reading, get_cents,
-    get_or_create_entry, is_locked, money_originals, originals_for,
-    typed_zeros,
+    DayLockedError, StoreBookError, apply_import, entry_for_reading,
+    entry_to_change, get_cents, get_or_create_entry, is_locked,
+    money_originals, originals_for, typed_zeros,
 )
 from api.Modules.StoreBook.Services.accounts import (
     MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
@@ -140,6 +140,7 @@ from api.Modules.StoreBook.Services.accounts import (
     target_columns, targets_for, totalizer_sales_cents, type_places,
 )
 from api.Modules.StoreBook.Services.lines import off_lines
+from api.Modules.StoreBook.Services.stand_ins import stand_ins_by_day
 from api.Modules.StoreBook.Services.payment_types import (
     line_of, payment_places, place_of, placed_lines,
 )
@@ -207,6 +208,11 @@ class RegisterDay:
     # new day (it is in ``unplaced`` too), kept on a day that has it
     # while the register still says the same (``_kept``).
     switched_off: dict[str, int] = field(default_factory=dict)
+    # Built-in line -> the deleted field that is that line on this day
+    # (``stand_ins``), and the line's figure by the key of that field:
+    # shown under its box, never put in it.
+    stands_in: dict[str, str] = field(default_factory=dict)
+    beside: dict[str, int] = field(default_factory=dict)
     # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
     # merchandise departments add up, by their setup's ``is_taxable``.
     # The sheet keeps the tax report's split; the day page shows these
@@ -269,6 +275,10 @@ def record_register_start(
 def _departments_by_number(
     db: Session, store_id: int,
 ) -> dict[str, Department]:
+    """Also one the store switched off while that was possible (before
+    2026-12-10): it is deleted, and its number is asked for as "not set
+    up" (DayClose ``missing_numbers``), but until somebody answers its
+    sales stay on the line they were on, so no day stops filling."""
     rows = (
         db.query(PosMerchandiseMap.merchandise_code, Department)
         .join(Department, Department.id == PosMerchandiseMap.department_id)
@@ -568,6 +578,12 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     for line, cents in extras.items():
         values[line] = values.get(line, 0) + cents
 
+    # Nor one a deleted field is on this day: the figure is beside that.
+    out.stands_in = stand_ins_by_day(db, store_id, day, day).get(day, {})
+    out.beside = {
+        mine: values.pop(line)
+        for line, mine in out.stands_in.items() if line in values
+    }
     # A line the store switched off is never filled; its money is named.
     out.switched_off = {k: v for k, v in values.items() if k in off}
     out.unplaced += [
@@ -577,7 +593,9 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
         )
         for line, cents in out.switched_off.items() if cents
     ]
-    out.values = {k: v for k, v in values.items() if k not in off}
+    out.values = {
+        k: v for k, v in values.items() if k not in out.switched_off
+    }
     out.ready = True
     return out
 
@@ -653,6 +671,7 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
         row.source == IMPORT_SOURCE
         and row.amount_cents and row.field_key not in figures.values
         and row.field_key not in kept
+        and row.field_key not in figures.stands_in
         for row in money_originals(entry)
     )
 
@@ -671,7 +690,7 @@ def _kept(entry: StoreDailyEntry, figures: RegisterDay) -> set[str]:
     }
 
 
-def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
+def pull_register_day(db: Session, entry: StoreDailyEntry) -> None:
     """Take the register's figures onto the sheet.
 
     A person asked for this (opening the day, or the Refresh
@@ -694,14 +713,30 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
             "The register's day close for this day is not ready to use.",
         )
     _take(db, entry, figures)
-    return figures
 
 
 def _take(db: Session, entry: StoreDailyEntry, figures: RegisterDay) -> None:
+    """A deleted field that held the register's own figure lets go of it
+    here, and the day has the built-in line again: that one takes its
+    figure at once."""
     apply_import(
         db, entry, figures.values, source=IMPORT_SOURCE,
         complete=True, keep=_kept(entry, figures),
     )
+    if not all(get_cents(entry, mine) for mine in figures.stands_in.values()):
+        _take(
+            db, entry,
+            register_day(db, int(entry.store_id), entry.entry_date))
+
+
+def figures_shown(db: Session, entry: StoreDailyEntry) -> RegisterDay | None:
+    """The register's day beside the sheet. None for a store without the
+    register feed, and for a day before it was switched on: no register
+    figure is shown (P16 part 2), whatever an earlier pull left."""
+    store_id, day = int(entry.store_id), entry.entry_date
+    if not register_day_open(db, store_id, day):
+        return None
+    return register_day(db, store_id, day)
 
 
 # How far back an answer given today (a department number, In or Out, a
@@ -722,20 +757,13 @@ def take_register_days(
     filled; the caller audits them and commits."""
     if not register_day_enabled(db, store_id):
         return []
-    db.flush()                  # the sheet is read afresh below
     first = register_from_date(db, store_id)
     wanted = _days_not_taken(db, store_id) if days is None else days
     taken: list[date] = []
     for day in sorted(set(wanted)):
         if first is not None and day < first:
             continue
-        # Held until the commit: a box being typed right now is saved
-        # before this reads the sheet, or after it wrote.
-        stored = (
-            db.query(StoreDailyEntry)
-            .filter_by(store_id=store_id, entry_date=day)
-            .populate_existing().with_for_update().first()
-        )
+        stored = entry_to_change(db, store_id, day)
         if stored is not None and is_locked(stored):
             continue
         figures = register_day(db, store_id, day)
@@ -820,7 +848,7 @@ __all__ = [
     "RegisterDay", "RegisterDayBeforeStart", "RegisterDayNotReady",
     "RegisterItem", "register_report_days",
     "fill_for_person", "filled_words", "take_register_days",
-    "before_register_start", "is_pending", "pull_register_day",
-    "record_register_start", "register_day", "register_day_enabled",
-    "register_day_open", "register_from_date",
+    "before_register_start", "figures_shown", "is_pending",
+    "pull_register_day", "record_register_start", "register_day",
+    "register_day_enabled", "register_day_open", "register_from_date",
 ]

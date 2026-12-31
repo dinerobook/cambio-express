@@ -30,6 +30,10 @@ _ADMIN_SPA_ROUTES = [
     ("/app/batches", "Reconcile"),
     ("/app/daily", "MSB daily book"),
     ("/app/customers", "Customers"),
+    # Retail's: a day's entry with its two tabs, and its P&L.
+    ("/app/store-book", "Daily book"),
+    ("/app/store-book/expenses", "Daily book"),
+    ("/app/retail-pl", "Retail P&L"),
     ("/app/admin/audit-log", "Audit log"),
     ("/app/settings/profile", "Personal info"),
     ("/app/account/notifications", "Notifications"),

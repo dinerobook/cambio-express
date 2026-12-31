@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,6 +34,29 @@ describe("<TabsLink>", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("tab", { name: "Overview" })).not.toHaveAttribute("aria-current");
+  });
+});
+
+describe("<TabsBar tip>", () => {
+  it("stays the same strip when only some tabs have a tip, and keeps the cursor", async () => {
+    function Page() {
+      const [open, setOpen] = useState("a");
+      return (
+        <TabsBar tip={open === "b" ? "About B." : ""}>
+          <TabsButton active={open === "a"} onClick={() => setOpen("a")}>A</TabsButton>
+          <TabsButton active={open === "b"} onClick={() => setOpen("b")}>B</TabsButton>
+        </TabsBar>
+      );
+    }
+    render(<Page />);
+    const [a, b] = screen.getAllByRole("tab");
+    expect(screen.queryByRole("button")).toBeNull();
+    await userEvent.click(b);
+    expect(b).toHaveFocus();
+    expect(screen.getByRole("button")).toBeInTheDocument(); // the (i)
+    await userEvent.click(a);
+    expect(a).toHaveFocus();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 

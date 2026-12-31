@@ -17,7 +17,10 @@ from api.Modules.RetailPL.Services.commission import (
     Pair, Sellers, commission_lines, own_lines,
 )
 from api.Modules.RetailPL.Services.shapes import (
-    LeftOut, Line, NamedLine, RetailPL,
+    DayAmount, LeftOut, Line, NamedLine, RetailPL,
+)
+from api.Modules.StoreBook.Services.cash_purchases import (
+    LINE as CASH_PURCHASES, CashDay,
 )
 
 # ── The Daily book's lines ─────────────────────────────────────
@@ -184,11 +187,15 @@ def line_months(
 
 def add_book(
     db: Session, store_id: int, out: RetailPL, plan: BookPlan, chart: Any,
-    *, counting: bool = True,
+    cash: dict[date, CashDay], *, counting: bool = True,
 ) -> tuple[dict[date, int], list[tuple[date, dict[str, int]]]]:
     """The Daily book's lines and its over / short (``counting``).
     Returns day → its fuel sales, and each day with every line's
-    figure."""
+    figure.
+
+    Cash purchases is what each day comes to (``cash``), also where its
+    box could not follow (a locked day) or there is no sheet; the day's
+    over / short is then the one it would have with that in the box."""
     from api.Modules.StoreBook.Services import over_short_cents
 
     entries = _entries(db, store_id, out.d_from, out.d_to)
@@ -198,7 +205,13 @@ def add_book(
     not_closed: list[date] = []
     days = _held_by_day(db, store_id, chart, entries)
     for entry, worked, held in days:
-        if any(held.values()):
+        bought = cash.get(entry.entry_date)
+        if bought is None:
+            continue    # made while this page was read: not here yet
+        held[CASH_PURCHASES] = bought.counts
+        # An invoice alone is no day the store kept.
+        by_itself = {CASH_PURCHASES} if bought.from_invoices else set()
+        if any(cents for key, cents in held.items() if key not in by_itself):
             out.days_in_book += 1
         if held["fuel_amount"]:
             fuel[entry.entry_date] = held["fuel_amount"]
@@ -211,14 +224,26 @@ def add_book(
         # Cash counted on a sheet with nothing else on it (the day's
         # sales not there yet) is no gain.
         if held["closing_cash"] and any(
-            cents for key, cents in held.items() if key not in CASH_COUNTS
+            cents for key, cents in held.items()
+            if key not in {*CASH_COUNTS, *by_itself}
         ):
             out.cash_counted = True
-            out.cash_over_short_cents += over_short_cents(entry, worked.totals)
+            out.cash_over_short_cents += (
+                over_short_cents(entry, worked.totals)
+                + bought.counts - bought.box
+            )
         elif any(
             held[k] for k in ("taxable_sales", "non_taxable_sales", "fuel_amount")
         ):
             not_closed.append(entry.entry_date)
+    kept = {entry.entry_date for entry in entries}
+    for day, bought in sorted(cash.items()):
+        if day not in kept:
+            sums[CASH_PURCHASES] = sums.get(CASH_PURCHASES, 0) + bought.counts
+        if bought.counts != bought.box:
+            out.checks.cash_days_differ.append(DayAmount(
+                day=day, name="", amount_cents=bought.counts - bought.box,
+            ))
     if out.cash_counted:
         # A store that never counts its cash is not told so 30 times.
         out.checks.days_not_closed = not_closed
@@ -228,7 +253,9 @@ def add_book(
         if key == "fuel_amount":
             continue                    # its own part of the statement
         cents = sums.get(key, 0)
-        if not cents:
+        # Cash purchases that come to 0 may hold store use to give up:
+        # ``add_invoices`` takes the line off when it is empty.
+        if not cents and key != CASH_PURCHASES:
             continue
         line = Line(key=key, name=names[key], amount_cents=cents, source="book")
         if key in plan.commission:

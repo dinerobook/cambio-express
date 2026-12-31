@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Iterable
 
 from sqlalchemy import func
 from sqlalchemy.orm import Query, Session, selectinload
@@ -56,6 +56,28 @@ ITEM_SORT_COLUMNS: dict[str, Any] = {
 }
 
 
+# What an item's row says that stands in another table.
+_NAMES = (
+    selectinload(PriceBookItem.department),
+    selectinload(PriceBookItem.vendor),
+    selectinload(PriceBookItem.category),
+    selectinload(PriceBookItem.price_group),
+    selectinload(PriceBookItem.linked_item),
+    selectinload(PriceBookItem.pack_of),
+)
+_CHUNK = 500
+
+
+def read_names(db: Session, items: Iterable[PriceBookItem]) -> None:
+    """Their departments, vendors and the rest of ``_NAMES`` in a query
+    each, for items that were found in some other way."""
+    ids = sorted({int(item.id) for item in items})
+    for i in range(0, len(ids), _CHUNK):
+        db.query(PriceBookItem).options(*_NAMES).filter(
+            PriceBookItem.id.in_(ids[i:i + _CHUNK]),
+        ).all()
+
+
 def items_query(
     db: Session,
     store_id: int,
@@ -73,14 +95,7 @@ def items_query(
     ways an operator actually looks an item up."""
     query = (
         db.query(PriceBookItem)
-          .options(
-              selectinload(PriceBookItem.department),
-              selectinload(PriceBookItem.vendor),
-              selectinload(PriceBookItem.category),
-              selectinload(PriceBookItem.price_group),
-              selectinload(PriceBookItem.linked_item),
-              selectinload(PriceBookItem.pack_of),
-          )
+          .options(*_NAMES)
           .filter(
               PriceBookItem.store_id == store_id,
               PriceBookItem.is_active.is_(True),
@@ -163,11 +178,11 @@ def _take_code(db: Session, item: PriceBookItem, pos_code: str) -> None:
         return
     if same.is_active:
         raise CatalogConflictError(
-            f'An item with scan code "{same.pos_code}" already exists.'
+            f'An item with UPC "{same.pos_code}" already exists.'
         )
     if items_by_barcode(db, store_id, [pos_code]).get(pos_code) is not item:
         raise CatalogConflictError(
-            f'A deleted item has the scan code "{same.pos_code}". Add '
+            f'A deleted item has the UPC "{same.pos_code}". Add '
             "it again to bring it back."
         )
     if same.pos_code != pos_code:
@@ -289,7 +304,7 @@ def _code(fields: dict[str, Any]) -> tuple[str, str]:
     """The scan code and its format."""
     code = normalize_scan_code(fields["pos_code"])
     if not code.raw:
-        raise CatalogConflictError("Scan code is required.")
+        raise CatalogConflictError("UPC is required.")
     return code.raw, "plu" if code.kind == "store" else "upc"
 
 
@@ -355,7 +370,7 @@ def create_item(
     item = _item_with_code(db, store_id, pos_code)
     if item is not None and item.is_active:
         raise CatalogConflictError(
-            f'An item with scan code "{item.pos_code}" already exists.'
+            f'An item with UPC "{item.pos_code}" already exists.'
         )
     _check_links(db, store_id, fields, int(item.id) if item is not None else None)
     typed = costs = to_cents(fields.get("cost") or 0)
@@ -503,5 +518,5 @@ def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
 
 __all__ = [
     "create_item", "delete_item", "items_query", "live_item", "live_vendor",
-    "update_item",
+    "read_names", "update_item",
 ]

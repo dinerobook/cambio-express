@@ -1,9 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
 
   <!-- DineroBook Processor: the Windows service (DineroBookProcessor) that
-       sends Passport's BOOutbox files to DineroBook. Replaces the Python
-       site agent (agent/) for new installs. Published as one .exe by
-       .github/workflows/dinerobook-processor.yml. -->
+       sends Passport's BOOutbox files to DineroBook. Published as one .exe
+       by .github/workflows/dinerobook-processor.yml. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>

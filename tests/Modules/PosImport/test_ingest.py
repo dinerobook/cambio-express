@@ -23,11 +23,13 @@ from api.Modules.PosImport.Services import (
     aggregate_events,
     commit_business_day,
     mapping_status,
-    parse_pjr,
     stage_journal_file,
     staged_events_for_day,
 )
+from api.Modules.PosImport.Services.naxml import OUTSIDE_REGISTER_KEY
 from tests._app import db, db_session
+from tests._register_close import day_closes
+from tests.Modules.PosImport.journal_fixtures import parse_pjr
 from tests.Modules.PosImport.test_naxml import FUEL_SALE, REFUND, _sale
 from tests.conftest import login_admin
 
@@ -128,12 +130,10 @@ def test_aggregates_and_flags_unmapped(client, test_store_id):
     days = aggregate_events(events)
     assert {a.business_date.isoformat() for a in days} == {"2024-10-14"}
     by_reg = {a.register_id: a for a in days}
-    pump = next(a for a in days if a.fuel)
+    pump = by_reg[OUTSIDE_REGISTER_KEY]
     reg1 = by_reg["1"]
     assert pump.net_sales_cents == 3000
-    assert round(next(iter(pump.fuel.values())).gallons, 3) == 11.198
     assert reg1.net_sales_cents == 299 + 500 - 2000
-    assert reg1.refunds_cents == 2000
     # Nothing mapped yet — every seen code is flagged.
     with db_session():
         _, unmapped = mapping_status(db.session, test_store_id, days)
@@ -160,9 +160,7 @@ def test_booking_blocks_until_mapped_then_books_day(client, test_store_id):
     assert result.closes_written == 2
     assert sorted(result.registers) == ["Pay at pump", "Register 1"]
 
-    day = client.get(
-        "/api/v2/dayclose/day/2024-10-14", headers=h,
-    ).json()
+    day = day_closes(test_store_id, "2024-10-14")
     assert len(day["closes"]) == 2
     by_label = {c["register_label"]: c for c in day["closes"]}
     assert by_label["Pay at pump"]["source"] == "gilbarco"
@@ -173,20 +171,16 @@ def test_booking_blocks_until_mapped_then_books_day(client, test_store_id):
     # Departments: the refund pushed Misc below zero (2.99 − 20.00),
     # and its line is KEPT as a minus amount. Dropping it left the
     # departments adding up to more than the close.
-    totals = {
-        t["department_name"]: t["amount"]
-        for t in day["department_totals"]
+    assert day["department_totals"] == {
+        "Grocery": 5.0, "Fuel": 30.0, "Misc": -17.01,
     }
-    assert totals == {"Grocery": 5.0, "Fuel": 30.0, "Misc": -17.01}
     for close in day["closes"]:
-        lines = round(sum(l["amount"] for l in close["department_sales"]), 2)
+        lines = round(sum(close["department_sales"].values()), 2)
         assert lines == close["gross_sales"], close["register_label"]
 
     # Re-booking replaces (upsert) instead of stacking.
     _book(test_store_id, "2024-10-14")
-    again = client.get(
-        "/api/v2/dayclose/day/2024-10-14", headers=h,
-    ).json()
+    again = day_closes(test_store_id, "2024-10-14")
     assert len(again["closes"]) == 2
     assert again["department_totals"] == day["department_totals"]
 

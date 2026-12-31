@@ -1,7 +1,10 @@
 """Tax-pack ZIP builder.
 
 One-button "download my year-end packet" for tax prep. Rolls a
-calendar year of store data into a single ZIP containing:
+calendar year of store data into a single ZIP. Each business brings
+its own files (owner, 2026-12-30: two modules).
+
+Money services:
 
   * ``transfers_<year>.csv``     — full ledger including
                                     canceled / rejected rows.
@@ -10,7 +13,14 @@ calendar year of store data into a single ZIP containing:
                                     + return checks + typed lines).
   * ``daily_summary_<year>.csv`` — one row per ``DailyReport``.
   * ``customers_<year>.csv``     — per-customer totals.
-  * ``README.txt``               — plain-text key for the accountant.
+
+Retail:
+
+  * ``retail_pl_<year>.csv``     — one row per month, the live Retail
+                                    P&L (RetailPL ``year_csv``).
+
+And ``README.txt``, a plain-text key of the files in it, for the
+accountant.
 
 Service-layer only; the HTTP wrapper lives in
 ``api/Modules/Admin/Controllers``.
@@ -239,10 +249,13 @@ def _customers_csv(db: Session, store_id: int, year: int) -> str:
     return build_csv(headers, (_row(g) for g in rows))
 
 
-def _readme(store: Store, year: int) -> str:
-    """Plain-text README explaining each file. Hand-written copy —
-    operators hand the whole pack to their accountant, so the
-    README is the only context the accountant has."""
+def _readme(
+    store: Store, year: int, *, money_services: bool, retail: bool,
+) -> str:
+    """Plain-text README explaining each file of this pack.
+    Hand-written copy — operators hand the whole pack to their
+    accountant, so the README is the only context the accountant
+    has."""
     return (
         f"DineroBook Tax Export Pack\n"
         f"==========================\n"
@@ -252,6 +265,36 @@ def _readme(store: Store, year: int) -> str:
         f"\n"
         f"Files in this archive:\n"
         f"\n"
+        + (_money_services_files(year) if money_services else "")
+        + (_retail_files(year) if retail else "")
+        + "All money values are USD."
+        + (_TRANSFER_MONEY if money_services else "\n")
+        + "\nQuestions: support@dinerobook.com\n"
+    )
+
+
+_TRANSFER_MONEY = (
+    " Send amounts are what the customer\n"
+    "handed over; fees are what the store retained; federal tax is\n"
+    "the portion that left with the ACH withdrawal (not store\n"
+    "revenue).\n"
+)
+
+
+def _retail_files(year: int) -> str:
+    return (
+        f"  retail_pl_{year}.csv\n"
+        f"      Month-by-month profit & loss of the shop, matching the\n"
+        f"      Retail P&L page: sales, cost of goods, fuel, other\n"
+        f"      income and every expense by its name. Net profit is\n"
+        f"      Gross profit minus Total expenses, with the cash over\n"
+        f"      or short of the days that were counted.\n"
+        f"\n"
+    )
+
+
+def _money_services_files(year: int) -> str:
+    return (
         f"  transfers_{year}.csv\n"
         f"      Full transfer ledger for the calendar year. Includes\n"
         f"      Canceled / Rejected rows so you can verify nothing is\n"
@@ -273,36 +316,30 @@ def _readme(store: Store, year: int) -> str:
         f"      point for 1099-MISC if any single customer crossed the\n"
         f"      IRS reporting threshold for the year.\n"
         f"\n"
-        f"All money values are USD. Send amounts are what the customer\n"
-        f"handed over; fees are what the store retained; federal tax is\n"
-        f"the portion that left with the ACH withdrawal (not store\n"
-        f"revenue).\n"
-        f"\n"
-        f"Questions: support@dinerobook.com\n"
     )
 
 
-def build_tax_pack_zip(db: Session, store: Store, year: int) -> bytes:
-    """Assemble every CSV + README into an in-memory ZIP and return
-    the bytes. Caller wraps in a Response with the right
+def build_tax_pack_zip(
+    db: Session, store: Store, year: int, *, money_services: bool,
+    retail: bool,
+) -> bytes:
+    """Assemble the CSVs of each business + README into an in-memory
+    ZIP and return the bytes. Caller wraps in a Response with the right
     ``Content-Type`` + ``Content-Disposition`` headers."""
+    from api.Modules.RetailPL.Services.year_file import year_csv
+    files = [
+        *([
+            ("transfers", _transfers_csv), ("monthly_pl", _monthly_pl_csv),
+            ("daily_summary", _daily_summary_csv),
+            ("customers", _customers_csv),
+        ] if money_services else []),
+        *([("retail_pl", year_csv)] if retail else []),
+    ]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(
-            f"transfers_{year}.csv",
-            _transfers_csv(db, store.id, year),
-        )
-        zf.writestr(
-            f"monthly_pl_{year}.csv",
-            _monthly_pl_csv(db, store.id, year),
-        )
-        zf.writestr(
-            f"daily_summary_{year}.csv",
-            _daily_summary_csv(db, store.id, year),
-        )
-        zf.writestr(
-            f"customers_{year}.csv",
-            _customers_csv(db, store.id, year),
-        )
-        zf.writestr("README.txt", _readme(store, year))
+        for name, build in files:
+            zf.writestr(f"{name}_{year}.csv", build(db, store.id, year))
+        zf.writestr("README.txt", _readme(
+            store, year, money_services=money_services, retail=retail,
+        ))
     return buf.getvalue()

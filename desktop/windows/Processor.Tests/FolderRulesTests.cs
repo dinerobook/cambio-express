@@ -382,7 +382,7 @@ public class FileLedgerTests
     }
 
     [Fact]
-    public void Reads_the_python_agents_uploaded_txt()
+    public void Reads_a_list_of_bare_file_names()
     {
         using var dir = new TempDir();
         var path = dir.File("sent.txt");

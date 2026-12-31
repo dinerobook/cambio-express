@@ -9,7 +9,7 @@ import type { components } from "./openapi";
 export type Vendor = components["schemas"]["VendorRow"];
 export type PriceBookItem = components["schemas"]["ItemRow"];
 export type ItemList = components["schemas"]["ItemListResponse"];
-export type ItemWrite = components["schemas"]["ItemWriteRequest"];
+export type ItemWrite = components["schemas"]["ItemCreateRequest"];
 export type ItemUpdate = components["schemas"]["ItemUpdateRequest"];
 export type VendorWrite = components["schemas"]["VendorWriteRequest"];
 export type VendorUpdate = components["schemas"]["VendorUpdateRequest"];
@@ -81,8 +81,8 @@ export function useItems(params: ItemListQuery) {
   });
 }
 
-/** The items of a typed name, the first few of them (the scan box of a
- *  purchase invoice). */
+/** The first few items whose name has this in it, or whose UPC begins
+ *  with it (the list under `FindItem`). */
 export function useItemsNamed(name: string, enabled: boolean) {
   return useQuery<ItemList>({
     queryKey: ["catalog", "items", "named", name],
@@ -128,7 +128,11 @@ export function useItemPurchases(id: number, page: number) {
 /** A purchase invoice saved or deleted changes costs, stock, the
  *  prices to check and their bell, the Retail P&L and what sales made. */
 export function purchasesChanged(qc: QueryClient) {
-  for (const queryKey of [["catalog"], ["retail-pl"], ["posimport"], BELL_QUERY_KEY]) {
+  for (const queryKey of [
+    ["catalog"], ["retail-pl"], ["posimport"],
+    // One paid from the register's cash is on the day's Cash purchases.
+    ["storebook"], BELL_QUERY_KEY,
+  ]) {
     void qc.invalidateQueries({ queryKey });
   }
 }
@@ -383,10 +387,32 @@ export type ModisoftImportReport = components["schemas"]["ModisoftImportResponse
 export type ImportIssue = components["schemas"]["ImportIssueRow"];
 
 /** What a scanned code is: this store's item (any spelling of the
- *  barcode) and/or the shared product. Read-only. */
-export function lookupScanCode(code: string): Promise<ScanLookup> {
-  const qs = new URLSearchParams({ code });
+ *  UPC) and/or the shared product. Read-only. `byHand`: a person typed
+ *  it, so it may be the vendor's own number for an item; on an invoice,
+ *  of its vendor. */
+export function lookupScanCode(
+  code: string, byHand = false, vendorId: number | null = null,
+): Promise<ScanLookup> {
+  const qs = new URLSearchParams({
+    code, ...(byHand && { by_hand: "true" }),
+    ...(byHand && vendorId != null && { vendor_id: String(vendorId) }),
+  });
   return api<ScanLookup>(`/api/v2/catalog/products/lookup?${qs}`);
+}
+
+export type ScannedCode = components["schemas"]["ScannedCode"];
+
+/** The same for everything that was scanned for an invoice, in one go:
+ *  an answer for each, in their order. It is a POST only because so many
+ *  codes fit in no address; it writes nothing. */
+export async function lookupScanCodes(
+  codes: ScannedCode[], vendorId: number | null,
+): Promise<ScanLookup[]> {
+  const answer = await api<components["schemas"]["ScanLookupsResponse"]>(
+    "/api/v2/catalog/products/lookup",
+    { method: "POST", json: { codes, vendor_id: vendorId } },
+  );
+  return answer.found;
 }
 
 /** Check (`apply: false`, writes nothing) or import a Modisoft price
@@ -414,7 +440,7 @@ export type InvoiceWrite = components["schemas"]["InvoiceWriteRequest"];
 export type InvoiceUpdate = components["schemas"]["InvoiceUpdateRequest"];
 export type InvoiceCounts = components["schemas"]["InvoiceTabCounts"];
 export type VendorOwed = components["schemas"]["VendorOwedRow"];
-type InvoiceResponse = components["schemas"]["InvoiceResponse"];
+export type InvoiceSaved = components["schemas"]["InvoiceResponse"];
 type VendorsOwed = components["schemas"]["VendorsOwedResponse"];
 type PayInvoices = components["schemas"]["PayInvoicesRequest"];
 type PaidInvoices = components["schemas"]["PaidInvoicesResponse"];
@@ -491,20 +517,20 @@ export async function unpayInvoices(ids: number[]): Promise<PaidInvoices> {
 }
 
 export function useInvoice(id: number | null) {
-  return useQuery<InvoiceResponse>({
+  return useQuery<InvoiceSaved>({
     enabled: id != null,
     queryKey: ["catalog", "invoice", id],
     // The form copies the invoice once, so it never starts from an old
     // copy (paid since from the list, changed by somebody else).
     gcTime: 0,
-    queryFn: () => api<InvoiceResponse>(`/api/v2/catalog/invoices/${id}`),
+    queryFn: () => api<InvoiceSaved>(`/api/v2/catalog/invoices/${id}`),
   });
 }
 
 export async function createInvoice(
   body: InvoiceWrite,
-): Promise<InvoiceResponse> {
-  return api<InvoiceResponse>("/api/v2/catalog/invoices", {
+): Promise<InvoiceSaved> {
+  return api<InvoiceSaved>("/api/v2/catalog/invoices", {
     method: "POST", json: body,
   });
 }
@@ -514,8 +540,8 @@ export async function updateInvoice(
   // (clear_due_date) required; the API treats absent fields as
   // "leave unchanged".
   id: number, body: Partial<InvoiceUpdate>,
-): Promise<InvoiceResponse> {
-  return api<InvoiceResponse>(`/api/v2/catalog/invoices/${id}`, {
+): Promise<InvoiceSaved> {
+  return api<InvoiceSaved>(`/api/v2/catalog/invoices/${id}`, {
     method: "PUT", json: body,
   });
 }

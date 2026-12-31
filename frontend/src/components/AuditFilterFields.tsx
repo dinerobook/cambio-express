@@ -1,5 +1,6 @@
 import { Field, Select } from "./ui";
 import { AUDIT_ACTION_OPTIONS, AUDIT_TARGET_OPTIONS } from "./auditFilters";
+import { useSessionStatus } from "../api/account";
 import { useT } from "../i18n";
 
 /** The Target and Action pickers over an audit feed: the store's Audit
@@ -19,11 +20,16 @@ export function AuditFilterFields({
   actionAria?: string;
 }) {
   const t = useT();
+  // What is picked stays offered, or a link's filter would show as "All".
+  const features = useSessionStatus().data?.features;
+  const targets = AUDIT_TARGET_OPTIONS.filter((o) => (
+    !o.module || !features || features.includes(o.module) || o.value === target
+  ));
   return (
     <>
       <Field label={t("audit.target")} style={{ minWidth: "10rem" }}>
         <Select aria-label={targetAria} value={target} onChange={(e) => onTarget(e.target.value)}>
-          {AUDIT_TARGET_OPTIONS.map((o) => (
+          {targets.map((o) => (
             <option key={o.value} value={o.value}>{t(o.label)}</option>
           ))}
         </Select>

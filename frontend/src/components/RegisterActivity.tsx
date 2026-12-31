@@ -7,12 +7,12 @@ import { AppLink,
 } from "./ui";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { cashierLabel } from "../api/posimport";
-import { formatShortDate, formatTimestamp } from "../lib/datetime";
+import { REGISTER_CLOCK, formatShortDate, formatTimestamp } from "../lib/datetime";
 import styles from "./RegisterActivity.module.css";
 import { useT } from "../i18n";
 
 // What the register did (D-4) — the numbers a manager scans for
-// trouble. Shared by the admin and employee dashboards; a cashier
+// trouble. For everyone who may see the Daily book; a cashier
 // seeing the void count on their own shift should not have to ask.
 //
 // The block renders nothing at all when the store's register has never
@@ -134,7 +134,7 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptRow[] }) {
               </dl>
               <div className={styles.receiptFoot}>
                 {r.ended_at
-                  ? formatTimestamp(r.ended_at)
+                  ? formatTimestamp(r.ended_at, REGISTER_CLOCK)
                   : formatShortDate(r.business_date)}
               </div>
             </Card>

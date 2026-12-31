@@ -188,7 +188,8 @@ def test_a_new_login_that_is_not_an_admin_needs_a_role(client, test_store_id):
     uid = resp.get_json()["id"]
     assert _row(uid) == ("employee", "Accountant")
     assert resolve_user_grants(uid, "employee", test_store_id) == {
-        ("reports", "read"), ("monthly", "read"),
+        ("reports", "read"), ("monthly", "read"), ("retail_pl", "read"),
+        ("expenses", "read"),
     }
 
 

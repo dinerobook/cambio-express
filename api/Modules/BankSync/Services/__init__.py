@@ -18,6 +18,7 @@ from api.Modules.BankSync.Services.categories import (
     is_daily_book_kind,
     is_valid_bank_category,
     monthly_field_for,
+    retail_names,
 )
 from api.Modules.BankSync.Services.categorize import (
     DailyBookLockedError,
@@ -101,6 +102,7 @@ __all__ = [
     "match_builtin_bank_rule",
     "migrate_generic_bank_charge_per_account",
     "monthly_field_for",
+    "retail_names",
     "parse_rule_form",
     "refresh_bank_balances",
     "rule_matches",

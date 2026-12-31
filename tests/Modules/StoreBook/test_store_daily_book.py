@@ -90,22 +90,22 @@ def test_the_columns_are_called_in_and_out():
 
 
 def test_over_short_is_tenders_minus_sales():
-    """Reproduces the real figures from a live competitor sheet:
-    sales 20,647.71 vs tenders 20,672.34 → 24.63 over."""
+    """A day in the shape another back office's sheet has (figures
+    invented): sales 18,250.00 vs tenders 18,262.50 → 12.50 over."""
     with db_session():
         sid = _store("sdb-balance")
         e = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, e, {
-            "taxable_sales": 2_064_771,   # the whole sales column
-            "cards": 1_208_534,
-            "closing_cash": 780_900,
-            "safe_drop": 54_800,
-            "paid_out_purchases": 23_000,
+            "taxable_sales": 1_825_000,   # the whole sales column
+            "cards": 1_050_000,
+            "closing_cash": 700_000,
+            "safe_drop": 50_000,
+            "paid_out_purchases": 26_250,
         })
         totals = column_totals(e)
-        assert totals["sales"] == 2_064_771
-        assert totals["tenders"] == 2_067_234
-        assert over_short_cents(e) == 2_463   # $24.63 over
+        assert totals["sales"] == 1_825_000
+        assert totals["tenders"] == 1_826_250
+        assert over_short_cents(e) == 1_250   # $12.50 over
 
 
 def test_over_short_is_negative_when_short():
@@ -153,7 +153,7 @@ def test_refunds_discounts_and_coupons_are_never_in_a_total():
         sid = _store("sdb-info")
         e = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, e, {
-            "refunds": 399, "discounts": 384, "store_coupons": 100,
+            "refunds": 425, "discounts": 350, "store_coupons": 100,
         })
         assert column_totals(e) == {"sales": 0, "tenders": 0, "deposit": 0}
         assert over_short_cents(e) == 0
@@ -202,31 +202,31 @@ def test_import_records_the_original_and_fills_the_field():
         sid = _store("sdb-import")
         e = get_or_create_entry(db.session, sid, DAY)
         apply_import(
-            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 25_000}, source="gilbarco",
         )
-        assert e.sales_tax_cents == 24_900
-        assert originals_for(e) == {"sales_tax": 24_900}
+        assert e.sales_tax_cents == 25_000
+        assert originals_for(e) == {"sales_tax": 25_000}
 
 
 def test_operator_edit_survives_a_re_import():
-    """The competitor's sheet shows Lottery Sales 417.00 over an
-    'Orig. Val: $249.00' — the operator's correction must not be
+    """Another back office's sheet shows a typed figure over the
+    register's own ('Orig. Val') — the operator's correction must not be
     silently reverted the next time the POS pushes the same day."""
     with db_session():
         sid = _store("sdb-override")
         e = get_or_create_entry(db.session, sid, DAY)
         apply_import(
-            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 25_000}, source="gilbarco",
         )
-        update_entry(db.session, e, {"sales_tax": 41_700})
+        update_entry(db.session, e, {"sales_tax": 40_000})
 
         apply_import(
-            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 25_000}, source="gilbarco",
         )
         # Operator's number stands...
-        assert e.sales_tax_cents == 41_700
+        assert e.sales_tax_cents == 40_000
         # ...and the register's is still on record beside it.
-        assert originals_for(e)["sales_tax"] == 24_900
+        assert originals_for(e)["sales_tax"] == 25_000
 
 
 def test_untouched_field_follows_a_re_import():
@@ -245,11 +245,11 @@ def test_restore_original_takes_the_register_number_back():
         sid = _store("sdb-restore")
         e = get_or_create_entry(db.session, sid, DAY)
         apply_import(
-            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 25_000}, source="gilbarco",
         )
-        update_entry(db.session, e, {"sales_tax": 41_700})
+        update_entry(db.session, e, {"sales_tax": 40_000})
         restore_original(db.session, e, "sales_tax")
-        assert e.sales_tax_cents == 24_900
+        assert e.sales_tax_cents == 25_000
 
 
 def test_restore_needs_an_imported_value():

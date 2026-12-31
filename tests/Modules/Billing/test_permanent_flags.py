@@ -18,7 +18,7 @@ from tests.conftest import login_admin, login_superadmin
 
 PERMANENT = (
     "bank_matching", "notification_bell", "pl_transactions",
-    "ach_auto_reconcile", "transfer_receipt", "module_check_cashing",
+    "ach_auto_reconcile", "transfer_receipt",
     "reconcile_one_place",
 )
 
@@ -115,8 +115,8 @@ def test_a_store_admin_still_cannot_reach_the_switch(client, test_store_id):
     assert resp.status_code == 403
 
 
-def test_the_session_lists_receipt_and_returned_checks(client, test_store_id):
-    _store_off(test_store_id, ["transfer_receipt", "module_check_cashing"])
+def test_the_session_lists_the_receipt(client, test_store_id):
+    _store_off(test_store_id, ["transfer_receipt"])
     admin = _h(login_admin(client, test_store_id))
     features = client.get("/api/v2/auth/session-status", headers=admin).json()["features"]
-    assert "transfer_receipt" in features and "module_check_cashing" in features
+    assert "transfer_receipt" in features
