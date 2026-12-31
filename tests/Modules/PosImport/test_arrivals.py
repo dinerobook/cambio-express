@@ -32,6 +32,7 @@ from api.Modules.StoreBook.Services.day_transactions import (
     transaction_sales_by_day,
 )
 from tests._app import db, db_session
+from tests._register_close import day_closes
 from tests.Modules.PosImport.test_agent import _admin, _agent_upload, _issue_key
 from tests.Modules.PosImport.test_ingest import _map_codes, _mk_department
 from tests.Modules.PosImport.test_late_files import _quiet
@@ -144,8 +145,7 @@ class Till:
         return resp.json()["transaction"]
 
     def closes(self, day=D):
-        body = self.client.get(f"/api/v2/dayclose/day/{day}", headers=self.h).json()
-        return [round(c["gross_sales"], 2) for c in body["closes"]]
+        return [c["gross_sales"] for c in day_closes(self.sid, day)["closes"]]
 
     def moved(self, day=D):
         """How many of the cola the item movement counts."""
@@ -492,29 +492,19 @@ def test_a_late_sale_is_listed_at_once_and_counted_once(till):
     assert till.ids() == had
 
 
-def test_the_drawer_count_stays_with_its_day(till):
+def test_a_day_that_waited_leaves_the_next_one_as_it_is(till):
     """A day waits for its department number, one of its sales after
-    midnight. The count typed for the next day, booked meanwhile, stays
-    there when the first one is booked."""
+    midnight. The next day, booked meanwhile, keeps its own sales when
+    the first one is booked."""
     till.send("P1.xml", _ring("101", f"{D} 09:00:00", merch="77"))
     till.send("P2.xml", _ring("102", f"{D2} 01:00:00", day=D))
     till.send("P3.xml", _ring("201", f"{D2} 09:00:00"))
     till.send("P4.xml", _ring("202", f"{D2} 20:00:00"))
     till.send("P5.xml", _ring("301", f"{D3} 09:00:00"))
     assert (till.closes(D), till.closes(D2)) == ([], [6.0])
-    with db_session():
-        close = db.session.query(RegisterClose).filter_by(store_id=till.sid).one()
-        close.cash_counted = 480
-        db.session.commit()
     till.map("77")
     till.send("P6.xml", _ring("302", f"{D3} 10:00:00"))
     assert (till.closes(D), till.closes(D2)) == ([6.0], [6.0])
-    with db_session():
-        counted = {
-            c.report_date.isoformat(): c.cash_counted
-            for c in db.session.query(RegisterClose).filter_by(store_id=till.sid)
-        }
-    assert counted == {D: None, D2: 480}
 
 
 # ── One bad file, one bad moment ────────────────────────────

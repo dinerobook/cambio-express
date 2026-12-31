@@ -96,8 +96,7 @@ later, whichever server process gets it.
   Passport also writes the day's report as `StoreClose….pdf`. It has no
   day and no error, and Developer → Files shows it as "Kept", never in
   "Not imported".
-- Only the dates a day was or is shown on are rebuilt. The drawer count
-  and its note stay on the date they were typed on.
+- Only the dates a day was or is shown on are rebuilt.
 - **A day close report is sent more than once** (the register sends the
   last closes again under new file names): its rows are replaced, never
   added, and the copy the register SENT last counts, whichever arrives

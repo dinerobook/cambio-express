@@ -179,16 +179,13 @@ def _tab_condition(kind: str, voided_only: bool) -> ColumnElement[bool]:
 
 
 def _scope_query(
-    db: Session, store_id: int, start: date, end: date, *,
-    q: str = "", register_id: str = "",
+    db: Session, store_id: int, start: date, end: date, *, q: str = "",
 ) -> Any:
-    """The range, register and search every view of the list shares —
+    """The range and search every view of the list shares —
     everything but the kind tab, so the tabs can count it."""
     query = db.query(PosTransaction).filter(
         happened_between(store_id, start, end),
     )
-    if register_id:
-        query = query.filter(PosTransaction.register_id == register_id)
     needle = q.strip()
     if needle:
         # Ticket number and cashier are what an operator actually has
@@ -250,7 +247,7 @@ def cashier_names(db: Session, store_id: int) -> dict[str, str]:
 
 def list_transactions(
     db: Session, store_id: int, start: date, end: date, *,
-    q: str = "", kind: str = "", register_id: str = "",
+    q: str = "", kind: str = "",
     voided_only: bool = False, page: int = 1, per_page: int = 50,
 ) -> dict[str, Any]:
     """One page of tickets, newest first, plus totals for the WHOLE
@@ -271,9 +268,7 @@ def list_transactions(
     per_page = max(1, min(int(per_page or 50), MAX_PER_PAGE))
     page = max(1, int(page or 1))
 
-    scope = _scope_query(
-        db, store_id, start, end, q=q, register_id=register_id,
-    )
+    scope = _scope_query(db, store_id, start, end, q=q)
     tab = _tab_condition(kind, voided_only)
     # Every figure in ONE pass over the range: a search scans the
     # range's item lines, and it used to run once per figure (five

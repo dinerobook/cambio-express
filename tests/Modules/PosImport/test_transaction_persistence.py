@@ -11,9 +11,10 @@ import pytest
 
 from api.Modules.PosImport.Services import (
     LINE_STATUS_CANCEL, LINE_STATUS_NORMAL,
-    aggregate_events, parse_pjr, rebuild_transactions,
+    aggregate_events, rebuild_transactions,
 )
 from tests._app import db, db_session
+from tests.Modules.PosImport.journal_fixtures import parse_pjr
 
 
 def _doc(event_xml: str) -> str:

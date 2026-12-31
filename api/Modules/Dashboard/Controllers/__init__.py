@@ -80,7 +80,7 @@ def _top_departments(
 ) -> dict[str, Any] | None:
     """The five departments that sold most on the last booked day."""
     from api.Modules.DayClose.Models import RegisterClose
-    from api.Modules.DayClose.Services import day_summary
+    from api.Modules.DayClose.Services import department_totals
 
     latest = (
         db.query(RegisterClose.report_date)
@@ -96,7 +96,7 @@ def _top_departments(
     # Payouts (a minus department) sold nothing.
     sold = sorted(
         (
-            t for t in day_summary(db, store_id, latest[0]).department_totals
+            t for t in department_totals(db, store_id, latest[0])
             if t.amount_cents > 0
         ),
         key=lambda t: (-t.amount_cents, t.department.name or ""),

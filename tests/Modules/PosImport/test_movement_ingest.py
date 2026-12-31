@@ -33,6 +33,7 @@ from api.Modules.PosImport.Models import (
 from api.Modules.PosImport.Services import stage_journal_file
 from api.Modules.PosImport.Services.movement_ingest import FAMILY_MODELS
 from tests._app import db, db_session
+from tests._register_close import day_closes
 from tests.Modules.PosImport.movement_fixtures import (
     ALL_FAMILIES, fgm, ism, mcm, movement_doc, msm, tlm, tpm,
 )
@@ -238,16 +239,16 @@ def test_reports_never_trigger_or_block_auto_commit(
         "<SalesAmount>7.47</SalesAmount>", "<SalesAmount>x</SalesAmount>",
     ))
     _agent_upload(client, agent_key, "TLM-d2.xml", tlm(business_date="2025-12-06"))
-    day = client.get("/api/v2/dayclose/day/2025-12-05", headers=h).json()
+    day = day_closes(test_store_id, "2025-12-05")
     assert day["closes"] == []
 
     _agent_upload(client, agent_key, "PJR-d2.xml", _sale(business_date="2025-12-06"))
     # The day's close report runs 5 Dec 23:59 → 6 Dec 23:59, so the
     # books show the day on 6 Dec, its majority date (one date for a
     # register day) — nothing stays on 5 Dec.
-    day = client.get("/api/v2/dayclose/day/2025-12-05", headers=h).json()
+    day = day_closes(test_store_id, "2025-12-05")
     assert day["closes"] == []
-    day = client.get("/api/v2/dayclose/day/2025-12-06", headers=h).json()
+    day = day_closes(test_store_id, "2025-12-06")
     assert len(day["closes"]) == 1
     assert day["closes"][0]["gross_sales"] == pytest.approx(2.99)
 
@@ -262,7 +263,7 @@ def test_commit_reads_only_journal_files(client, test_store_id, agent_key):
     assert _book(test_store_id, "2025-12-05").closes_written == 1
     # Shown on 6 Dec, the majority date of its 5 Dec 23:59 → 6 Dec
     # 23:59 period.
-    day = client.get("/api/v2/dayclose/day/2025-12-06", headers=h).json()
+    day = day_closes(test_store_id, "2025-12-06")
     assert day["closes"][0]["gross_sales"] == pytest.approx(2.99)
     # The movement rows are still there, untouched by the commit.
     assert _count(PosMerchandiseCodeMovement) == 2

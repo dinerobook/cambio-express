@@ -9944,83 +9944,6 @@
         "title": "DashboardTransferRow",
         "type": "object"
       },
-      "DayCloseSummaryResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "card_total": {
-            "title": "Card Total",
-            "type": "number"
-          },
-          "cash_total": {
-            "title": "Cash Total",
-            "type": "number"
-          },
-          "closes": {
-            "items": {
-              "$ref": "#/components/schemas/RegisterCloseRow"
-            },
-            "title": "Closes",
-            "type": "array"
-          },
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "department_totals": {
-            "items": {
-              "$ref": "#/components/schemas/DepartmentTotalRow"
-            },
-            "title": "Department Totals",
-            "type": "array"
-          },
-          "gross_sales": {
-            "title": "Gross Sales",
-            "type": "number"
-          },
-          "other_total": {
-            "title": "Other Total",
-            "type": "number"
-          },
-          "over_short": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Over Short"
-          },
-          "sales_tax": {
-            "title": "Sales Tax",
-            "type": "number"
-          },
-          "tender_variance": {
-            "title": "Tender Variance",
-            "type": "number"
-          },
-          "uncounted_drawers": {
-            "title": "Uncounted Drawers",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "date",
-          "closes",
-          "department_totals",
-          "gross_sales",
-          "sales_tax",
-          "cash_total",
-          "card_total",
-          "other_total",
-          "over_short",
-          "tender_variance",
-          "uncounted_drawers"
-        ],
-        "title": "DayCloseSummaryResponse",
-        "type": "object"
-      },
       "DaySales": {
         "additionalProperties": false,
         "properties": {
@@ -10664,30 +10587,6 @@
         "title": "DepartmentRow",
         "type": "object"
       },
-      "DepartmentSaleRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "department_id": {
-            "title": "Department Id",
-            "type": "integer"
-          },
-          "department_name": {
-            "title": "Department Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "department_id",
-          "department_name",
-          "amount"
-        ],
-        "title": "DepartmentSaleRow",
-        "type": "object"
-      },
       "DepartmentSuggestionResponse": {
         "additionalProperties": false,
         "description": "What a department's name says. `type_group` is null when it could\nbe more than one type and a person has to say; `commission_rate` is\nwhat its box starts with (1 for a fee). `sure` is false when the name\nis taken for goods only because nothing in it says otherwise.",
@@ -10731,30 +10630,6 @@
           "sure"
         ],
         "title": "DepartmentSuggestionResponse",
-        "type": "object"
-      },
-      "DepartmentTotalRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "department_id": {
-            "title": "Department Id",
-            "type": "integer"
-          },
-          "department_name": {
-            "title": "Department Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "department_id",
-          "department_name",
-          "amount"
-        ],
-        "title": "DepartmentTotalRow",
         "type": "object"
       },
       "DepartmentTypeGroupRow": {
@@ -24428,102 +24303,6 @@
           "fuel_sales"
         ],
         "title": "RegisterActivityBlock",
-        "type": "object"
-      },
-      "RegisterCloseRow": {
-        "additionalProperties": false,
-        "properties": {
-          "card_total": {
-            "title": "Card Total",
-            "type": "number"
-          },
-          "cash_counted": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cash Counted"
-          },
-          "cash_total": {
-            "title": "Cash Total",
-            "type": "number"
-          },
-          "department_sales": {
-            "items": {
-              "$ref": "#/components/schemas/DepartmentSaleRow"
-            },
-            "title": "Department Sales",
-            "type": "array"
-          },
-          "gross_sales": {
-            "title": "Gross Sales",
-            "type": "number"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "notes": {
-            "title": "Notes",
-            "type": "string"
-          },
-          "other_total": {
-            "title": "Other Total",
-            "type": "number"
-          },
-          "over_short": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Over Short"
-          },
-          "register_label": {
-            "title": "Register Label",
-            "type": "string"
-          },
-          "sales_tax": {
-            "title": "Sales Tax",
-            "type": "number"
-          },
-          "shift_label": {
-            "title": "Shift Label",
-            "type": "string"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "tender_variance": {
-            "title": "Tender Variance",
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "register_label",
-          "shift_label",
-          "gross_sales",
-          "sales_tax",
-          "cash_total",
-          "card_total",
-          "other_total",
-          "cash_counted",
-          "over_short",
-          "tender_variance",
-          "notes",
-          "source",
-          "department_sales"
-        ],
-        "title": "RegisterCloseRow",
         "type": "object"
       },
       "RegisterItemRow": {
@@ -55625,82 +55404,6 @@
         ]
       }
     },
-    "/dayclose/day/{day}": {
-      "get": {
-        "operationId": "day_summary_route_dayclose_day__day__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "maxLength": 10,
-              "minLength": 10,
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DayCloseSummaryResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Day Summary Route",
-        "tags": [
-          "dayclose"
-        ]
-      }
-    },
     "/dayclose/department-types": {
       "get": {
         "description": "The types and the rules behind them, for the department form and\npicker: one list for every store.",
@@ -62224,17 +61927,6 @@
               "default": "",
               "maxLength": 16,
               "title": "Kind",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "register_id",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 20,
-              "title": "Register Id",
               "type": "string"
             }
           },

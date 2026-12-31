@@ -1043,8 +1043,7 @@ def rebook_for_late_completion(
     completed after it — so the booked day still counts a deposit
     the completion now restates. Re-committing from the staged files
     lets ``commit_business_day`` find the completion and drop the
-    deposit, keeping the drawer count and any typed note, as every
-    re-commit does.
+    deposit.
 
     Refused (None) when the day is not booked from the journal, or
     when its stored transactions hold a file that is not staged:

@@ -79,7 +79,7 @@ own in `frontend/src`.
 | A copy with more readable transactions than the first | Its transactions take the place of the listed ones | `test_a_copy_with_more_transactions_replaces_the_listed_ones` |
 | A sale of a day already booked | Listed at once; in the books when the day is booked again, once | `test_a_late_sale_is_listed_at_once_and_counted_once` |
 | A new computer sends old days too, all listed at once | Each is booked all the same, one per upload | `test_days_older_than_the_auto_book_window_are_booked_one_per_upload` |
-| A day waits for its department number; the next day is booked and its drawer count typed | The count stays with its day when the first one is booked | `test_the_drawer_count_stays_with_its_day` |
+| A day waits for its department number; the next day is booked meanwhile | When the first one is booked, the next one keeps its own sales | `test_a_day_that_waited_leaves_the_next_one_as_it_is` |
 | One file cannot be listed | The others are; the file is kept and the day books with it | `test_one_file_that_cannot_be_listed_stops_nothing` |
 | A combined file fails halfway | None of it stays; it is tried again within minutes | `test_a_file_that_fails_halfway_leaves_no_half_behind` |
 | Booking fails, and the program sends the file again | Listed by the first try, not twice by the second | `test_a_booking_that_fails_lists_the_upload_all_the_same` |

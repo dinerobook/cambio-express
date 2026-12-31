@@ -4,7 +4,7 @@ Complements `test_day_close.py` (math + happy paths). Pins:
   * another store's departments / closes are 404 and never listed,
     and cannot be referenced from a close in this store,
   * rename collisions and department-ref errors map to 409 / 404,
-  * bad dates and out-of-range bodies are 422,
+  * out-of-range bodies are 422,
   * every mutating route writes an `audit_operator_log` row and a
     rejected one writes none.
 """
@@ -13,7 +13,7 @@ import pytest
 from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Services import DayCloseNotFoundError
 from tests._app import db, db_session
-from tests._register_close import book_close
+from tests._register_close import book_close, day_closes
 from tests.conftest import login_admin, make_employee_client
 
 
@@ -72,15 +72,9 @@ def test_other_stores_department_and_close_are_404(client, test_store_id):
 
     assert client.get("/api/v2/dayclose/departments",
                       headers=h_b).json()["departments"] == []
-    b_day = client.get("/api/v2/dayclose/day/2026-08-20",
-                       headers=h_b).json()
-    assert b_day["closes"] == [] and b_day["gross_sales"] == 0
-
+    assert day_closes(sid_b, "2026-08-20")["closes"] == []
     # A's data is untouched.
-    a_day = client.get("/api/v2/dayclose/day/2026-08-20",
-                       headers=h_a).json()
-    assert len(a_day["closes"]) == 1
-    assert a_day["gross_sales"] == 100.0
+    assert day_closes(test_store_id, "2026-08-20")["gross_sales"] == 100.0
 
 
 def test_same_department_name_allowed_in_different_stores(
@@ -94,7 +88,6 @@ def test_same_department_name_allowed_in_different_stores(
 
 def test_requests_without_token_are_401(client):
     assert client.get("/api/v2/dayclose/departments").status_code == 401
-    assert client.get("/api/v2/dayclose/day/2026-08-20").status_code == 401
 
 
 def test_employee_cannot_rename_a_department(client, test_store_id):
@@ -108,14 +101,6 @@ def test_employee_cannot_rename_a_department(client, test_store_id):
 
 
 # ── validation ──────────────────────────────────────────────
-
-
-@pytest.mark.parametrize("day", ["2026-13-01", "2026-02-30", "20260820x",
-                                 "2026-8-200"])
-def test_bad_day_is_422(client, test_store_id, day):
-    h = _h(login_admin(client, test_store_id))
-    assert client.get(f"/api/v2/dayclose/day/{day}",
-                      headers=h).status_code == 422
 
 
 def test_department_validation_and_rename_conflict(client, test_store_id):

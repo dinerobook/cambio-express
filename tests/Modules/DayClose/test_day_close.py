@@ -1,13 +1,10 @@
-"""DayClose module (P1-7): departments, register closes, day summary.
+"""DayClose module (P1-7): departments and register closes.
 
 The invariants under test:
   * department names unique per store (case-insensitive),
   * a close is one per (register, shift): the register's files replace
     it, department lines replace-all,
-  * over_short = cash_counted − cash_total, None until counted,
-  * tender_variance = (cash + card + other) − (gross + tax),
-  * day summary aggregates across closes + rolls up departments,
-  * uncounted_drawers flags closes with no drawer count,
+  * what a department sold is added over the day's closes,
   * nobody types or deletes a close by hand,
   * module flag bundles: day_close ON for cstore, OFF for msb_hybrid.
 """
@@ -79,47 +76,26 @@ def test_duplicate_department_name_conflicts(client, test_store_id):
 # ── Register closes ────────────────────────────────────────
 
 
-def test_close_math_and_day_rollup(client, test_store_id):
-    """Two registers: gross/tax/tenders aggregate; department sales
-    roll up across closes; over_short and tender_variance compute
-    from the figures."""
+def test_departments_add_up_over_the_days_registers(client, test_store_id):
     h = _admin(client, test_store_id)
     groc = _mk_department(client, h, "Grocery")
     beer = _mk_department(client, h, "Beer")
     day = "2026-08-20"
     book_close(
         test_store_id, day, other_total=30.0,
-        cash_counted=395.0,   # $5 short vs cash_total 400
         department_sales={groc["id"]: 700.0, beer["id"]: 300.0},
     )
-    got = day_closes(client, h, day)
-    assert got["gross_sales"] == 1000.0
-    assert got["closes"][0]["over_short"] == -5.0
-    # (400 + 650 + 30) − (1000 + 80) = 0
-    assert got["closes"][0]["tender_variance"] == 0.0
-    assert got["uncounted_drawers"] == 0
-
     book_close(
         test_store_id, day, register_label="Register 2",
         gross_sales=500.0, sales_tax=40.0,
         cash_total=240.0, card_total=310.0,
         department_sales={beer["id"]: 500.0},
     )
-    got = day_closes(client, h, day)
+    got = day_closes(test_store_id, day)
     assert got["gross_sales"] == 1500.0
     assert got["sales_tax"] == 120.0
     assert got["cash_total"] == 640.0
-    # Register 2's drawer not counted → flagged; day over_short only
-    # sums the counted drawers.
-    assert got["uncounted_drawers"] == 1
-    assert got["over_short"] == -5.0
-    # (240 + 310 + 0) − (500 + 40) = +10 on register 2.
-    assert got["tender_variance"] == 10.0
-    assert _totals(got) == {"Grocery": 700.0, "Beer": 800.0}
-
-
-def _totals(day):
-    return {t["department_name"]: t["amount"] for t in day["department_totals"]}
+    assert got["department_totals"] == {"Grocery": 700.0, "Beer": 800.0}
 
 
 def test_a_close_replaces_the_same_register_and_shift(client, test_store_id):
@@ -132,23 +108,23 @@ def test_a_close_replaces_the_same_register_and_shift(client, test_store_id):
     # department lines replace-all (Grocery line disappears).
     book_close(test_store_id, day, gross_sales=900.0,
                department_sales={beer["id"]: 900.0})
-    got = day_closes(client, h, day)
+    got = day_closes(test_store_id, day)
     assert len(got["closes"]) == 1
     assert got["gross_sales"] == 900.0
-    assert _totals(got) == {"Beer": 900.0}
+    assert got["department_totals"] == {"Beer": 900.0}
 
     # A different shift label on the same register is a NEW close.
     book_close(test_store_id, day, shift_label="Evening", gross_sales=100.0)
-    assert len(day_closes(client, h, day)["closes"]) == 2
+    assert len(day_closes(test_store_id, day)["closes"]) == 2
 
     # Regression: the SAME department again must not trip the (close,
     # department) unique constraint — old lines delete before
     # replacements insert.
     book_close(test_store_id, day, gross_sales=950.0,
                department_sales={beer["id"]: 950.0})
-    got = day_closes(client, h, day)
+    got = day_closes(test_store_id, day)
     assert got["gross_sales"] == 950.0 + 100.0
-    assert _totals(got) == {"Beer": 950.0}
+    assert got["department_totals"] == {"Beer": 950.0}
 
 
 def test_a_close_needs_the_stores_department_and_a_register(
@@ -174,27 +150,26 @@ def test_a_department_line_may_be_below_zero(client, test_store_id):
         cash_total=650.0, card_total=0.0,
         department_sales={groc["id"]: 700.0, paid["id"]: -50.0},
     )
-    got = day_closes(client, h, "2026-08-20")
-    assert got["closes"][0]["department_sales"] == [
-        {"department_id": groc["id"], "department_name": "Grocery",
-         "amount": 700.0},
-        {"department_id": paid["id"], "department_name": "Lottery (Cashed)",
-         "amount": -50.0},
-    ]
-    assert _totals(got) == {"Grocery": 700.0, "Lottery (Cashed)": -50.0}
+    sold = {"Grocery": 700.0, "Lottery (Cashed)": -50.0}
+    got = day_closes(test_store_id, "2026-08-20")
+    assert got["closes"][0]["department_sales"] == sold
+    assert got["department_totals"] == sold
 
 
-def test_nobody_types_or_deletes_a_register_close(client, test_store_id):
-    """Those routes went 2026-12-25: the register's files make a close,
-    and a delete with no Delete box must not come back."""
+def test_nobody_types_reads_or_deletes_a_register_close(client, test_store_id):
+    """Those routes went 2026-12-25 and 2026-12-30: the register's files
+    make a close, no page shows one, and a delete with no Delete box must
+    not come back."""
     h = _admin(client, test_store_id)
     book_close(test_store_id, "2026-08-20")
-    close_id = day_closes(client, h, "2026-08-20")["closes"][0]["id"]
+    close_id = day_closes(test_store_id, "2026-08-20")["closes"][0]["id"]
+    assert client.get("/api/v2/dayclose/day/2026-08-20",
+                      headers=h).status_code == 404
     assert client.post("/api/v2/dayclose/day/2026-08-20/closes", headers=h,
                        json={}).status_code in (404, 405)
     assert client.delete(f"/api/v2/dayclose/closes/{close_id}",
                          headers=h).status_code in (404, 405)
-    assert len(day_closes(client, h, "2026-08-20")["closes"]) == 1
+    assert len(day_closes(test_store_id, "2026-08-20")["closes"]) == 1
 
 
 # ── Permissions ────────────────────────────────────────────

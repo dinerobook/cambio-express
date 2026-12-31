@@ -4425,23 +4425,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dayclose/day/{day}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Day Summary Route */
-        get: operations["day_summary_route_dayclose_day__day__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/dayclose/department-types": {
         parameters: {
             query?: never;
@@ -13459,31 +13442,6 @@ export interface components {
             /** Status */
             status: string | null;
         };
-        /** DayCloseSummaryResponse */
-        DayCloseSummaryResponse: {
-            /** Card Total */
-            card_total: number;
-            /** Cash Total */
-            cash_total: number;
-            /** Closes */
-            closes: components["schemas"]["RegisterCloseRow"][];
-            /** Date */
-            date: string;
-            /** Department Totals */
-            department_totals: components["schemas"]["DepartmentTotalRow"][];
-            /** Gross Sales */
-            gross_sales: number;
-            /** Other Total */
-            other_total: number;
-            /** Over Short */
-            over_short: number | null;
-            /** Sales Tax */
-            sales_tax: number;
-            /** Tender Variance */
-            tender_variance: number;
-            /** Uncounted Drawers */
-            uncounted_drawers: number;
-        };
         /** DaySales */
         DaySales: {
             /** Amount */
@@ -13672,15 +13630,6 @@ export interface components {
             /** Wrong Way */
             wrong_way: boolean;
         };
-        /** DepartmentSaleRow */
-        DepartmentSaleRow: {
-            /** Amount */
-            amount: number;
-            /** Department Id */
-            department_id: number;
-            /** Department Name */
-            department_name: string;
-        };
         /**
          * DepartmentSuggestionResponse
          * @description What a department's name says. `type_group` is null when it could
@@ -13697,15 +13646,6 @@ export interface components {
             sure: boolean;
             /** Type Group */
             type_group: string | null;
-        };
-        /** DepartmentTotalRow */
-        DepartmentTotalRow: {
-            /** Amount */
-            amount: number;
-            /** Department Id */
-            department_id: number;
-            /** Department Name */
-            department_name: string;
         };
         /**
          * DepartmentTypeGroupRow
@@ -19042,37 +18982,6 @@ export interface components {
             total_rung: number;
             /** Voided Tickets */
             voided_tickets: number;
-        };
-        /** RegisterCloseRow */
-        RegisterCloseRow: {
-            /** Card Total */
-            card_total: number;
-            /** Cash Counted */
-            cash_counted: number | null;
-            /** Cash Total */
-            cash_total: number;
-            /** Department Sales */
-            department_sales: components["schemas"]["DepartmentSaleRow"][];
-            /** Gross Sales */
-            gross_sales: number;
-            /** Id */
-            id: number;
-            /** Notes */
-            notes: string;
-            /** Other Total */
-            other_total: number;
-            /** Over Short */
-            over_short: number | null;
-            /** Register Label */
-            register_label: string;
-            /** Sales Tax */
-            sales_tax: number;
-            /** Shift Label */
-            shift_label: string;
-            /** Source */
-            source: string;
-            /** Tender Variance */
-            tender_variance: number;
         };
         /**
          * RegisterItemRow
@@ -33113,41 +33022,6 @@ export interface operations {
             };
         };
     };
-    day_summary_route_dayclose_day__day__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                day: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DayCloseSummaryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_department_types_route_dayclose_department_types_get: {
         parameters: {
             query?: never;
@@ -36111,7 +35985,6 @@ export interface operations {
                 end: string;
                 q?: string;
                 kind?: string;
-                register_id?: string;
                 voided_only?: boolean;
                 page?: number;
                 per_page?: number;

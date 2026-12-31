@@ -494,7 +494,6 @@ def list_transactions_route(
     end: str = FQuery(..., description="YYYY-MM-DD"),
     q: str = FQuery("", max_length=80),
     kind: str = FQuery("", max_length=16),
-    register_id: str = FQuery("", max_length=20),
     voided_only: bool = FQuery(False),
     page: int = FQuery(1, ge=1),
     per_page: int = FQuery(50, ge=1, le=200),
@@ -515,7 +514,7 @@ def list_transactions_route(
     try:
         result = list_transactions(
             db, sid, start_d, end_d, q=q, kind=kind,
-            register_id=register_id, voided_only=voided_only,
+            voided_only=voided_only,
             page=page, per_page=per_page,
         )
     except TransactionQueryError as exc:

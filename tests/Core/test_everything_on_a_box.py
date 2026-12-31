@@ -160,7 +160,9 @@ def test_who_enters_invoices_may_pick_a_department(client, test_store_id):
         **perms, "purchases": {"read": True, "create": True},
     })
     assert emp_client.get("/api/v2/dayclose/departments", headers=h).status_code == 200
-    assert emp_client.get("/api/v2/dayclose/day/2026-11-03", headers=h).status_code == 403
+    assert emp_client.get(
+        "/api/v2/storebook/2026-11-03", headers=h,
+    ).status_code == 403
     emp_client, h = _employee(test_store_id, "box_no_dept", perms=perms)
     assert emp_client.get("/api/v2/dayclose/departments", headers=h).status_code == 403
 

@@ -90,7 +90,7 @@ def test_mirrored_limits_match_the_server():
 
 def test_the_business_day_reader_knows_the_servers_event_kinds_in_order():
     """The Processor keeps a business day's files ahead of the next day's,
-    reading each file's day as parse_pjr does: the first event kind found
+    reading each file's day as parse_pjr_events does: the first event kind found
     in this order. A kind the server learns but the reader does not would
     make those files "undated" there, sent with no day barrier."""
     from api.Modules.PosImport.Services.naxml import _EVENT_KINDS
