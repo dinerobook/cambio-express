@@ -26,7 +26,6 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.Monthly.Services.daily_feed import month_bounds
@@ -316,8 +315,8 @@ def _txn() -> Any:
 
 
 def _on_pl(t: Any) -> bool:
-    from api.Modules.BankSync.Services.categories import counts_on_pl
-    return counts_on_pl(t.category_slug)
+    from api.Modules.BankSync.Services.categories import counts_on_monthly_pl
+    return counts_on_monthly_pl(t.category_slug)
 
 
 def _returned(m: _Month, reasons: list[Reason]) -> Place:
@@ -456,6 +455,7 @@ _PLACED = {"returned_check", "returned_check_paid", "held_checks_deposited",
 
 
 def _bank_reasons(m: _Month, bank: Place, out: list[Reason]) -> None:
+    from api.Modules.BankSync.Services.categories import is_retail_name
     from api.Modules.Monthly.Services.tally_sides import _SIGN
 
     moved = 0
@@ -476,6 +476,8 @@ def _bank_reasons(m: _Month, bank: Place, out: list[Reason]) -> None:
                 _add(out, "transfer_one_side", cents, *where)
         elif slug in _PLACED or slug.startswith("mt_ach_") or _on_pl(t):
             continue
+        elif is_retail_name(slug):
+            _add(out, "retail_pl", cents, *where)
         else:
             _add(out, "ignored", cents, *where)
     _add(out, "balance_differs", bank.closing_cents - bank.opening_cents - moved)
@@ -524,12 +526,10 @@ def _cash_reasons(m: _Month, cash: Place, lent: set[int], summary: Any,
 
 
 def _pl_reasons(m: _Month, summary: Any, labels: dict[str, str], out: list[Reason]) -> None:
-    """P&L figures no money moved for: typed ones, and those of the
-    store daily book, whose cash is its own drawer."""
+    """P&L figures no money moved for: typed ones."""
     from api.Modules.Monthly.Services.monthly import (
         BELOW_NET_FIELDS, EXPENSE_FIELDS, INCOME_FIELDS,
     )
-    from api.Modules.StoreBook.Models import StoreDailyEntry
 
     auto = {f.line: _dollars(f.amount) for f in summary.auto_figures}
     d = summary.daily
@@ -547,13 +547,6 @@ def _pl_reasons(m: _Month, summary: Any, labels: dict[str, str], out: list[Reaso
             sign = 1 if c.section == "income" else -1
             _add(out, "typed_on_pl",
                  -sign * (_dollars(c.amount) - _dollars(c.auto or 0)), text=c.name)
-    sales = m.db.query(func.coalesce(func.sum(
-        StoreDailyEntry.taxable_sales_cents + StoreDailyEntry.non_taxable_sales_cents
-        - StoreDailyEntry.paid_out_purchases_cents), 0)).filter(
-        StoreDailyEntry.store_id == m.store_id,
-        StoreDailyEntry.entry_date >= m.start,
-        StoreDailyEntry.entry_date <= m.as_of).scalar()
-    _add(out, "store_book", -_c(sales))
 
 
 def _slow(m: _Month) -> list[Reason]:

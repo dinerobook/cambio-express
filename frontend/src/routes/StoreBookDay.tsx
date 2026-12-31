@@ -27,12 +27,11 @@ import { OWN_SECTION } from "../lib/storeBookLines";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  addDaysIso, formatDateTime, formatDayLabel, formatTime, todayIso,
+  REGISTER_CLOCK, addDaysIso, formatDateTime, formatDayLabel, formatTime, todayIso,
 } from "../lib/datetime";
 import styles from "./StoreBookDay.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { RegisterFigure } from "../components/RegisterFigure";
-import StoreBookLines from "../components/StoreBookLines";
 import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -40,8 +39,8 @@ import { navWord } from "../i18n/navWords";
 //
 // Two columns that balance: In and Out. over/short is Out − In and it
 // is the point of the page, so it recomputes as you type rather than
-// on save. Each card ends with "Add line" and "Edit lines"
-// (components/StoreBookLines.tsx).
+// on save. Only amounts are typed here: the store's own lines are made
+// on Chart of accounts → Custom fields (owner, 2026-12-29).
 //
 // The frame is the one the MSB daily book uses (DayBookChrome): a
 // sticky toolbar with the day stepper dead centre and over/short +
@@ -60,6 +59,10 @@ import { navWord } from "../i18n/navWords";
 // (Opening balance, Closing cash, a line with no department on it)
 // shows nothing under the box.
 //
+// Cash purchases hears the same money from two sides, the register and
+// the vendors' invoices paid in cash (owner, 2026-12-29): it holds the
+// larger figure by itself, and both stand under the box.
+//
 // From the day's transactions, never put in a box (owner, 2026-12-16):
 // the register strip says whether they add up to the register's sales
 // (S4); Cards and Gas POS cards open into their card brands (P5); and
@@ -76,6 +79,13 @@ function dollarsToCents(dollars: number): number {
   return Math.round((dollars || 0) * 100);
 }
 
+/** What Cash purchases holds when nobody types in it: the register and
+ *  the invoices say the same money, so the larger of the two and never
+ *  both (the server's rule, `cash_purchases.larger`). */
+function cashPurchases(register: number, invoices: number): number {
+  return register && invoices ? Math.max(register, invoices) : register || invoices;
+}
+
 const COLUMN_TONE: Record<string, ColumnTone> = {
   sales: "accent", tenders: "info", deposit: "neutral",
 };
@@ -85,10 +95,16 @@ const NOTES_MAX = 2000;
 // The counted cash line; the day page shows what it needs to balance.
 const CLOSING_CASH = "closing_cash";
 const OPENING_BALANCE = "opening_balance";
+// Vendors paid from the register's cash: the cashier rings it on the
+// register, and the vendor's invoice says it too.
+const CASH_PURCHASES = "paid_out_purchases";
 // The group holding Taxable and Non tax, where the department sums
 // button sits.
 const SALES_SECTION = "sales";
 const PAID_OUT_SECTION = "paid_out";
+// Who may put a department or a payment number on a line: the Chart of
+// accounts opens for its Custom fields alone too.
+const PLACE_PERM = "chart_of_accounts.update";
 
 /** A box as it was when its save was asked for: that figure goes, also
  *  on a second try, and a later one waits for its own save. */
@@ -96,7 +112,8 @@ type SentBox = {
   key: string;
   stamp: number | undefined;
   kind: "notes" | "money";
-  /** null: left empty, so it takes the register's figure. */
+  /** null: left empty, so it takes the register's figure (or the
+   *  invoices' paid in cash). */
   value: string | number | null;
 };
 
@@ -281,6 +298,9 @@ export default function StoreBookDay() {
       register && !register.problem && !register.pending ? register.lines : []),
     [register],
   );
+  // The box the invoices paid in cash stand under: a deleted field that
+  // holds the day's cash purchases is that line on this day.
+  const cashLine = data?.cash_invoices?.line ?? CASH_PURCHASES;
   const deptSplit: Record<string, number> = register?.department_split ?? {};
   const hasDeptSums = Object.keys(deptSplit).length > 0;
   const brandsByLine = useMemo(() => {
@@ -392,6 +412,16 @@ export default function StoreBookDay() {
   function takePreviousClosing(cents: number) {
     typeMoney(OPENING_BALANCE, centsToDollars(cents));
     void save([OPENING_BALANCE]);
+  }
+
+  /** What the invoices paid in cash come to, into Cash purchases. A 0
+   *  that is there by itself anyway leaves the box empty: it follows
+   *  whatever arrives later. */
+  function takeCashInvoices(cents: number) {
+    const register = data?.originals[cashLine] ?? 0;
+    typeMoney(cashLine, centsToDollars(cents));
+    typeZero(cashLine, cents === 0 && cashPurchases(register, cents) !== 0);
+    void save([cashLine]);
   }
 
   /** Take the register's day close onto the sheet. `quiet` is the
@@ -516,11 +546,16 @@ export default function StoreBookDay() {
     else guard.confirmLeave(go);
   }
 
-  // Lines where the register's figure and the box disagree.
+  // Lines where the register's figure and the box disagree, because a
+  // person said so: Cash purchases holds the larger of two by itself.
   const changed = data
-    ? Object.entries(data.originals).filter(
-      ([k, cents]) => cents !== dollarsToCents(money[k] ?? 0),
-    ).length
+    ? Object.entries(data.originals).filter(([k, cents]) => {
+      const box = dollarsToCents(money[k] ?? 0);
+      return cents !== box && !(
+        k === cashLine
+        && box === cashPurchases(cents, data.cash_invoices?.cents ?? 0)
+      );
+    }).length
     : 0;
 
   return (
@@ -597,7 +632,7 @@ export default function StoreBookDay() {
             <Alert tone="info">
               {canEdit && canDo("day_lock.update")
                 ? t("sbDay.lockedCanUnlock")
-                : t("sbDay.lockedAskAdmin")}
+                : t("sbDay.lockedCannotUnlock")}
             </Alert>
           )}
 
@@ -685,15 +720,22 @@ export default function StoreBookDay() {
                                 ? data.previous_closing ?? undefined : undefined
                             }
                             onUsePrevious={takePreviousClosing}
+                            invoices={
+                              f.key === cashLine
+                                ? data.cash_invoices ?? undefined : undefined
+                            }
+                            onUseInvoices={takeCashInvoices}
                             deptSum={
                               showDeptSums ? deptSplit[f.key] : undefined
                             }
                             onMoney={(v) => typeMoney(f.key, v)}
                             zeroTyped={zeros.has(f.key)}
-                            // Only where the register has a figure an
-                            // empty box would take.
+                            // Only where an empty box takes a figure
+                            // of the register's or the invoices', which
+                            // may come later.
                             onZeroTyped={
-                              register?.lines.includes(f.key)
+                              f.key === cashLine
+                                || register?.lines.includes(f.key)
                                 || data.originals[f.key] != null
                                 ? (z) => typeZero(f.key, z) : undefined
                             }
@@ -707,9 +749,6 @@ export default function StoreBookDay() {
                   })}
                   {column.column === "tenders" && chevronCents !== 0 && (
                     <ChevronRewardsRow cents={chevronCents} />
-                  )}
-                  {!locked && (column.column === "sales" || column.column === "tenders") && (
-                    <StoreBookLines side={column.column} />
                   )}
                 </Card>
               </div>
@@ -759,7 +798,7 @@ function headingRepeats(section: StoreBookSheet["layout"][number]["sections"][nu
  *  reported one. */
 function BookRow({
   field, readOnly, value, original, fed, expected, previous,
-  onUsePrevious, deptSum, onMoney, zeroTyped, onZeroTyped, onCommit, onRestore, brands,
+  onUsePrevious, invoices, onUseInvoices, deptSum, onMoney, zeroTyped, onZeroTyped, onCommit, onRestore, brands,
 }: {
   field: StoreBookField;
   readOnly: boolean;
@@ -776,6 +815,10 @@ function BookRow({
    *  only), with a button that puts it in the box. */
   previous?: { entry_date: string; cents: number };
   onUsePrevious: (cents: number) => void;
+  /** The day's invoices paid from the register's cash (Cash purchases
+   *  only). They and the register say the same money. */
+  invoices?: { cents: number; count: number };
+  onUseInvoices: (cents: number) => void;
   /** Cents the merchandise departments add up to on this line
    *  (Taxable / Non tax), shown while the person asked for it. */
   deptSum?: number;
@@ -790,6 +833,7 @@ function BookRow({
 }) {
   const t = useT();
   const captionId = useId();
+  const invoicesId = useId();
   const label = storeBookLabel(field.key, field.label);
   const cents = dollarsToCents(value);
   // A line the register fills always shows its figure (0.00 when it
@@ -798,6 +842,10 @@ function BookRow({
   const hasRegister = fed || original != null;
   const registerCents = original ?? 0;
   const differs = hasRegister && registerCents !== cents;
+  // The box took the larger of the two by itself: the other is no
+  // mistake, it only stands there.
+  const byItself = invoices != null
+    && cents === cashPurchases(registerCents, invoices.cents);
   const amount = fmtMoney2(registerCents / 100);
 
   return (
@@ -815,8 +863,10 @@ function BookRow({
         <MoneyInput
           aria-label={label}
           aria-describedby={
-            hasRegister || expected != null || previous != null
-              ? captionId : undefined
+            [
+              (hasRegister || expected != null || previous != null) && captionId,
+              invoices != null && invoicesId,
+            ].filter(Boolean).join(" ") || undefined
           }
           value={value}
           onChange={onMoney}
@@ -835,9 +885,24 @@ function BookRow({
           className={styles.reg}
           value={amount}
           differs={differs}
+          empty={differs && byItself}
           // "Use" takes back a figure the register sent; with none
           // there is nothing to take.
           onUse={readOnly || original == null ? undefined : onRestore}
+        />
+      )}
+      {invoices != null && (
+        <RegisterFigure
+          id={invoicesId}
+          className={styles.reg}
+          value={fmtMoney2(invoices.cents / 100)}
+          text={tn("sbDay.cashInvoices", invoices.count, fmtNumber, {
+            amount: fmtMoney2(invoices.cents / 100),
+          })}
+          differs={invoices.cents !== cents}
+          empty={invoices.cents !== cents && byItself}
+          useTitle={t("sbDay.cashInvoicesUse")}
+          onUse={readOnly ? undefined : () => onUseInvoices(invoices.cents)}
         />
       )}
       {deptSum != null && (
@@ -992,8 +1057,8 @@ function RegisterStrip({
 
   const period = register.period_start && register.period_end
     ? t("sbDay.reg.period", {
-      from: formatDateTime(register.period_start),
-      to: formatDateTime(register.period_end),
+      from: formatDateTime(register.period_start, REGISTER_CLOCK),
+      to: formatDateTime(register.period_end, REGISTER_CLOCK),
     })
     : "";
   const itemName = (i: StoreBookRegisterItem) => (
@@ -1064,7 +1129,9 @@ function RegisterStrip({
             {t("sbDay.reg.departmentsLink")}
           </ButtonLink>
           {/* Where a department goes is the other half of this. */}
-          <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
+          <ButtonLink
+            to="/account/chart-of-accounts" perm={PLACE_PERM} tone="secondary" size="sm"
+          >
             {navWord("Chart of accounts")}
           </ButtonLink>
         </div>
@@ -1082,7 +1149,7 @@ function RegisterStrip({
               Departments tab, a payment type number on its Payment
               types tab: each link opens the tab that places it. A
               switched-off line is switched on right here. */}
-          {canDo("chart_of_accounts.update") && !locked && register.unplaced
+          {canDo("custom_fields.update") && !locked && register.unplaced
             .filter((item) => item.kind === "line").map((item) => (
               <Button
                 key={item.code} tone="secondary" size="sm"
@@ -1092,13 +1159,16 @@ function RegisterStrip({
               </Button>
             ))}
           {register.unplaced.some((item) => item.kind === "department") && (
-            <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
+            <ButtonLink
+              to="/account/chart-of-accounts" perm={PLACE_PERM} tone="secondary" size="sm"
+            >
               {navWord("Chart of accounts")}
             </ButtonLink>
           )}
           {register.unplaced.some((item) => item.kind === "payment_type") && (
             <ButtonLink
-              to="/account/chart-of-accounts?tab=payments" tone="secondary" size="sm"
+              to="/account/chart-of-accounts?tab=payments" perm={PLACE_PERM}
+              tone="secondary" size="sm"
             >
               {t("sbDay.reg.placePayments")}
             </ButtonLink>

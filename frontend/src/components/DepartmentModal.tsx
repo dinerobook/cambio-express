@@ -283,7 +283,7 @@ function DepartmentForm({
           {t("common.cancel")}
         </Button>
         <Button type="submit" busy={busy} disabled={busy || !answer.settled}>
-          {existing ? t("common.saveChanges") : t("dept.addButton")}
+          {existing ? t("common.saveChanges") : t("dept.addTitle")}
         </Button>
       </ModalActions>
     </form>

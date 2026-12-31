@@ -144,6 +144,40 @@ def test_a_store_takes_one_or_more_lists(client, sa, test_store_id):
     assert n == 1
 
 
+def test_a_shops_names_money_services_has_lines_for(client, sa, test_store_id):
+    """Payroll and the like are on a shop's list for its own P&L; the
+    Monthly P&L was born with lines for them (owner, 2026-12-30)."""
+    _seed(client, sa)
+    for name in ("Payroll", "Payroll taxes", "Credit card fees", "Taxes and licenses"):
+        assert _add(client, sa, "cstore", name).status_code == 201
+    assert _add(client, sa, "msb", "Payroll").status_code == 201
+    h = _h(login_admin(client, test_store_id))
+    counts = {t["key"]: t["count"] for t in client.get(STARTER, headers=h).get_json()["types"]}
+    assert (counts["cstore"], counts["msb"]) == (5, 3)
+    took = client.post(STARTER, headers=h, json={"business_types": ["cstore"]}).get_json()
+    assert (len(took["added"]), took["skipped"]) == (5, 0)
+    assert not {"Payroll", "Credit card fees"} & set(took["added"])
+    # The superadmin put it on the money services' own list: it is given.
+    more = client.post(STARTER, headers=h, json={"business_types": ["msb"]}).get_json()
+    assert sorted(more["added"]) == ["Office supplies", "Payroll"]
+
+
+def test_the_superadmins_own_payroll_with_parts_is_given(client, sa, test_store_id):
+    """Only the bare name is a shop's: one he put sub-categories under is
+    a category of his own, and comes with them."""
+    for name, parent in (
+        ("Payroll", ""), ("Manager pay", "Payroll"), ("Cashier pay", "Payroll"),
+        ("Taxes and licenses", ""),
+    ):
+        assert _add(client, sa, "cstore", name, parent=parent).status_code == 201
+    h = _h(login_admin(client, test_store_id))
+    counts = {t["key"]: t["count"] for t in client.get(STARTER, headers=h).get_json()["types"]}
+    assert counts["cstore"] == 3
+    took = client.post(STARTER, headers=h, json={"business_types": ["cstore"]}).get_json()
+    assert (sorted(took["added"]), took["skipped"]) == (
+        ["Cashier pay", "Manager pay", "Payroll"], 0)
+
+
 def test_changing_a_list_later_changes_no_store(client, sa, test_store_id):
     _seed(client, sa)
     h = _h(login_admin(client, test_store_id))
@@ -172,8 +206,9 @@ def test_taking_a_list_needs_monthly_update_and_a_kind(client, sa, test_store_id
 
 
 def test_a_new_store_starts_with_its_lists(client, sa):
-    """Made by the superadmin or by sign-up, a store has the money
-    services list and its own kind's (owner, 2026-12-23)."""
+    """Made by the superadmin or by sign-up, a store with money services
+    has their list (owner, 2026-12-23); a shop is given nothing (row 93
+    of RetailPL ``SCENARIOS.md``)."""
     from api.Modules.Auth.Services.signup import create_store_and_admin
     from api.Modules.Monthly.Models import MonthlyPLCategory
     _seed(client, sa)
@@ -188,5 +223,5 @@ def test_a_new_store_starts_with_its_lists(client, sa):
                 c.name for c in db.session.query(MonthlyPLCategory)
                 .filter_by(store_id=res.store.id)
             }
-    assert {"Rent", "Office supplies", "Lottery commission", "Electricity"} <= made["cstore"]
+    assert made["cstore"] == set()
     assert made["msb_hybrid"] == {"Rent", "Office supplies"}

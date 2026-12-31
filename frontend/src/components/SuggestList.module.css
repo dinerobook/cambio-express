@@ -50,6 +50,10 @@
   transition: background var(--ds-dur-fast, 120ms) ease;
 }
 
+.row:hover {
+  background: var(--db-fill-neutral);
+}
+
 /* It stays in sight under a long list. */
 .footer {
   position: sticky;

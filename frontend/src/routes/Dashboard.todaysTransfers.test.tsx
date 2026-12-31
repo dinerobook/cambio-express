@@ -6,13 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Dashboard from "./Dashboard";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
-import type { EmployeeDashboard, EmployeeTodayRow } from "../api/dashboard";
+import { dashboard } from "../test/dashboard";
+import type { DashboardSummary, TodayTransferRow } from "../api/dashboard";
 
-// The employee dashboard's "Today's transfers" (it had no test):
+// The Dashboard's "Today's transfers", a person's own day of work:
 //   - each row is listed, a payout or a debit card send marked as such;
 //   - "Today Total Sent" leaves payouts out, which get their own
 //     "Paid Out" total, shown only on a day that has one;
-//   - none of it shows when the store has money services off.
+//   - none of it shows when the server sends none.
 
 const useDashboardSummary = vi.fn();
 
@@ -26,18 +27,16 @@ vi.mock("../api/account", async (importOriginal) => {
   return { ...real, useStoreInfo: () => ({ data: undefined }) };
 });
 
-const row = (over: Partial<EmployeeTodayRow>): EmployeeTodayRow => ({
+const row = (over: Partial<TodayTransferRow>): TodayTransferRow => ({
   id: 1, created_at: null, sender_name: "Ana", company: "Intermex",
   service_type: "Money Transfer", payment_method: "cash",
   send_amount: 100, fee: 5, recipient_name: "Luis", country: "Mexico",
   confirm_number: "C1", status: "Sent", ...over,
 });
 
-function summary(over: Partial<EmployeeDashboard> = {}): EmployeeDashboard {
-  return {
-    view: "day", today: "2026-10-13",
-    modules: ["module_money_services"],
-    store_sales: null, register: null,
+function summary(over: Partial<DashboardSummary> = {}): DashboardSummary {
+  return dashboard({
+    today: "2026-10-13",
     today_transfers: [
       row({ id: 1, sender_name: "Cash Sender" }),
       row({ id: 2, sender_name: "Card Sender", send_amount: 40, fee: 2,
@@ -47,7 +46,7 @@ function summary(over: Partial<EmployeeDashboard> = {}): EmployeeDashboard {
     ],
     totals: { sent: 140, paid_out: 250, fees: 7, count: 3 },
     ...over,
-  };
+  });
 }
 
 function renderPage() {
@@ -61,11 +60,11 @@ function renderPage() {
   );
 }
 
-const ok = (data: EmployeeDashboard) => ({
+const ok = (data: DashboardSummary) => ({
   data, isLoading: false, isError: false, error: null, refetch: vi.fn(),
 });
 
-describe("Employee dashboard — today's transfers", () => {
+describe("Dashboard — today's transfers", () => {
   beforeEach(() => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "employee" });
   });
@@ -99,8 +98,8 @@ describe("Employee dashboard — today's transfers", () => {
     expect(screen.queryByText("Paid Out:")).not.toBeInTheDocument();
   });
 
-  it("shows no transfers at all when money services are off", () => {
-    useDashboardSummary.mockReturnValue(ok(summary({ modules: [] })));
+  it("shows no transfers at all when they are not this person's", () => {
+    useDashboardSummary.mockReturnValue(ok(summary({ today_transfers: null, totals: null })));
     renderPage();
     expect(screen.queryByText("Cash Sender")).not.toBeInTheDocument();
     expect(screen.queryByText("Today Total Sent:")).not.toBeInTheDocument();

@@ -166,7 +166,7 @@ export default function Monthly() {
   return (
     <PageShell gap="1rem">
 
-      <PageCrumbs under="/reports" current={navWord("Monthly P&L")} />
+      <PageCrumbs />
 
       <PageHeader
         title={navWord("Monthly P&L")}

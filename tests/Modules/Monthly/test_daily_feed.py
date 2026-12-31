@@ -1,16 +1,17 @@
-"""Monthly P&L fed live from the daily books.
+"""Monthly P&L fed live from the MSB daily book. (The Retail Daily book
+is on the Retail P&L: ``test_retail_book_apart.py``.)
 
 The reported bug: the P&L stayed empty for a month full of daily
 book entries until someone opened Edit and pressed Save, and even
 then it went stale on the next daily edit. These tests pin the fix
 (INVARIANTS.md "Daily feed"):
 
-* one day in either daily book is enough for the month to read;
+* one day in the daily book is enough for the month to read;
 * every figure is live — a day entered after a save shows without a
   re-save, and the GET never writes;
-* a line the daily books have a figure for reads it (read-only,
-  listed in `daily_fed`); a line they are silent on keeps what was
-  typed; the bank feed still wins over both;
+* a line the daily book has a figure for reads it (read-only,
+  listed in `daily_fed`); a line it is silent on keeps what was
+  typed; the bank feed still wins over it;
 * a saved month with no daily entries keeps its saved figures;
 * access and store isolation are unchanged.
 """
@@ -47,13 +48,6 @@ def _msb_day(store_id, d, **fields):
     from api.Modules.DailyBook.Models import DailyReport
     with db_session():
         db.session.add(DailyReport(store_id=store_id, report_date=d, **fields))
-        db.session.commit()
-
-
-def _store_day(store_id, d, **fields):
-    from api.Modules.StoreBook.Models import StoreDailyEntry
-    with db_session():
-        db.session.add(StoreDailyEntry(store_id=store_id, entry_date=d, **fields))
         db.session.commit()
 
 
@@ -119,7 +113,7 @@ def test_the_month_picker_lists_months_with_daily_entries(
     client, test_store_id,
 ):
     _msb_day(test_store_id, date(2026, 8, 30), taxable_sales=1.0)
-    _store_day(test_store_id, date(2026, 9, 2), taxable_sales=1.0)
+    _msb_day(test_store_id, date(2026, 9, 2), taxable_sales=1.0)
     _put(client, test_store_id, {"notes": "saved"}, year=2026, month=6)
 
     body = client.get(
@@ -154,34 +148,6 @@ def test_a_day_entered_after_saving_shows_without_resaving(
 
 
 # ── Which book feeds which line ─────────────────────────────
-
-
-def test_store_daily_book_feeds_sales_and_purchases(
-    client, test_store_id,
-):
-    """Since 2026-12-10 the retail Daily book keeps only the register's
-    own lines: its sales and its payouts (Purchases) reach the P&L, the
-    rest of a store's money comes from its own lines (Retail P&L)."""
-    _store_day(test_store_id, date(Y, M, 4),
-               taxable_sales=1200.0, non_taxable_sales=300.0,
-               paid_out_purchases=80.0, cards=500.0, closing_cash=900.0)
-
-    r = _get(client, test_store_id).get_json()["report"]
-
-    assert r["taxable_sales"] == 1200.0
-    assert r["non_taxable"] == 300.0
-    assert r["cash_purchases"] == 80.0
-    for line in ("cash_expenses", "check_purchases", "check_expenses",
-                 "check_payroll", "check_cashing_fees"):
-        assert r[line] == 0.0, line
-
-
-def test_both_books_on_one_day_add_up(client, test_store_id):
-    _msb_day(test_store_id, date(Y, M, 5), taxable_sales=100.0)
-    _store_day(test_store_id, date(Y, M, 5), taxable_sales=250.0)
-    r = _get(client, test_store_id).get_json()["report"]
-    assert r["taxable_sales"] == 350.0
-    assert r["days_entered"] == 1
 
 
 def test_services_box_fees_feed_their_lines(client, test_store_id):
@@ -248,7 +214,6 @@ def test_other_months_and_other_stores_do_not_leak_in(client, test_store_id):
     _msb_day(test_store_id, date(Y, M, 7), taxable_sales=10.0)
     _msb_day(test_store_id, date(Y, M + 1, 1), taxable_sales=999.0)
     _msb_day(other_id, date(Y, M, 7), taxable_sales=5000.0)
-    _store_day(other_id, date(Y, M, 7), paid_out_purchases=5000.0)
 
     r = _get(client, test_store_id).get_json()["report"]
 

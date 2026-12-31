@@ -1,7 +1,7 @@
 """Bank category / slug helpers.
 
 A bank transaction gets tagged with exactly one slug, and the slug
-decides where the money lands in the books. Three families:
+decides where the money lands in the books. Four families:
 
   1. **Daily-book kinds** (`LINE_ITEM_KINDS`): tagging posts a
      `DailyLineItem` on the day's book — a remote check deposit
@@ -22,17 +22,33 @@ decides where the money lands in the books. Three families:
      `Monthly.Services.labels` owns the names and this module only
      renders them.
 
-  3. **Non-posting tags** (`BANK_CATEGORIES_NON_POSTING`): internal
+  3. **Retail P&L names** (`rec_*`): a shop's own expense categories
+     (RetailPL `expense_categories.py`). Nothing touches a daily book;
+     the Retail P&L sums the rows, the Monthly P&L never reads them.
+
+  4. **Non-posting tags** (`BANK_CATEGORIES_NON_POSTING`): internal
      transfers, the MT ACH debits that the ACH-batch module
      reconciles, "ignore". Bank charges (`bank_charge_<last4>`)
      live here too but DO feed the P&L's `bank_charges_total` via a
      prefix match — they predate the `pl_*` family.
+
+**The name picked says whose P&L the money is on, and a store is
+offered only its own businesses' names** (owner, 2026-12-30: money
+services and Retail share the bank account, not their lists): 1 and 2
+and the money services' own tags with `module_money_services` on, 3
+with `module_day_close` on (`Businesses`). What is off is not offered,
+not accepted, and a rule for it waits (`slug_is_on`); rows already on it
+keep it.
 
 `bank_category_groups` is what the SPA renders; `is_valid_bank_
 category` is what the server accepts. They used to be two parallel
 lists and drifted; now the second is defined as "in the first", so
 they cannot.
 """
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+
 from sqlalchemy.orm import Session
 
 from api.Modules.DailyBook.Services import BOOK_ONLY_KINDS, LINE_ITEM_KINDS
@@ -139,7 +155,62 @@ def is_bank_charge_family(slug: str | None) -> bool:
     return bool(slug) and (slug == "bank_charge" or str(slug).startswith("bank_charge_"))
 
 
-def counts_on_pl(slug: str | None) -> bool:
+# ── Whose tag it is ──────────────────────────────────────────
+
+# The money services' own tags among the "Other" ones.
+_MONEY_SERVICES_TAGS = frozenset({
+    "returned_check", "returned_check_paid", "held_checks_deposited",
+})
+_ACH_PREFIX = "mt_ach_"
+# The daily book's money out that the Monthly P&L counts.
+MONTHLY_BOOK_KINDS = frozenset({
+    "cash_purchase", "cash_expense", "check_purchase", "check_expense",
+    "payroll_cash", "payroll_check",
+})
+
+
+@dataclass(frozen=True)
+class Businesses:
+    """What a store does, as the bank has to know it. Read once per
+    run: it is asked for every row."""
+    money_services: bool
+    retail: bool
+
+
+def businesses(db: Session, store_id: int) -> Businesses:
+    from api.Modules.Billing.Services.feature_flags import module_on
+    return Businesses(
+        money_services=module_on(db, store_id, "module_money_services"),
+        retail=module_on(db, store_id, "module_day_close"),
+    )
+
+
+def money_services_on(db: Session, store_id: int) -> bool:
+    return businesses(db, store_id).money_services
+
+
+def is_retail_name(slug: str | None) -> bool:
+    """A name of the Retail P&L (`rec_<id>`, `rec_fuel`)."""
+    from api.Modules.RetailPL.Services.expense_categories import PREFIX
+    return bool(slug) and str(slug).startswith(PREFIX)
+
+
+def slug_is_on(slug: str | None, does: Businesses) -> bool:
+    """Whether the business a tag belongs to is switched on. A bank
+    charge, a transfer, "Ignore" are the account's own: always."""
+    from api.Modules.Monthly.Services.custom_categories import category_id
+    if not slug:
+        return True
+    if is_retail_name(slug):
+        return does.retail
+    return does.money_services or not (
+        slug in LINE_ITEM_KINDS or slug in BANK_PL_CATEGORIES
+        or slug in _MONEY_SERVICES_TAGS or slug.startswith(_ACH_PREFIX)
+        or category_id(slug) is not None
+    )
+
+
+def counts_on_monthly_pl(slug: str | None) -> bool:
     """A tag the Monthly P&L sums by itself: a `pl_*` line, a bank
     charge or one of a store's own categories (`plc_<id>`)."""
     from api.Modules.Monthly.Services.custom_categories import category_id
@@ -147,6 +218,38 @@ def counts_on_pl(slug: str | None) -> bool:
     return bool(slug) and (
         slug in BANK_PL_CATEGORIES or is_bank_charge_family(slug)
         or category_id(slug) is not None
+    )
+
+
+def counts_on_pl(slug: str | None) -> bool:
+    """A tag that puts the row on a P&L, the Monthly or the Retail one:
+    the same money typed on the daily book would count twice."""
+    return counts_on_monthly_pl(slug) or is_retail_name(slug)
+
+
+def monthly_pl_tags(*, charges: bool = True) -> Any:
+    """SQL for `counts_on_monthly_pl`; without the bank's own charges
+    when they are asked for apart."""
+    from sqlalchemy import or_
+
+    from api.Modules.BankSync.Models import BankTransaction
+    slug = BankTransaction.category_slug
+    tags: list[Any] = [
+        slug.in_(list(BANK_PL_CATEGORIES)), slug.like("plc#_%", escape="#"),
+    ]
+    if charges:
+        tags += [slug == "bank_charge", slug.like("bank#_charge#_%", escape="#")]
+    return or_(*tags)
+
+
+def pl_tags() -> Any:
+    """SQL for `counts_on_pl`."""
+    from sqlalchemy import or_
+
+    from api.Modules.BankSync.Models import BankTransaction
+    return or_(
+        monthly_pl_tags(),
+        BankTransaction.category_slug.like("rec#_%", escape="#"),
     )
 
 
@@ -179,7 +282,8 @@ def bank_category_label(
     `labels` is a store's resolved P&L line names
     (`Monthly.Services.resolved_line_labels`). Omitting it renders
     the shipped defaults, which is what a store-less caller (a
-    platform report, a log line) wants.
+    platform report, a log line) wants. A slug that is a row's id
+    (`rec_<id>`) reads as the name `labels` has for it (`retail_names`).
 
     Empty / None slug returns "Uncategorized".
     """
@@ -187,6 +291,8 @@ def bank_category_label(
 
     if not slug:
         return "Uncategorized"
+    if labels and slug in labels:
+        return labels[slug]
     if slug in BANK_CATEGORIES_NON_POSTING:
         return BANK_CATEGORIES_NON_POSTING[slug]
     if slug in BANK_PL_CATEGORIES:
@@ -202,6 +308,36 @@ def bank_category_label(
     if slug in LINE_ITEM_KINDS:
         return LINE_ITEM_KINDS[slug][1].title()
     return slug
+
+
+def retail_names(db: Session, slugs: Iterable[str]) -> dict[str, str]:
+    """`rec_` slug → its name, a deleted one's too."""
+    from api.Modules.RetailPL.Services.expense_categories import names_of
+    return names_of(db, slugs)
+
+
+def past_options(
+    db: Session, store_id: int,
+    groups: list[tuple[str, list[tuple[str, str]]]],
+) -> list[tuple[str, str]]:
+    """What is still on the store's rows and rules and can no longer be
+    picked: a deleted name, or one of a business that is switched off.
+    The pages need its name; no picker offers it."""
+    from api.Modules.Monthly.Services.custom_categories import store_categories
+    from api.Modules.Monthly.Services.labels import resolved_line_labels
+    offered = {slug for _label, options in groups for slug, _name in options}
+    left = sorted(_slugs_in_use(db, store_id) - offered)
+    if not left:
+        return []
+    labels = {
+        **resolved_line_labels(db, store_id),
+        **{str(c.slug): str(c.name) for c in store_categories(db, store_id)},
+        **retail_names(db, left),
+    }
+    return [
+        (slug, bank_category_label(slug, labels).removeprefix("P&L · "))
+        for slug in left
+    ]
 
 
 def _slugs_in_use(db: Session, store_id: int) -> set[str]:
@@ -297,10 +433,15 @@ def _pl_options(
     return out
 
 
-def _other_options(db: Session, store_id: int | None) -> dict[str, str]:
-    other = dict(BANK_CATEGORIES_NON_POSTING)  # copy so we can extend
+def _other_options(
+    db: Session, store_id: int | None, does: Businesses,
+) -> dict[str, str]:
+    other = {
+        slug: label for slug, label in BANK_CATEGORIES_NON_POSTING.items()
+        if slug_is_on(slug, does)
+    }
     if store_id is not None:
-        _drop_other_banks_charge_tags(db, store_id, other)
+        _drop_other_banks_charge_tags(db, store_id, other, does)
         from api.Modules.BankSync.Models import StripeBankAccount
         accounts = (
             db.query(StripeBankAccount)
@@ -317,6 +458,8 @@ def _other_options(db: Session, store_id: int | None) -> dict[str, str]:
             # read "Bank charge — MSB checking" here, not a number
             # it has already decided it does not think in.
             other[slug] = f"Bank charge — {a.label}"
+        if not does.money_services:
+            return other
         # "MT ACH: <company>" for every company on the store's list,
         # not only the three shipped ones: the ACH auto-reconcile
         # (Batches CLAUDE.md) tags a company's pull with it. A tag
@@ -344,17 +487,21 @@ def _other_options(db: Session, store_id: int | None) -> dict[str, str]:
 
 
 def _drop_other_banks_charge_tags(
-    db: Session, store_id: int, other: dict[str, str],
+    db: Session, store_id: int, other: dict[str, str], does: Businesses,
 ) -> None:
     """Take out the fixed bank charge tags of a bank the store did not
-    pick (Settings → Money services). A tag the store already used,
+    pick (Settings → Money services), all of them at a store without
+    money services: its accounts bring their own. A tag the store already used,
     on a row or a rule, stays: a slug it committed to must stay valid
     (`_slugs_in_use`)."""
     from api.Modules.BankSync.Services.msb_banks import (
         MSB_BANKS, effective_msb_bank,
     )
     from api.Modules.Tenancy.Models import Store
-    keep = set(effective_msb_bank(db.get(Store, store_id)).charge_tags)
+    keep = set(
+        effective_msb_bank(db.get(Store, store_id)).charge_tags
+        if does.money_services else ()
+    )
     fixed = {t for b in MSB_BANKS.values() for t in b.charge_tags} - keep
     fixed &= set(other)
     if not fixed:
@@ -364,32 +511,51 @@ def _drop_other_banks_charge_tags(
         other.pop(slug, None)
 
 
+# The groups' names in the pickers.
+DAILY_GROUP = "Daily book"
+MONTHLY_GROUP = "Monthly P&L"
+RETAIL_GROUPS = {
+    "expense": "Retail P&L: expenses", "income": "Retail P&L: other income",
+}
+OTHER_GROUP = "Other (no daily-book impact)"
+
+
 def bank_category_groups(
     db: Session, store_id: int | None = None,
 ) -> list[tuple[str, list[tuple[str, str]]]]:
     """Grouped `(group_label, [(slug, label), ...])` tuples for
-    dropdowns. Three groups, in the order an operator should read
-    them: what posts to today's book, what feeds the month's P&L,
+    dropdowns, in the order an operator should read them: what posts to
+    today's book, what feeds the month's P&L, a shop's own Retail names,
     and what is only a tag.
 
-    When `store_id` is given the list is the store's: P&L lines
-    carry its own names and hide the slots it has not claimed, and
-    the "Other" group gains a `bank_charge_<last4>` entry per
-    connected account. This is the single definition of "a category
-    this store may use" — `is_valid_bank_category` reads it rather
-    than keeping a second list.
+    When `store_id` is given the list is the store's: only the groups
+    of the businesses it does, P&L lines carry its own names and hide
+    the slots it has not claimed, and the "Other" group gains a
+    `bank_charge_<last4>` entry per connected account. This is the
+    single definition of "a category this store may use" —
+    `is_valid_bank_category` reads it rather than keeping a second
+    list. Without a store: the money services' whole catalogue.
     """
-    daily = [
-        (slug, meta[1].title())
-        for slug, meta in LINE_ITEM_KINDS.items()
-        if slug not in BOOK_ONLY_KINDS
-    ]
-    other = _other_options(db, store_id)
-    return [
-        ("Daily book", daily),
-        ("Monthly P&L", _pl_options(db, store_id)),
-        ("Other (no daily-book impact)", list(other.items())),
-    ]
+    does = (
+        businesses(db, store_id) if store_id is not None
+        else Businesses(money_services=True, retail=False)
+    )
+    out: list[tuple[str, list[tuple[str, str]]]] = []
+    if does.money_services:
+        out.append((DAILY_GROUP, [
+            (slug, meta[1].title())
+            for slug, meta in LINE_ITEM_KINDS.items()
+            if slug not in BOOK_ONLY_KINDS
+        ]))
+        out.append((MONTHLY_GROUP, _pl_options(db, store_id)))
+    if does.retail and store_id is not None:
+        from api.Modules.RetailPL.Services.expense_categories import (
+            bank_options,
+        )
+        for half, options in bank_options(db, store_id).items():
+            out.append((RETAIL_GROUPS[half], options))
+    other = _other_options(db, store_id, does)
+    return [*out, (OTHER_GROUP, list(other.items()))]
 
 
 def is_valid_bank_category(

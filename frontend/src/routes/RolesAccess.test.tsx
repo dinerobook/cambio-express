@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import RolesAccess from "./RolesAccess";
 import RoleEdit from "./RoleEdit";
@@ -198,6 +198,42 @@ describe("Roles & access list", () => {
     expect(
       screen.getByLabelText("Admin, Money transfers, Delete: yes"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("a box the store's Admin no longer holds", () => {
+  // Given to the role while the store was set up, then taken back.
+  const lead = rolesResponse.roles[0] as { matrix: Record<string, ReturnType<typeof row>> };
+  beforeEach(() => {
+    Object.assign(rolesResponse, {
+      resources: [...builtinResponse.resources, "custom_fields"],
+      admin_grants: [
+        "transfers.create", "transfers.read", "transfers.update",
+        "monthly.read", "day_lock.update",
+      ],
+    });
+    lead.matrix.custom_fields = row({ update: true });
+    lead.matrix.transfers = row({ read: true, delete: true });
+  });
+  afterEach(() => {
+    Object.assign(rolesResponse, {
+      resources: builtinResponse.resources, admin_grants: undefined,
+    });
+    delete lead.matrix.custom_fields;
+    lead.matrix.transfers = row({ read: true });
+  });
+
+  it("is not counted among the areas of a role that has it", () => {
+    renderAt("/team/roles");
+    const line = screen.getByText("Shift lead").closest("tr")!;
+    expect(within(line).getByText("1 of 3")).toBeInTheDocument();
+  });
+
+  it("reads as shut on the by-area tab", () => {
+    renderAt("/team/roles/by-area");
+    expect(screen.getByLabelText("Shift lead, Money transfers, View: yes")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Shift lead, Money transfers, Delete: yes")).toBeNull();
+    expect(screen.queryByLabelText(/Custom fields/)).toBeNull();
   });
 });
 

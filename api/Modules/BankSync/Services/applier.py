@@ -145,7 +145,8 @@ def rule_target(
 ) -> tuple[Any, str]:
     """`(store rule or None, category)` the rule chain would give
     `row`: the store's rules first, then its bank's built-in ones.
-    ("" when nothing recognises it.)"""
+    ("" when nothing recognises it.) A rule for a business that is
+    switched off is not asked (`matcher.enabled_rules`)."""
     from api.Modules.Tenancy.Models import Store
 
     rule = find_matching_rule(db, row.store_id, row, rules)
@@ -221,8 +222,13 @@ def apply_rule_to_existing(
     is left for a person. Caller commits.
     """
     from api.Modules.BankSync.Services import engine, reconcile
+    from api.Modules.BankSync.Services.categories import (
+        businesses, slug_is_on,
+    )
 
-    if not rule.enabled:
+    if not rule.enabled or not slug_is_on(
+        str(rule.target_kind), businesses(db, int(rule.store_id)),
+    ):
         return RuleApplyReport()
     rows = reconcile.untagged_rows(db, int(rule.store_id))
     guard = reconcile.plan_twins(

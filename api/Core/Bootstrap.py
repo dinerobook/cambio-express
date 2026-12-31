@@ -98,8 +98,8 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     # Off until a store is switched on (owner, 2026-11-09): the new
     # standalone check cashing module (customers, companies, fees),
     # owner's store first while it is built. Resolved with
-    # ``opt_in_flag_enabled`` — never fails open. Not the same as
-    # ``module_check_cashing`` below (Returned checks + fee boxes).
+    # ``opt_in_flag_enabled`` — never fails open. Returned checks are
+    # not part of it: they follow ``module_money_services``.
     # api/Modules/CheckCashing/INVARIANTS.md.
     ("check_desk", "Check cashing desk app",
      "The separate Check cashing app behind the top-bar switch: Cash a "
@@ -163,7 +163,8 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     # whose business type the bundle doesn't know (fail-open, as
     # before these rows existed).
     ("module_money_services", "Module: Money services",
-     "Money-transfer ledger, ACH batches and the sender directory. "
+     "Money transfers, ACH batches, customers, returned checks, the "
+     "MSB daily book and the Monthly P&L. "
      "The business-type bundle turns this OFF for retail types; "
      "add a per-store override to turn it on for one store.", True),
     ("module_day_close", "Module: Daily book",

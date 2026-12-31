@@ -46,7 +46,7 @@ function buildItems(
     }
   }
   for (const g of groups) {
-    // Direct-link group (e.g. Reports): the group itself is the
+    // Direct-link group (e.g. Dashboard): the group itself is the
     // destination, so add it as its own command entry.
     if (g.to) {
       // Shown in the person's language; the English stays in the

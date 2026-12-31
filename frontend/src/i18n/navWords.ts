@@ -48,7 +48,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "MSB reports": "Reportes MSB",
   "Maintenance": "Mantenimiento",
   "Starting categories": "Categorías iniciales",
-  "Starting lines": "Líneas iniciales",
+  "Starting fields": "Campos iniciales",
   "Products": "Productos",
   "My activity": "Mi actividad",
   "Notifications": "Notificaciones",
@@ -102,7 +102,7 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "Dinero que entra, dinero que sale y el sobrante / faltante del día.",
   "Gallons sold, delivered and in the tanks.":
     "Galones vendidos, entregados y en los tanques.",
-  "Every register ticket, item by item.":
+  "Every register transaction, item by item.":
     "Cada recibo de la caja, artículo por artículo.",
   "Items, prices, and vendors.":
     "Artículos, precios y proveedores.",
@@ -140,14 +140,16 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "Ganancias y pérdidas, mes por mes.",
   "Year-end tax pack and CSV downloads.":
     "Paquete fiscal de fin de año y descargas CSV.",
+  "Who changed what at your store.":
+    "Quién cambió qué en su tienda.",
   "Store info, money services, billing and referrals.":
     "Datos de la tienda, servicios de dinero, facturación y referidos.",
   "Register numbers, types, tax and age limits.":
     "Números de la caja, tipos, impuesto y edad mínima.",
   "Income and expense categories for your P&L.":
     "Categorías de ingresos y gastos para su P&L.",
-  "Which register figure fills which daily book line.":
-    "Qué cifra de la caja llena cada línea del libro diario.",
+  "What shows on the Daily book, In or Out.":
+    "Qué aparece en el libro diario, en Entradas o Salidas.",
   "In-store rate board and pairing.":
     "Tablero de tasas en la tienda y su conexión.",
   "Choose which emails you receive.":
@@ -170,8 +172,8 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "El modo de mantenimiento y su mensaje.",
   "P&L categories a store can start with.":
     "Categorías de P&L con que puede empezar una tienda.",
-  "Ready-made Daily book lines for retail stores.":
-    "Líneas del libro diario ya listas para las tiendas.",
+  "Ready-made Daily book fields for retail stores.":
+    "Campos del libro diario ya listos para las tiendas.",
   "Names and sizes every store's scan fills in.":
     "Nombres y tamaños que se llenan al escanear en cualquier tienda.",
   "Banks a store can pick, with their rules.":

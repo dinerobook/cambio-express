@@ -15,5 +15,12 @@ def test_every_row_names_a_test_that_is_there() -> None:
 
 def test_every_scenario_test_is_in_the_table() -> None:
     held = {name for row in ROWS for name in named_by(row)}
-    tests = names_in(ROOT / "tests/Modules/Catalog/test_invoice_scenarios.py")
+    tests = {
+        name for file in (
+            "Catalog/test_invoice_scenarios", "Catalog/test_invoice_prices",
+            "Catalog/test_store_use",
+            "RetailPL/test_store_use",
+        )
+        for name in names_in(ROOT / f"tests/Modules/{file}.py")
+    }
     assert tests <= held, sorted(tests - held)

@@ -25,10 +25,10 @@ D = date(2026, 11, 11)
 URL = "/api/v2/fuel/invoices"
 
 
-def _invoice(store_id, grade_id, gallons=7442, cents=2_120_970, day=D, **kw):
+def _invoice(store_id, grade_id, gallons=7450, cents=2_123_250, day=D, **kw):
     inv = create_invoice(db.session, store_id, {
-        "invoice_date": day, "payee": "SC Fuels",
-        "invoice_no": "IN-958583" if day == D else f"IN-{day}-{grade_id}",
+        "invoice_date": day, "payee": "Acme Fuel",
+        "invoice_no": "IN-100200" if day == D else f"IN-{day}-{grade_id}",
         "bol_no": "B-1", "lines": [{"grade_id": grade_id, "net_gallons": gallons,
                                     "amount_cents": cents}],
         **kw,
@@ -39,34 +39,34 @@ def _invoice(store_id, grade_id, gallons=7442, cents=2_120_970, day=D, **kw):
 
 def test_an_invoice_is_the_days_delivered():
     """The same day as test_a_delivery_adds_to_the_tank, with the
-    7,442 gallons coming from the invoice instead of being typed."""
+    7,450 gallons coming from the invoice instead of being typed."""
     with db_session():
         sid = _store("fi-delivered")
         reg, _plus, _sup = _grades(sid)
-        _fgm(sid, D, {"001": [(320.005, 108_101)], "002": [(48.296, 18_710)]})
-        _stick(sid, D - timedelta(days=1), reg, 1082, 17.34)
-        _stick(sid, D, reg, 8257, 77.28)
+        _fgm(sid, D, {"001": [(320.125, 108_250)], "002": [(48.52, 18_700)]})
+        _stick(sid, D - timedelta(days=1), reg, 1100, 17.5)
+        _stick(sid, D, reg, 8285, 77.5)
         _invoice(sid, reg)
         r = _line(fuel_day(db.session, sid, D), reg)
     assert r.delivered_gallons is None          # nobody typed it
-    assert r.invoice_gallons == 7442
-    assert r.invoice_cost_per_gallon_cents == 285   # 21,209.70 / 7,442
-    assert r.books_gallons == 8172.12
-    assert r.over_short_gallons == 84.88
+    assert r.invoice_gallons == 7450
+    assert r.invoice_cost_per_gallon_cents == 285   # 21,232.50 / 7,450
+    assert r.books_gallons == 8197.852
+    assert r.over_short_gallons == 87.148
 
 
 def test_a_typed_delivered_is_kept_over_the_invoice():
     with db_session():
         sid = _store("fi-typed")
         reg, _plus, _sup = _grades(sid)
-        _stick(sid, D - timedelta(days=1), reg, 1082)
+        _stick(sid, D - timedelta(days=1), reg, 1100)
         _invoice(sid, reg)
         _stick(sid, D, reg, 8000, delivered_gallons=7400)
         r = _line(fuel_day(db.session, sid, D), reg)
         assert r.delivered_gallons == 7400
-        assert r.books_gallons == 1082 + 7400
+        assert r.books_gallons == 1100 + 7400
         # Typing the invoice's own figure back follows the invoice.
-        _stick(sid, D, reg, 8000, delivered_gallons=7442)
+        _stick(sid, D, reg, 8000, delivered_gallons=7450)
         assert _line(fuel_day(db.session, sid, D), reg).delivered_gallons is None
 
 
@@ -110,7 +110,7 @@ def test_editing_replaces_the_lines():
         reg, _plus, sup = _grades(sid)
         inv = _invoice(sid, reg)
         update_invoice(db.session, sid, inv.id, {
-            "invoice_date": D, "payee": "SC Fuels",
+            "invoice_date": D, "payee": "Acme Fuel",
             "lines": [{"grade_id": sup, "net_gallons": 993, "amount_cents": 300_000}],
         }, user_id=None)
         db.session.commit()
@@ -125,29 +125,29 @@ def test_the_routes(client, test_store_id):
         reg, _plus, sup = _grades(test_store_id)
     h = _h(login_admin(client, test_store_id))
     body = {
-        "invoice_date": D.isoformat(), "payee": "SC Fuels", "invoice_no": "IN-1",
+        "invoice_date": D.isoformat(), "payee": "Acme Fuel", "invoice_no": "IN-1",
         "bol_no": "B-9", "lines": [
-            {"grade_id": reg, "net_gallons": 7442, "amount_cents": 2_120_970},
+            {"grade_id": reg, "net_gallons": 7450, "amount_cents": 2_123_250},
             {"grade_id": sup, "net_gallons": 993, "amount_cents": 330_000},
         ],
     }
     made = client.post(URL, headers=h, json=body)
     assert made.status_code == 201, made.text
     inv = made.json()["invoice"]
-    assert inv["total_cents"] == 2_450_970 and inv["gallons"] == 8435
+    assert inv["total_cents"] == 2_453_250 and inv["gallons"] == 8443
     assert inv["lines"][0]["grade_name"] == "Regular"
     assert inv["lines"][0]["cost_per_gallon_cents"] == 285
 
-    listed = client.get(f"{URL}?q=sc", headers=h).json()
+    listed = client.get(f"{URL}?q=ac", headers=h).json()
     assert listed["total"] == 1 and listed["rows"][0]["id"] == inv["id"]
     assert client.get(f"{URL}?q=zz9", headers=h).json()["total"] == 0
 
     day = client.get(f"/api/v2/fuel/day/{D.isoformat()}", headers=h).json()
     line = next(x for x in day["lines"] if x["grade_id"] == reg)
-    assert line["invoice_gallons"] == 7442
+    assert line["invoice_gallons"] == 7450
 
     edited = client.put(f"{URL}/{inv['id']}", headers=h, json={**body, "lines": body["lines"][:1]})
-    assert edited.status_code == 200 and edited.json()["invoice"]["gallons"] == 7442
+    assert edited.status_code == 200 and edited.json()["invoice"]["gallons"] == 7450
     assert client.post(URL, headers=h, json={**body, "lines": []}).status_code == 422
     assert client.post(URL, headers=h, json={**body, "invoice_date": "2026-13-01"}).status_code == 422
     # Editing an invoice does not delete one: that box is off until the

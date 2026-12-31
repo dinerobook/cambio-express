@@ -38,9 +38,9 @@ from sqlalchemy.orm import Session
 from api.Modules.Fuel.Models import BLEND, TANK, FuelGrade
 from api.Modules.Fuel.Services import (
     LOOKBACK_DAYS, _lines_between, first_day_without_sales, sale_on_no_tank,
-    store_grades,
 )
 from api.Modules.Fuel.Services.invoices import deliveries, priced_gallons
+from api.Modules.Fuel.Services.ready_grades import own_grades
 from api.Modules.PosImport.Models import PosFuelGradeMovement
 from api.Modules.PosImport.Services.movement_ingest import is_day_report
 
@@ -148,11 +148,12 @@ def fuel_costs(
     """The gallons sold and the sticks between ``start`` and ``end``,
     at cost."""
     out = FuelCosts()
-    grades = store_grades(db, store_id)
+    grades = own_grades(db, store_id)
     if not grades:
         # Nobody uses the Fuel page here (it is on in every Retail
-        # store): the register's fuel reports alone say nothing the
-        # Daily book does not, and must raise no note about the page.
+        # store, with grades ready): the register's fuel reports alone
+        # say nothing the Daily book does not, and must raise no note
+        # about the page.
         return out
     register = _register(db, store_id, end)
     typed = _lines_between(db, store_id, date.min, end)

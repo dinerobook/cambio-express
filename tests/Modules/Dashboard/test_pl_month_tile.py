@@ -1,9 +1,9 @@
 """The dashboard's Monthly P&L tile (`pl_month`, owner 2026-11-27).
 
-Store Admins only: the figures leave the server for an Admin who can
-read the Monthly P&L and for nobody else. Not an employee (even one
-granted the P&L), not an Admin whose access takes the P&L away, not
-an accountant (no store dashboard at all). The
+For whoever holds the Monthly P&L's box, as the page itself (owner,
+2026-12-30; Admins only before): the figures leave the server for
+nobody else. Not an employee without it, not an Admin whose access
+takes it away, not an accountant (no Dashboard at all). The
 numbers are `summarize_monthly`'s, so the tile and /monthly agree, and
 `to_reconcile` is the Bank page's own To reconcile count.
 """
@@ -13,7 +13,7 @@ from tests._app import db, db_session
 from tests.conftest import login_admin, login_employee
 
 
-SUMMARY = "/api/v2/dashboard/summary"
+SUMMARY = "/api/v2/dashboard/summary?one=1"
 
 
 def _h(token):
@@ -183,13 +183,20 @@ def test_revoking_the_pl_takes_the_tile_away_live(client, test_store_id):
         clear_user_permissions(test_store_id, uid)
 
 
-def test_employee_never_gets_the_tile_even_with_the_pl_granted(
-    client, test_store_id,
-):
+def test_whoever_holds_the_pl_gets_the_tile(client, test_store_id):
+    """An employee without the P&L has no figure of it; given it, they
+    see the tile an Admin sees, whatever the role is called."""
     from api.Core.Permissions import clear_user_permissions, set_user_permissions
     from api.Core.Clock import local_today
     today = local_today("")
     _seed_month(test_store_id, today.year, today.month)
+    _mk_user(test_store_id, "tile_emp_plain", "employee")
+    plain = client.get(SUMMARY, headers=_h(login_employee(
+        client, test_store_id, "tile_emp_plain", password="emppass1234",
+    ))).get_json()
+    assert plain["pl_month"] is None
+    assert "net_profit" not in str(plain)
+
     uid = _mk_user(test_store_id, "tile_emp_pl", "employee")
     set_user_permissions(test_store_id, uid, {
         "monthly": {"read": True}, "reports": {"read": True},
@@ -200,9 +207,14 @@ def test_employee_never_gets_the_tile_even_with_the_pl_granted(
         h = _h(login_employee(client, test_store_id, "tile_emp_pl",
                               password="emppass1234"))
         summary = client.get(SUMMARY, headers=h).get_json()
-        assert summary["view"] == "day"
-        assert "pl_month" not in summary
-        assert "net_profit" not in str(summary)
+        admin = client.get(
+            SUMMARY, headers=_h(login_admin(client, test_store_id)),
+        ).get_json()
+        assert summary["pl_month"] == admin["pl_month"]
+        assert summary["pl_month"]["net_profit"] == 950.0
+        assert summary["pl_month"]["to_reconcile"] == 0
+        # The P&L's card, not the store's other numbers.
+        assert summary["sales"] is None and summary["clocked_in"] is None
     finally:
         clear_user_permissions(test_store_id, uid)
 
@@ -231,35 +243,77 @@ def test_store_scope_the_tile_counts_only_this_stores_bank_rows(
     assert tile["to_reconcile"] == 0
 
 
-# ── A store with no money services: its Retail P&L ───────────
+# ── The Retail P&L's card ────────────────────────────────────
 
 
-def test_a_retail_store_gets_its_retail_profit(client, test_store_id):
+def _retail_month(store_id):
+    """A day on the Retail Daily book, 600.00 of profit."""
     from api.Modules.StoreBook.Models import StoreDailyEntry
-    from api.Modules.Tenancy.Models import Store
     from tests._app import store_today
     today = store_today()
     first = today.replace(day=1)
     with db_session():
-        db.session.get(Store, test_store_id).business_type = "cstore"
         db.session.add(StoreDailyEntry(
-            store_id=test_store_id, entry_date=first,
+            store_id=store_id, entry_date=first,
             taxable_sales_cents=1_000_00, paid_out_purchases_cents=400_00,
+            typed_zeros="paid_out_purchases",      # as a person's typing says it
         ))
         db.session.commit()
+    return first, today
+
+
+def test_a_retail_store_gets_its_retail_profit(client, test_store_id):
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.get(Store, test_store_id).business_type = "cstore"
+        db.session.commit()
+    first, today = _retail_month(test_store_id)
     h = _h(login_admin(client, test_store_id))
-    tile = client.get(SUMMARY, headers=h).get_json()["pl_month"]
+    summary = client.get(SUMMARY, headers=h).get_json()
+    tile = summary["retail_pl_month"]
     page = client.get(
         f"/api/v2/retail-pl?from={first}&to={today}", headers=h,
     ).get_json()
-    assert tile["retail"] is True
+    assert summary["pl_month"] is None
     assert tile["total_income"] == page["gross_profit_cents"] / 100 == 600.0
     assert tile["net_profit"] == page["net_profit_cents"] / 100
     assert tile["days_entered"] == 1
 
 
-def test_a_store_with_money_services_keeps_the_monthly_pl(
+def test_both_businesses_have_both_cards(client, test_store_id):
+    """Row 83 of RetailPL ``SCENARIOS.md``: a card for each, by its own
+    box, and neither has the other's money."""
+    from tests._modules import turn_on_retail
+    from tests.conftest import make_employee_client
+    turn_on_retail(test_store_id)
+    first, _today = _retail_month(test_store_id)
+    _seed_month(test_store_id, first.year, first.month)
+    _seed_bank_rows(test_store_id, untagged=2, tagged=0)
+    summary = client.get(
+        SUMMARY, headers=_h(login_admin(client, test_store_id))).get_json()
+    assert summary["pl_month"]["net_profit"] == 950.0
+    assert summary["retail_pl_month"]["net_profit"] == 600.0
+    # What waits in Reconcile is said once.
+    assert summary["pl_month"]["to_reconcile"] == 2
+    assert summary["retail_pl_month"]["to_reconcile"] is None
+    for box, card, other in (
+        ("monthly", "pl_month", "retail_pl_month"),
+        ("retail_pl", "retail_pl_month", "pl_month"),
+    ):
+        c, token = make_employee_client(test_store_id, permissions={
+            "dashboard": {"read": True}, box: {"read": True},
+            "bank_sync": {"read": True, "update": True},
+        })
+        said = c.get(SUMMARY, headers=_h(token)).get_json()
+        assert said[other] is None
+        assert said[card]["net_profit"] == summary[card]["net_profit"]
+        assert said[card]["to_reconcile"] == 2
+
+
+def test_a_store_with_money_services_alone_has_no_retail_card(
     client, test_store_id,
 ):
     h = _h(login_admin(client, test_store_id))
-    assert client.get(SUMMARY, headers=h).get_json()["pl_month"]["retail"] is False
+    summary = client.get(SUMMARY, headers=h).get_json()
+    assert summary["pl_month"] is not None
+    assert summary["retail_pl_month"] is None

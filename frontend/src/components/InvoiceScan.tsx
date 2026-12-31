@@ -1,40 +1,41 @@
 import {
-  useCallback, useEffect, useId, useImperativeHandle, useRef, useState,
-  type KeyboardEvent, type Ref,
+  useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref,
 } from "react";
 
 import {
-  lookupScanCode, useItemsNamed, type PriceBookItem, type ScanLookup,
+  lookupScanCode, type PriceBookItem, type ScanLookup,
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
-import { fmtMoney2 } from "../lib/formatters";
+import { isName } from "../lib/findItem";
 import {
-  NO_ITEM, type LineDraft, type NewItemDraft, type NewItemPart,
+  NO_ITEM, couldBeUpc, type LineDraft, type NewItemDraft, type NewItemPart,
 } from "../lib/invoiceLines";
-import { hasPermission } from "../lib/permissions";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { useInTurn } from "../lib/useInTurn";
-import { useScanner } from "../lib/useScanner";
-import { useSuggestKeys } from "../lib/useSuggestKeys";
-import { BarcodeIcon, ReceivedIcon, SentBackIcon } from "./InvoiceIcons";
+import { popupIsOpen, useScanner } from "../lib/useScanner";
+import { FindItem } from "./FindItem";
+import { ReceivedIcon, SentBackIcon } from "./InvoiceIcons";
 import { InvoiceNewItem } from "./InvoiceNewItem";
-import { SuggestList, SuggestRow, SuggestStatus } from "./SuggestList";
-import { Alert, Button, Input, SegmentedControl } from "./ui";
+import { Alert, Button, SegmentedControl } from "./ui";
 import styles from "./InvoiceScan.module.css";
 import { useT } from "../i18n";
 
-// The one box everything goes through on a purchase invoice: a barcode
-// scanner types the number under the barcode and presses Enter, a person
-// may type that number, or the item's name and pick it from the list. What
-// no box finds goes in with the buttons under it: a new item, a charge.
-// What was scanned goes on the invoice at once, wherever the cursor was;
-// only what could not be looked up waits here, so nothing scanned is lost.
+// The one box everything goes through on a purchase invoice (FindItem.tsx):
+// a scanner types the UPC and presses Enter, a person may type it, or the
+// item's name, and pick it from the list. What the box does not find goes
+// in with the buttons under it: a new item, a charge, a thing for the
+// store's own use.
+// While one only scans, a UPC is a row at once and nobody is asked what it
+// is (owner, 2026-12-30): "Next" asks for all of them. In the list it is
+// looked up as it comes; what could not be waits here, so nothing scanned
+// is lost.
 
 /** A scan that could not be looked up. It stays until it is dealt with:
  *  the next good scan must not hide it. */
 interface Missed {
   code: string;
   sentBack: boolean;
+  byHand: boolean;
   text: string;
   /** It may work the next time (no connection). */
   again: boolean;
@@ -51,21 +52,21 @@ export interface ScanStart { lines: LineDraft[] }
  *  up, or something in the box that is not on it. */
 export type Waiting = "" | "looking" | "box";
 
-const hasLetter = (text: string) => /\p{L}/u.test(text);
-/** A code with letters in it, not a name ("7up"). */
-const looksLikeCode = (text: string) =>
-  !/\s/.test(text) && text.replace(/\D/g, "").length >= 4;
-
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
 export function InvoiceScan({
-  sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan, onCharge,
-  onMany, isOn, nameOf, newestBox, said, ref,
+  vendorId, sentBack, onSentBack, onRow, onFound, onWaiting, onScanStart, onScan,
+  onNoItem, onMany, isOn, nameOf, newestBox, said, ref,
 }: {
+  /** Whose invoice it is; null = not said yet. */
+  vendorId: number | null;
   /** Which way the next scan goes. */
   sentBack: boolean;
   onSentBack: (back: boolean) => void;
+  /** While one only scans: the UPC as it came, not looked up. Then the
+   *  buttons for what the box does not find wait for the list. */
+  onRow?: (code: string, by: "scan" | "hand") => void;
   /** `typed`: a new item put in by hand. */
   onFound: (
     found: ScanLookup, sentBack: boolean, times: number, typed?: NewItemPart | null,
@@ -77,8 +78,8 @@ export function InvoiceScan({
   onScanStart: () => ScanStart;
   /** The scanner was used, wherever the cursor is; false = not now. */
   onScan: (code: string, before: ScanStart | undefined) => boolean;
-  /** Two more buttons under the box: not while one only scans. */
-  onCharge?: () => void;
+  /** A charge, or a thing for the store's own use. */
+  onNoItem: (storeUse: boolean) => void;
   onMany?: () => void;
   /** The invoice has this item already. */
   isOn: (itemId: number) => boolean;
@@ -92,19 +93,14 @@ export function InvoiceScan({
 }) {
   const t = useT();
   const inTurn = useInTurn();
-  const listId = useId();
   const box = useRef<HTMLDivElement>(null);
   const [code, setCode] = useState("");
-  const [open, setOpen] = useState(false);
   const [missed, setMissed] = useState<Missed[]>([]);
   const [fresh, setFresh] = useState<NewItemDraft | null>(null);
   // Its number is being looked up: the next scan is the next item.
   const [adding, setAdding] = useState(false);
   // Where the cursor goes when that popup closes.
   const after = useRef<"" | "line" | "box">("");
-  // The list was there when the button beside it was pressed, which
-  // closes it before the click arrives.
-  const shown = useRef(false);
   const [asking, setAsking] = useState(0);
   // What a code was the last time: a case scanned ten times is asked for
   // once, so the other nine wait for nobody.
@@ -115,25 +111,16 @@ export function InvoiceScan({
   const slow = useDebouncedValue(asking > 0, 400) && asking > 0;
   useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
 
-  const input = () => box.current?.querySelector("input") ?? null;
+  const input = () => box.current?.querySelector<HTMLInputElement>("[data-scan-box]") ?? null;
   const focus = useCallback(() => input()?.focus(), []);
   useImperativeHandle(ref, () => ({ focus, input }), [focus]);
-
-  useScanner((scanned, before) => {
-    if (fresh != null && !adding) return setFresh({ ...fresh, code: scanned });
-    if (!onScan(scanned, before)) return;
-    setCode("");
-    setOpen(false);
-    look(scanned, sentBack, 1);
-    if (!document.querySelector("[role=dialog]")) focus();
-  }, onScanStart);
 
   // Digits typed while the cursor is on a button (+ of a line, Remove)
   // are meant for here: they would do nothing there.
   useEffect(() => {
     function onKey(e: globalThis.KeyboardEvent) {
       if (!/^\d$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
+      if (isTyping(e.target) || popupIsOpen()) return;
       if (e.target instanceof HTMLSelectElement
         && [...e.target.options].some((o) => o.text.trim().startsWith(e.key))) return;
       focus();
@@ -142,20 +129,9 @@ export function InvoiceScan({
     return () => document.removeEventListener("keydown", onKey);
   }, [focus]);
 
-  // ── By its name ──
-  const canSearch = hasPermission("catalog", "read");
-  const named = canSearch && hasLetter(text) && text.length >= 2;
-  const settled = useDebouncedValue(text);
-  const items = useItemsNamed(settled, named && settled === text);
-  const rows = named && settled === text ? items.data?.rows ?? [] : [];
-  const keys = useSuggestKeys<PriceBookItem>({
-    rows, open: open && named, close: () => setOpen(false), pick, first: 0,
-  });
-
+  // ── From the list ──
   function pick(item: PriceBookItem) {
     setCode("");
-    setOpen(false);
-    keys.unmark();
     focus();
     // In its turn: a scan still on its way goes on first.
     void inTurn(async () => onFound({
@@ -165,10 +141,7 @@ export function InvoiceScan({
   }
 
   // ── By hand ──
-  function openFresh() {
-    setOpen(false);
-    setFresh({ ...NO_ITEM, ...(hasLetter(text) ? { name: text } : { code: text }) });
-  }
+  const openFresh = (start: Partial<NewItemDraft>) => setFresh({ ...NO_ITEM, ...start });
 
   function addFresh(found: ScanLookup, typed: NewItemPart | null) {
     // Typed by hand, how many and the cost are too: on to its first box.
@@ -183,68 +156,65 @@ export function InvoiceScan({
 
   /** The box empties at once, so the next one can be scanned while the
    *  last is on its way; they go on one after another. */
-  function look(wanted: string, back: boolean, times: number) {
+  function look(wanted: string, back: boolean, times: number, byHand: boolean) {
     setAsking((n) => n + 1);
     void inTurn(async () => {
       try {
-        const had = known.current.get(wanted);
-        const found = had?.item && isOn(had.item.id) ? had : await lookupScanCode(wanted);
-        known.current.set(wanted, found);
+        // A number typed by hand may be the vendor's own for an item.
+        const key = `${byHand ? vendorId : "scan"} ${wanted}`;
+        const had = known.current.get(key);
+        const found = had?.item && isOn(had.item.id)
+          ? had : await lookupScanCode(wanted, byHand, vendorId);
+        known.current.set(key, found);
         if (found.kind === "invalid") {
-          miss(wanted, back, t("item.scanBad"), false, times);
+          miss({ code: wanted, sentBack: back, byHand, times, again: false }, t("item.scanBad"));
         } else {
           onFound(found, back, times);
         }
       } catch (err) {
-        miss(wanted, back, apiErrorMessage(err, t("item.findFailed")), true, times);
+        miss(
+          { code: wanted, sentBack: back, byHand, times, again: true },
+          apiErrorMessage(err, t("item.findFailed")),
+        );
       } finally {
         setAsking((n) => n - 1);
       }
     });
   }
 
-  function miss(wanted: string, back: boolean, why: string, again: boolean, times: number) {
+  function miss(one: Omit<Missed, "text">, why: string) {
     setMissed((cur) => {
-      const before = cur.find((m) => m.code === wanted && m.sentBack === back);
+      const before = cur.find((m) => m.code === one.code && m.sentBack === one.sentBack);
       return [...cur.filter((m) => m !== before), {
-        code: wanted, sentBack: back, text: why, again,
-        times: (before?.times ?? 0) + times,
+        ...one, text: why, times: (before?.times ?? 0) + one.times,
       }];
     });
   }
 
-  function go(listed: boolean) {
-    focus(); // from the button too
-    if (!text) return;
-    if (named) {
-      if (listed && rows.length > 0) return pick(rows[Math.max(keys.active, 0)]);
-      setOpen(true);
-      if (settled !== text || items.isLoading || rows.length > 0) return;
-      if (!looksLikeCode(text)) {
-        // Nothing is called that: the next scan or name takes its place.
-        input()?.select();
-        return;
-      }
-    } else if (!/\d/.test(text)) {
-      setCode("");
-      return miss(text, sentBack, t("item.scanBad"), false, 1);
-    }
+  function take(wanted: string, byHand: boolean) {
+    if (!couldBeUpc(wanted)) {
+      miss({ code: wanted, sentBack, byHand, times: 1, again: false }, t("item.scanBad"));
+    } else if (onRow) onRow(wanted, byHand ? "hand" : "scan");
+    else look(wanted, sentBack, 1, byHand);
+  }
+
+  useScanner((scanned, before) => {
+    if (fresh != null && !adding) return setFresh({ ...fresh, code: scanned });
+    if (!onScan(scanned, before)) return;
     setCode("");
-    setOpen(false);
-    look(text, sentBack, 1);
+    take(scanned, false);
+    if (!popupIsOpen()) focus();
+  }, onScanStart);
+
+  /** Typed whole, or from a scanner too slow to be told from a person. */
+  function typed(wanted: string) {
+    setCode("");
+    take(wanted, true);
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (keys.onKeyDown(e) || e.key !== "Enter") return;
-    e.preventDefault();
-    go(open);
-  }
-
-  const label = t(canSearch ? "invForm.scanOrName" : "invForm.scanLabel");
-  const showList = open && named;
   return (
     <>
-      <div className={styles.row} data-back={sentBack || undefined}>
+      <div ref={box} className={styles.row} data-back={sentBack || undefined}>
         <SegmentedControl
           aria-label={t("invForm.way")} fullWidth
           value={sentBack ? "back" : "in"}
@@ -254,84 +224,36 @@ export function InvoiceScan({
             { value: "back", label: t("bought.sentBack"), icon: <SentBackIcon />, tone: "warning" },
           ]}
         />
-        <div className={styles.box} ref={box}>
-          <label className="ds-field__label" htmlFor={`${listId}-box`}>{label}</label>
-          <SuggestList
-            id={listId} open={showList} onOpenChange={setOpen}
-            label={t("invForm.itemsNamed")}
-            footer={!looksLikeCode(text) && settled === text && !items.isLoading && (
-              <Button
-                size="sm" tone="secondary" style={{ whiteSpace: "normal" }}
-                onClick={openFresh}
-              >
-                {t("invForm.newNamed", { name: text })}
-              </Button>
-            )}
-            box={(
-              <span className={styles.input}>
-                <BarcodeIcon />
-                <Input
-                  id={`${listId}-box`} type="text" value={code} maxLength={80}
-                  data-scan-box=""
-                  autoComplete="off" autoCorrect="off" spellCheck={false}
-                  role="combobox" aria-autocomplete="list"
-                  aria-expanded={showList} aria-controls={showList ? listId : undefined}
-                  aria-activedescendant={
-                    showList && rows.length > 0 ? `${listId}-${keys.active}` : undefined
-                  }
-                  onChange={(e) => {
-                    setCode(e.target.value);
-                    setOpen(true);
-                    keys.unmark();
-                  }}
-                  onFocus={() => setOpen(true)}
-                  onKeyDown={onKeyDown}
-                />
-              </span>
-            )}
-          >
-            {items.isError ? (
-              <SuggestStatus>{apiErrorMessage(items.error, t("item.findFailed"))}</SuggestStatus>
-            ) : settled !== text || items.isLoading ? (
-              <SuggestStatus>{t("transfer.searching")}</SuggestStatus>
-            ) : rows.length === 0 ? (
-              <SuggestStatus>{t("invForm.noItemNamed", { name: text })}</SuggestStatus>
-            ) : rows.map((item, i) => (
-              <SuggestRow
-                key={item.id} id={`${listId}-${i}`}
-                name={item.name}
-                meta={(
-                  <>
-                    <span className="ds-mono">{item.pos_code}</span>
-                    {!item.price_required && <> · {fmtMoney2(item.price)}</>}
-                  </>
-                )}
-                active={keys.active === i}
-                onMark={() => keys.mark(i)}
-                onPick={() => pick(item)}
-              />
-            ))}
-          </SuggestList>
-        </div>
-        <Button
-          size="lg" tone="secondary" className={styles.add}
-          disabled={!text}
-          onPointerDown={() => { shown.current = open; }}
-          onClick={() => { go(shown.current); shown.current = false; }}
-        >
-          {t("itemList.addScanned")}
-        </Button>
+        <FindItem
+          big scans value={code} onChange={setCode} onPick={pick} onCode={typed}
+          asTyped={onRow != null} vendorId={vendorId}
+          onNew={onRow ? undefined : ({ name, scan }) => openFresh({
+            name: name ?? scan?.product?.name ?? "", code: scan?.code ?? "",
+          })}
+          button={t("itemList.addScanned")}
+        />
       </div>
       <div className={styles.below}>
         <div className={styles.said} role="status">
           {slow ? t("invForm.lookingUp") : said}
         </div>
-        {onMany && (
-          <Button tone="secondary" onClick={onMany}>{t("invForm.scanMany")}</Button>
-        )}
-        <Button tone="secondary" onClick={openFresh}>{t("itemList.newItem")}</Button>
-        {onCharge && (
-          <Button tone="secondary" onClick={onCharge}>{t("invForm.addCharge")}</Button>
+        {!onRow && (
+          <div className={styles.ways}>
+            {onMany && (
+              <Button tone="secondary" onClick={onMany}>{t("invForm.scanMany")}</Button>
+            )}
+            <Button tone="secondary" onClick={() => openFresh(
+              isName(text) ? { name: text } : { code: text },
+            )}>
+              {t("itemList.newItem")}
+            </Button>
+            <Button tone="secondary" onClick={() => onNoItem(true)}>
+              {t("invForm.addStoreUse")}
+            </Button>
+            <Button tone="secondary" onClick={() => onNoItem(false)}>
+              {t("invForm.addCharge")}
+            </Button>
+          </div>
         )}
       </div>
       <InvoiceNewItem
@@ -358,7 +280,7 @@ export function InvoiceScan({
                 size="sm"
                 onClick={() => {
                   drop(one);
-                  look(one.code, one.sentBack, one.times);
+                  look(one.code, one.sentBack, one.times, one.byHand);
                   focus();
                 }}
               >

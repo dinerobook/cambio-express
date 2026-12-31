@@ -50,8 +50,10 @@ from api.Modules.Fuel.Requests import (
 from api.Modules.Fuel.Services import (
     LARGE_OVER_SHORT_GALLONS, DayFigures, FuelError, FuelGradeInUse,
     FuelGradeNotFound, add_grade, delete_grade, fuel_day, fuel_enabled,
-    grade_row, grades_overview, register_codes, save_day, store_grades, update_grade,
+    grade_row, grades_overview, own_grade, register_codes, save_day, store_grades,
+    update_grade,
 )
+from api.Modules.Fuel.Services.ready_grades import LOWEST_ID
 
 router = APIRouter(prefix="/fuel", tags=["fuel"])
 
@@ -143,13 +145,16 @@ def fuel_grade_add_route(
 
 @router.patch("/grades/{grade_id}", response_model=FuelGradesResponse)
 def fuel_grade_update_route(
-    grade_id: int = Path(..., ge=1),
+    # Below zero: a ready-made grade (``ready_grades``).
+    grade_id: int = Path(..., ge=LOWEST_ID),
     body: FuelGradeUpdateRequest = ...,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
     store_id = _store(db, claims, "fuel_setup", "update")
+    user_id = int(claims["sub"])
     try:
+        grade_id = int(own_grade(db, store_id, grade_id, user_id).id)
         changed = update_grade(
             db, store_id, grade_id,
             name=body.name, code=body.code, kind=body.kind,
@@ -157,7 +162,7 @@ def fuel_grade_update_route(
                 None if body.blend is None
                 else [(p.source_grade_id, p.percent) for p in body.blend]
             ),
-            user_id=int(claims["sub"]),
+            user_id=user_id,
         )
     except FuelError as exc:
         raise _refuse(db, exc)
@@ -166,19 +171,25 @@ def fuel_grade_update_route(
             db, claims, target_type="fuel_grade", action="update",
             target_id=str(grade_id), summary=changed[:500],
         )
-    db.commit()
+        db.commit()
+    else:
+        # Nothing to save: ready-made grades stay ready-made.
+        db.rollback()
     return _grades_payload(db, store_id)
 
 
 @router.delete("/grades/{grade_id}", response_model=FuelGradesResponse)
 def fuel_grade_delete_route(
-    grade_id: int = Path(..., ge=1),
+    # Below zero: a ready-made grade (``ready_grades``).
+    grade_id: int = Path(..., ge=LOWEST_ID),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
     store_id = _store(db, claims, "fuel_setup", "delete")
+    user_id = int(claims["sub"])
     try:
-        name = delete_grade(db, store_id, grade_id)
+        grade_id = int(own_grade(db, store_id, grade_id, user_id).id)
+        name = delete_grade(db, store_id, grade_id, user_id)
     except FuelError as exc:
         raise _refuse(db, exc)
     audit_operator(

@@ -1,18 +1,17 @@
-import { useSearchParams } from "react-router-dom";
-
 import { useStoreBookMonth } from "../api/storebook";
 import {
   InfoTip,
   Card, ErrorState, KpiCard, KpiGrid,
-  MonthCalendar, PageHeader, PageShell, PageSkeleton, PeriodStepper, Select,
+  MonthCalendar, PageHeader, PageShell, PageSkeleton,
 } from "../components/ui";
 import { fmtMoney2 } from "../lib/formatters";
-import {
-  formatMonthYear, monthName, shiftMonth, storeNow, todayIso,
-} from "../lib/datetime";
+import { formatMonthYear, todayIso } from "../lib/datetime";
+import { useBookMonth } from "../lib/useBookMonth";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { StoreBookMonthStepper } from "../components/StoreBookMonthStepper";
+import { StoreBookTabs } from "../components/StoreBookTabs";
 import styles from "./StoreBookMonth.module.css";
 
 // /app/store-book — the month calendar. One cell per day with its
@@ -29,30 +28,10 @@ import styles from "./StoreBookMonth.module.css";
 
 export default function StoreBookMonth() {
   const t = useT();
-  const [sp, setSP] = useSearchParams();
-  const now = storeNow();
-  // A month nobody can show ("2026-12", 13) opens this one.
-  const askedYear = Number(sp.get("year"));
-  const askedMonth = Number(sp.get("month"));
-  const year = askedYear >= 2000 && askedYear < 2100
-    ? Math.trunc(askedYear) : now.getFullYear();
-  const month = Number.isInteger(askedMonth) && askedMonth >= 1 && askedMonth <= 12
-    ? askedMonth : now.getMonth() + 1;
-
+  const book = useBookMonth();
+  const { year, month } = book;
   const { data, isLoading, isError, refetch } =
     useStoreBookMonth(year, month);
-
-  function goToMonth(y: number, m: number) {
-    const next = new URLSearchParams(sp);
-    next.set("year", String(y));
-    next.set("month", String(m));
-    setSP(next, { replace: true });
-  }
-
-  function shift(delta: number) {
-    const next = shiftMonth(year, month, delta);
-    goToMonth(next.year, next.month);
-  }
 
   const byDate = new Map(
     (data?.rows ?? []).map((r) => [r.entry_date, r]),
@@ -82,38 +61,9 @@ export default function StoreBookMonth() {
       <PageHeader
         title={navWord("Daily book")}
         subtitle={formatMonthYear(year, month)}
-        actions={
-          <PeriodStepper
-            unit="month"
-            onPrev={() => shift(-1)}
-            onNext={() => shift(1)}
-          >
-            <Select
-              aria-label={t("sbMonth.month")}
-              value={month}
-              onChange={(e) => goToMonth(year, Number(e.target.value))}
-              style={{ width: "auto" }}
-            >
-              {Array.from({ length: 12 }, (_, i) => (
-                <option key={i + 1} value={i + 1}>{monthName(i + 1)}</option>
-              ))}
-            </Select>
-            {/* A year of its own: last year's month is one pick away,
-                not twelve "Previous month" clicks (owner audit,
-                2026-12-17). */}
-            <Select
-              aria-label={t("sbMonth.year")}
-              value={year}
-              onChange={(e) => goToMonth(Number(e.target.value), month)}
-              style={{ width: "auto" }}
-            >
-              {yearChoices(year).map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </Select>
-          </PeriodStepper>
-        }
+        actions={<StoreBookMonthStepper book={book} />}
       />
+      <StoreBookTabs />
 
       {data && (
         <KpiGrid>
@@ -180,14 +130,4 @@ export default function StoreBookMonth() {
 
     </PageShell>
   );
-}
-
-
-/** The years the picker offers: the last six up to this one, and the
- *  shown year even when it is outside them (a link can point anywhere). */
-function yearChoices(shown: number): number[] {
-  const now = new Date().getFullYear();
-  const years = new Set<number>([shown]);
-  for (let y = now; y >= now - 5; y -= 1) years.add(y);
-  return [...years].sort((a, b) => b - a);
 }

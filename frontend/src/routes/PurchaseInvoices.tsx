@@ -244,9 +244,9 @@ export default function PurchaseInvoices() {
   );
 
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs />
-      <PageHeader title={navWord("Purchases")} tip={t("inv.tip")} actions={!none && add} />
+      <PageHeader title={navWord("Purchases")} tip={t("inv.tip")} actions={add} />
       {none ? (
         <Card>
           <EmptyState

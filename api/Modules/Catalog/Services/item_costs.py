@@ -135,6 +135,14 @@ def _bought(lines: Iterable[PurchaseInvoiceLine]) -> dict[int, Bought]:
     }
 
 
+def costs_said(lines: Iterable[PurchaseInvoiceLine]) -> dict[int, int]:
+    """Item → what one of it costs by these lines."""
+    return {
+        int(line.item_id): it.cost_of(pack_size(line.item))
+        for it in _bought(lines).values() for line in it.lines
+    }
+
+
 def _put_case(item: PriceBookItem, bought: Bought) -> None:
     """The case as it was bought: how many it holds, its price, and the
     discount when it came to less. Bought by the piece says nothing

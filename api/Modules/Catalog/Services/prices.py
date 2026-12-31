@@ -20,6 +20,7 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Query, Session
 
+from api.Core.Address import timezone_for_state
 from api.Core.Clock import local_day_of, utc_now
 from api.Modules.Catalog.Models import (
     ItemCost, PriceBookItem, PriceBookItemChange,
@@ -72,11 +73,16 @@ def decided_at(item: PriceBookItem, cost_cents: int) -> int:
 
 
 def cost_zone(db: Session, store_id: int) -> str:
-    """The timezone costs are dated in. A new store that has not picked
-    one yet reads US Central, not UTC: a cost typed at 8 PM would begin
-    tomorrow, and win over tomorrow's invoice."""
-    zone = db.query(Store.timezone).filter_by(id=store_id).scalar()
-    return str(zone or "").strip() or "America/Chicago"
+    """The timezone costs are dated in, and the register's prices are
+    timed in. A store that has not picked one reads its state's, or US
+    Central when it has no state either, never UTC: a cost typed at 8 PM
+    would begin tomorrow, and win over tomorrow's invoice."""
+    zone, state = db.query(Store.timezone, Store.state).filter_by(
+        id=store_id).first() or ("", "")
+    return (
+        str(zone or "").strip() or timezone_for_state(state)
+        or "America/Chicago"
+    )
 
 
 def cost_today(db: Session, store_id: int) -> date:

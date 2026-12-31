@@ -37,7 +37,9 @@ export function TabsBar({
   children, wrap = false, tip, tipLabel,
 }: {
   children: ReactNode;
-  /** Explains the OPEN tab, behind an (i) beside the strip. */
+  /** Explains the OPEN tab, behind an (i) beside the strip. "" on a tab
+   *  that needs none, where another one has it: the strip stays the same
+   *  one, and the cursor on it. */
   tip?: string;
   tipLabel?: string;
   /** Let the tabs wrap onto a second line instead of scrolling
@@ -75,10 +77,10 @@ export function TabsBar({
       {children}
     </nav>
   );
-  return tip ? (
+  return tip != null ? (
     <div className={styles.tipRow}>
       {bar}
-      <InfoTip text={tip} label={tipLabel} />
+      {tip !== "" && <InfoTip text={tip} label={tipLabel} />}
     </div>
   ) : bar;
 }

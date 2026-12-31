@@ -1,33 +1,36 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
   countQuestion, createInvoice, purchasesChanged, refusedBox,
   sameInvoiceQuestion, updateInvoice, useInvoice, useVendors,
-  type InvoiceDetail, type InvoiceWrite, type Vendor,
+  type InvoiceDetail, type InvoiceSaved, type InvoiceWrite, type Vendor,
 } from "../api/catalog";
 import { useDepartments } from "../api/dayclose";
 import { InvoiceBar } from "../components/InvoiceBar";
 import { BarcodeIcon, PencilIcon } from "../components/InvoiceIcons";
-import { InvoiceLines, type Checked } from "../components/InvoiceLines";
+import type { Checked } from "../components/InvoiceLine";
+import { InvoiceLines, type LinesHandle } from "../components/InvoiceLines";
 import type { Waiting } from "../components/InvoiceScan";
 import { InvoiceCount } from "../components/InvoiceScanned";
 import { InvoiceState, InvoiceView } from "../components/InvoiceView";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { PaymentFields } from "../components/PaymentFields";
+import { PickOrAdd } from "../components/PickOrAdd";
 import { VendorModal } from "../components/PriceBookForms";
 import {
   Alert, Button, ButtonLink, Card, DateInput, ErrorState, Field, FormActions,
   Input, Loading, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
-  Section, Select, Textarea, useToast,
+  Section, Textarea, useToast,
 } from "../components/ui";
 import { apiErrorMessage } from "../lib/api";
 import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import { couldBe, dateDoubt } from "../lib/invoiceDates";
 import {
-  addsUpTo, explainGap, isCharge, isCredit, isUsed, lineBody, lineFromDetail,
+  addsUpTo, asCameIn, explainGap, isCharge, isCredit, isUsed, isWaiting, lineBody, linesFromDetail,
   lineProblem, MOST_LINES, needsCaseSize, newItemGap, newItemLines, pieces,
   signedPaper, signedTax, taxInItsBox, type LineDraft,
 } from "../lib/invoiceLines";
@@ -49,16 +52,14 @@ import { t, tn, useT } from "../i18n";
 // bottom holds the page's total against the paper's.
 //
 // A new one goes in step by step (owner, 2026-12-28): what the paper
-// says; then everything on it scanned in one go, only counted; then the
-// table with all of it filled. "By hand" goes from the paper to the
-// table. A saved one opens whole.
+// says; then everything on it scanned in one go, only its UPC and how
+// many (2026-12-30); "Next" looks all of it up and opens the table with it
+// filled, and "Back" there goes to the scanning again. "By hand" goes from
+// the paper to the table. A saved one opens whole.
 //
 // Two steps (owner, 2026-12-26): Save keeps the paper, whatever is still
 // missing on it; Verify is somebody saying "this is right", and only
 // then its goods count in stock and in what items cost.
-
-/** The vendor picker's "+ New vendor" choice (never a vendor id). */
-const NEW_VENDOR = "new";
 
 export default function PurchaseInvoiceForm() {
   const params = useParams();
@@ -69,7 +70,7 @@ export default function PurchaseInvoiceForm() {
   // A later refresh that failed takes no half-keyed invoice away.
   if (id != null && !existing.data) {
     return (
-      <PageShell maxWidth="72rem">
+      <PageShell>
         {existing.isLoading ? <Loading /> : (
           <ErrorState
             message={t("invForm.loadFailed")}
@@ -95,7 +96,7 @@ const listOf = (cameFrom: unknown) =>
 function LookOnly({ invoice }: { invoice: InvoiceDetail }) {
   const { state: cameFrom } = useLocation();
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs current={invoice.invoice_number} />
       <PageHeader
         title={titleOf(invoice)} subtitle={<InvoiceState invoice={invoice} />}
@@ -160,6 +161,10 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   // How its items go in, and that the whole page was there once.
   const [way, setWay] = useState<"" | "scan" | "hand">("");
   const [seenAll, setSeenAll] = useState(existing != null);
+  // On the way to the table, everything scanned is looked up.
+  const items = useRef<LinesHandle>(null);
+  const [lookingUp, setLookingUp] = useState(false);
+  const moves = useRef(0);
   // The new item whose popup is open.
   const [finishing, setFinishing] = useState<string | null>(null);
 
@@ -174,7 +179,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   // The day it was paid follows the invoice's until somebody types one.
   const [dayTyped, setDayTyped] = useState(existing?.status === "paid");
   const [lines, setLines] = useState<LineDraft[]>(
-    () => existing?.lines.map(lineFromDetail) ?? [],
+    () => linesFromDetail(existing?.lines ?? []),
   );
   const [taxTyped, setTax] = useState(
     () => taxInItsBox(existing?.tax ?? 0, existing?.paper_total ?? null, lines),
@@ -220,7 +225,9 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   };
   const used = lines.filter(isUsed);
   // What the next Verify puts in the stock: an item goes in once.
-  const inStock = new Set(existing?.lines.filter((l) => l.in_stock).map((l) => l.item_id));
+  const inStock = useMemo(() => new Set(
+    existing?.lines.filter((l) => l.in_stock).map((l) => l.item_id),
+  ), [existing]);
   const goingIn = used.filter((l) => !isCharge(l) && !inStock.has(l.itemId));
   const tax = signedTax(taxTyped, used);
   const adds = addsUpTo(used, tax);
@@ -279,10 +286,32 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   }
 
   function goTo(next: Step, how = way) {
+    moves.current += 1;
     setStep(next);
     setWay(how);
+    setError(null);
     setRefused({});
     if (next === "all") setSeenAll(true);
+  }
+
+  /** The table, once it is known what everything scanned is. */
+  async function openTable(how = way) {
+    // A number typed by hand may be the vendor's own: which vendor?
+    if (!vendorId && lines.some((l) => l.lookUp === "hand")) {
+      goTo("paper");
+      return stop(null, { vendor: t("invForm.vendorNeeded") });
+    }
+    const from = moves.current;
+    setLookingUp(true);
+    const why = await items.current?.lookUp() ?? null;
+    // At once: what is scanned after this is looked up in the table.
+    flushSync(() => {
+      setLookingUp(false);
+      if (moves.current !== from) return; // gone back meanwhile
+      if (why == null) goTo("all", how);
+      else setError(why);
+    });
+    if (why != null) showFirstError();
   }
 
   function stop(message: string | null, missing: Refused = {}) {
@@ -294,7 +323,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   /** "Sent back" was on for goods that came in: all of it is turned,
    *  also the minus a save gave the paper's own figures. */
   function cameIn() {
-    changeLines(lines.map((l) => ({ ...l, sentBack: false })));
+    changeLines(lines.reduce(asCameIn, lines));
     setTax(Math.abs(taxTyped));
     setPaper((cur) => cur && Math.abs(cur));
     setTurned((n) => n + 1);
@@ -318,6 +347,8 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   function choose(how: "scan" | "hand") {
     const missing = missingOnPaper();
     if (missing) return stop(null, missing);
+    // Back from the scanning, there may be something to look up.
+    if (how === "hand" && lines.some(isWaiting)) return void openTable(how);
     goTo(how === "scan" ? "scan" : "all", how);
   }
 
@@ -332,9 +363,6 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
     if (used.length > MOST_LINES) {
       return stop(t("invForm.tooManyLines", { most: fmtNumber(MOST_LINES) }));
     }
-    // Its price stands in its popup only.
-    const wrongPrice = used.find((l) => lineProblem(l) === "price");
-    if (wrongPrice) return setFinishing(wrongPrice.code);
     if (used.some(lineProblem)) return stop(t("invForm.lineMissing"));
     if (scanWaiting) {
       return stop(t(scanWaiting === "looking" ? "invForm.scanLooking" : "invForm.scanWaiting"));
@@ -401,7 +429,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       purchasesChanged(qc);
       setSame(null);
       setCounted(null);
-      say(result.invoice.verified_at != null, verify, result.prices_to_check);
+      say(result.invoice.verified_at != null, verify, result);
       guard.proceed(() => navigate(listOf(cameFrom)));
     } catch (err) {
       const twin = sameInvoiceQuestion(err);
@@ -409,7 +437,8 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       setSame(twin && { ...twin, said });
       setCounted(goods && { ...goods, said });
       if (twin == null && goods == null) refuse(err);
-    } finally {
+      // Only here: once saved the page stays busy until the next one is
+      // there, so nothing asks about "unsaved" edits or saves it twice.
       setBusy(false);
     }
   }
@@ -422,7 +451,13 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   }
 
   /** What the save did, on the list it goes back to. */
-  function say(counts: boolean, verify: boolean, toCheck: number) {
+  function say(
+    counts: boolean, verify: boolean,
+    {
+      prices_to_check: toCheck, prices_changed: changed,
+      prices_at_register: atRegister,
+    }: InvoiceSaved,
+  ) {
     if (!verify) {
       toast({
         message: counts ? t("invForm.saved")
@@ -433,12 +468,15 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
     }
     const units = goingIn.filter((l) => !l.sentBack)
       .reduce((sum, l) => sum + pieces(l), 0);
-    const mayCheck = toCheck > 0 && hasPermission("catalog", "update");
+    // The page it opens lists these two; a price the register never had
+    // is on neither list.
+    const mayCheck = toCheck + atRegister > 0 && hasPermission("catalog", "update");
     toast({
       message: [
         t("invForm.verifiedNow"),
         units > 0 ? tn("invForm.piecesReceived", units, fmtQuantity) : "",
-        mayCheck ? tn("invForm.pricesToCheck", toCheck, fmtNumber) : "",
+        changed > 0 ? tn("invForm.pricesChanged", changed, fmtNumber) : "",
+        mayCheck && toCheck > 0 ? tn("invForm.pricesToCheck", toCheck, fmtNumber) : "",
       ].filter(Boolean).join(" "),
       tone: "success", duration: 9000,
       action: mayCheck ? {
@@ -451,6 +489,10 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const known = vendors.data?.vendors ?? [];
   const vendorName = known.find((v) => String(v.id) === vendorId)?.name
     ?? existing?.vendor_name ?? "";
+  // The invoice's own vendor too when it is no longer in the list
+  // (deleted since).
+  const pickable = existing == null || known.some((v) => v.id === existing.vendor_id)
+    ? known : [{ id: existing.vendor_id, name: existing.vendor_name }, ...known];
   const title = existing == null ? t("invForm.newCrumb")
     : titleOf(existing);
   const leave = (label: string) => (
@@ -461,12 +503,19 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       {label}
     </Button>
   );
+  const toTheScans = way === "scan" && (
+    <Button
+      tone="secondary" type="button" disabled={busy} onClick={() => goTo("scan")}
+    >
+      {t("common.back")}
+    </Button>
+  );
   const verifies = canVerify && (!verified || figuresChanged);
   const stepSays = step === "paper" ? t("invForm.stepPaper")
     : step === "scan" ? t("invForm.stepScan")
       : t(way === "scan" ? "invForm.stepCheck" : "invForm.stepHand");
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs current={existing == null ? title : existing.invoice_number} />
       <PageHeader
         title={title} tip={t("invForm.tip")}
@@ -488,31 +537,15 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
             />
           )}
           <div className={styles.who}>
-            <Field
+            <PickOrAdd
               label={t("inv.colVendor")} required error={refused.vendor}
               hint={vendors.data != null && known.length === 0 && !canAddVendor
                 ? t("invForm.noVendors") : undefined}
-            >
-              <Select
-                value={vendorId}
-                onChange={(e) => {
-                  if (e.target.value === NEW_VENDOR) return setAddingVendor(true);
-                  setVendorId(e.target.value);
-                  clear("vendor");
-                }}
-              >
-                <option value="" disabled>{t("invForm.pickVendor")}</option>
-                {/* The invoice's own vendor, also when it is no
-                    longer in the list (deleted since). */}
-                {existing != null && !known.some((v) => v.id === existing.vendor_id) && (
-                  <option value={existing.vendor_id}>{existing.vendor_name}</option>
-                )}
-                {known.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                {canAddVendor && (
-                  <option value={NEW_VENDOR}>{t("invForm.newVendor")}</option>
-                )}
-              </Select>
-            </Field>
+              value={vendorId} rows={pickable}
+              onChange={(next) => { setVendorId(next); clear("vendor"); }}
+              add={t("pb.addVendor")}
+              onAdd={canAddVendor ? () => setAddingVendor(true) : undefined}
+            />
             <Field label={t("invForm.number")} required error={refused.number}>
               <Input
                 type="text" value={number} maxLength={60} data-own-scan
@@ -561,13 +594,13 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
               </div>
             )}
             <InvoiceLines
-              key={turned}
+              key={turned} ref={items}
               view={step === "paper" ? "wait" : step === "scan" ? "scan" : "table"}
-              onMany={() => goTo("scan")}
+              onMany={way === "scan" ? undefined : () => goTo("scan", "scan")}
+              vendorId={Number(vendorId) || null} inStock={inStock}
               lines={lines} setLines={changeLines} checked={checked}
               finishing={finishing} onFinishing={setFinishing}
               onWaiting={setScanWaiting} onScan={takeScan} onAdded={added}
-              links={wasVerified}
             />
           </Card>
         </div>
@@ -593,23 +626,24 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
         </Card>}
         <FormActions
           guard={guard}
-          summary={step !== "all" ? (
-            // Back from the scanning: what was scanned is still there.
-            (step === "scan" || lines.length > 0) && <InvoiceCount lines={lines} />
-          ) : (
+          summary={(
             <>
               {error && (
                 <div data-save-error tabIndex={-1} className={styles.error}>
                   <Alert tone="error">{error}</Alert>
                 </div>
               )}
-              <InvoiceBar
-                lines={lines} adds={adds} paper={owed} typed={paper}
-                paperBox={paperBox} onPaper={setPaper}
-                onTurn={(line) => changeLines(lines.map((l) => (
-                  l.key === line.key ? { ...l, sentBack: !l.sentBack } : l
-                )))}
-              />
+              {step === "all" ? (
+                <InvoiceBar
+                  lines={lines} adds={adds} paper={owed} typed={paper}
+                  paperBox={paperBox} onPaper={setPaper}
+                  onTurn={(line) => changeLines(line.sentBack ? asCameIn(lines, line)
+                    : lines.map((l) => (l.key === line.key ? { ...l, sentBack: true } : l)))}
+                />
+              ) : (step === "scan" || lines.length > 0) && (
+                // Back from the scanning: what was scanned is still there.
+                <InvoiceCount lines={lines} />
+              )}
             </>
           )}
         >
@@ -620,12 +654,18 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
                   {t("common.back")}
                 </Button>
               )}
-              <Button type="button" onClick={() => goTo("all")}>
+              <Button type="button" busy={lookingUp} onClick={() => { void openTable(); }}>
                 {t("invForm.next")}
               </Button>
             </>
-          ) : verified && !dirty ? leave(t("common.close")) : (
+          ) : verified && !dirty ? (
             <>
+              {toTheScans}
+              {leave(t("common.close"))}
+            </>
+          ) : (
+            <>
+              {toTheScans}
               {(verified || !canVerify) && leave(t("common.cancel"))}
               {(!verified || !verifies) && (
                 <Button

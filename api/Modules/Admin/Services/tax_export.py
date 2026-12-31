@@ -15,7 +15,8 @@ from api.Core.Clock import store_local_today
 
 def list_year_choices(db: Session, store_id: int) -> list[int]:
     """Return every year that has at least one transfer or one
-    daily report on this store, plus this year and last year so a
+    daily report on this store, with Retail a Daily book day or an
+    expense, plus this year and last year so a
     brand-new store still sees something to click. Sorted
     newest-first.
 
@@ -25,7 +26,10 @@ def list_year_choices(db: Session, store_id: int) -> list[int]:
 
     Pure SQL — no commit.
     """
+    from api.Modules.Billing.Services.feature_flags import module_on
     from api.Modules.DailyBook.Models import DailyReport
+    from api.Modules.RetailPL.Models import RetailPLEntry
+    from api.Modules.StoreBook.Models import StoreDailyEntry
     from api.Modules.Transfers.Models import Transfer
 
     today = store_local_today(db, store_id)
@@ -37,6 +41,11 @@ def list_year_choices(db: Session, store_id: int) -> list[int]:
         (Transfer.send_date,    Transfer),
         (DailyReport.report_date, DailyReport),
     ]
+    if module_on(db, store_id, "module_day_close"):
+        pairs += [
+            (StoreDailyEntry.entry_date, StoreDailyEntry),
+            (RetailPLEntry.day, RetailPLEntry),
+        ]
     for col, model in pairs:
         rows = (
             db.query(distinct(extract("year", col)))

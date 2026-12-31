@@ -7,7 +7,7 @@ import {
   storeNow, toIsoDate, todayIso, utcToZonedInput, zonedInputToUtcIso,
   daysInMonth, formatWeekRange, isoDate, mondayOfIso,
   monthRangeIso, shiftMonth, weekdayNamesShort, weekdayOfIso, csvDate, csvTimestamp,
-  hourSlotLabels,
+  hourSlotLabels, REGISTER_CLOCK,
 } from "./datetime";
 
 describe("hourSlotLabels", () => {
@@ -275,9 +275,35 @@ describe("calendar periods", () => {
     expect(mondayOfIso("bad")).toBe("bad");
   });
 
-  it("formatWeekRange names the seven days and the start's year", () => {
+  it("formatWeekRange names the seven days, over New Year with both years", () => {
     expect(formatWeekRange("2026-10-05")).toBe("Oct 5 – Oct 11, 2026");
-    expect(formatWeekRange("2025-12-29")).toBe("Dec 29 – Jan 4, 2025");
+    expect(formatWeekRange("2026-12-28")).toBe("Dec 28, 2026 – Jan 3, 2027");
+    // Ending on December 31 it stays in its year.
+    expect(formatWeekRange("2028-12-25")).toBe("Dec 25 – Dec 31, 2028");
+  });
+});
+
+describe("REGISTER_CLOCK", () => {
+  afterEach(() => setDisplayTimezone(null));
+
+  it("writes a register time as the register wrote it, in every form", () => {
+    const at = "2026-12-28T23:02:15";
+    for (const zone of [null, "America/Chicago", "Asia/Karachi"]) {
+      setDisplayTimezone(zone);
+      expect(formatTimestamp(at, REGISTER_CLOCK)).toBe("Dec 28, 2026, 23:02");
+      expect(formatDateTime(at, REGISTER_CLOCK)).toBe("Dec 28, 11:02 PM");
+      expect(formatDayLabel(at, REGISTER_CLOCK)).toBe("Mon, Dec 28, 2026");
+      expect(formatTime(at, REGISTER_CLOCK)).toBe("11:02 PM");
+      expect(csvTimestamp(at, REGISTER_CLOCK)).toBe("2026-12-28 23:02");
+      // 2:30 AM did not exist on the store's clock that night.
+      expect(formatTime("2026-03-08T02:30:00", REGISTER_CLOCK)).toBe("2:30 AM");
+      expect(formatTimestamp(null, REGISTER_CLOCK)).toBe("—");
+    }
+  });
+
+  it("leaves every other timestamp on the store's clock, its zone named", () => {
+    setDisplayTimezone("America/Chicago");
+    expect(formatTimestamp("2026-12-28T23:02:15")).toBe("Dec 28, 2026, 17:02 CST");
   });
 });
 

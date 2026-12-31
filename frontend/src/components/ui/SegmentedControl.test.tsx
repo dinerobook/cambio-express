@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { Field } from "./Field";
 import { SegmentedControl } from "./SegmentedControl";
 
 const OPTIONS = [
@@ -48,6 +49,25 @@ describe("SegmentedControl", () => {
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     expect(onChange).toHaveBeenCalledWith(-1);
+  });
+
+  it("in a Field group its label presses nothing, and the error is read with it", async () => {
+    const onChange = vi.fn();
+    render(
+      <Field group label="Where does it go?" required error="Choose one.">
+        <SegmentedControl<number>
+          boxes aria-label="Where does it go?" value={0} onChange={onChange}
+          options={OPTIONS}
+        />
+      </Field>,
+    );
+    expect(screen.getByRole("group", { name: "Where does it go?" }))
+      .toHaveAccessibleDescription("Choose one.");
+    await userEvent.click(screen.getByText("Where does it go?"));
+    expect(onChange).not.toHaveBeenCalled();
+    for (const button of screen.getAllByRole("button")) {
+      expect(button).toHaveAttribute("aria-pressed", "false");
+    }
   });
 
   it("does nothing while disabled", async () => {

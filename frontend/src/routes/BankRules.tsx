@@ -17,7 +17,11 @@ import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { canAccess, canDo } from "../lib/access";
 import { formatDate } from "../lib/datetime";
 import { BankRuleForm } from "../components/BankRuleForm";
+import { useSessionStatus } from "../api/account";
 import { BankRuleSentence } from "../components/BankRuleSentence";
+import { EXPENSE_CATEGORIES, canNameExpenses } from "../lib/expenses";
+import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
+import { useHasMsb } from "../lib/useHasMsb";
 import {
   describeAppliedRule, formValuesFromRule, ruleSentence,
 } from "../lib/bankRules";
@@ -49,7 +53,8 @@ export default function BankRules() {
   const toast = useToast();
   const toastApiError = useApiErrorToast();
   const t = useT();
-  const labels = useMemo(() => categoryLabels(categories.data?.groups), [categories.data]);
+  const features = useSessionStatus().data?.features ?? [];
+  const labels = useMemo(() => categoryLabels(categories.data), [categories.data]);
 
   const [q, setQ] = useState("");
   const refreshBank = useRefreshBank();
@@ -209,15 +214,23 @@ export default function BankRules() {
 
       <PageHeader
         title={navWord("Bank & rules")}
-        tip={t("rules.subtitle")}
+        tip={t(useHasMsb() ? "rules.subtitle" : "rules.subtitleShop")}
         actions={
           <div className={styles.headerActions}>
             <ButtonLink to="/bank-transactions" tone="secondary">
               {navWord("Reconcile")}
             </ButtonLink>
-            <ButtonLink to="/account/categories" tone="secondary">
-              {t("rules.plCategories")}
-            </ButtonLink>
+            {/* Each business has its own list (owner, 2026-12-30). */}
+            {features.includes(MONEY_SERVICES_MODULE) && (
+              <ButtonLink to="/account/categories" tone="secondary">
+                {t("rules.plCategories")}
+              </ButtonLink>
+            )}
+            {features.includes("module_day_close") && canNameExpenses() && (
+              <ButtonLink to={EXPENSE_CATEGORIES} tone="secondary">
+                {t("coa.tab.categories")}
+              </ButtonLink>
+            )}
             <Button perm="bank_sync.create" onClick={() => setEditing("new")}>
               {t("rules.newRule")}
             </Button>
@@ -316,6 +329,10 @@ function BankOwnRules() {
   const toast = useToast();
   const toastApiError = useApiErrorToast();
   const builtin = useBuiltinRules();
+  // A shop has no page to pick the bank on, and no "MSB account".
+  const msb = useHasMsb();
+  const none = msb ? "rules.bankIntroNone" : "rules.bankIntroShop";
+  const oneAccount = msb ? "rules.bankMsbOnly" : "rules.bankOneAccount";
   const [busy, setBusy] = useState<string | null>(null);
   const data = builtin.data;
   if (!data) return null;
@@ -342,7 +359,7 @@ function BankOwnRules() {
           : t("rules.bankTitleNone")}
       </SectionTitle>
       <p>
-        {data.picked ? t("rules.bankIntro") : t("rules.bankIntroNone")}
+        {data.picked ? t("rules.bankIntro") : t(none)}
         {data.since && <> {t("rules.bankSince", { date: formatDate(data.since) })}</>}
         {canAccess("/settings/money-services") && (
           <> <AppLink to="/settings/money-services">{t("rules.bankChange")}</AppLink></>
@@ -364,7 +381,7 @@ function BankOwnRules() {
               <tr key={r.words}>
                 <td style={tdStyle}>{r.words}</td>
                 <td style={tdStyle}>
-                  {r.msb_only ? t("rules.bankMsbOnly") : t("rules.bankAnyAccount")}
+                  {t(r.msb_only ? oneAccount : "rules.bankAnyAccount")}
                 </td>
                 <td style={tdStyle}>
                   <Switch

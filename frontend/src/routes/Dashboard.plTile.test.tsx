@@ -6,17 +6,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Dashboard from "./Dashboard";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
-import type { AdminDashboard, DashboardPLMonth } from "../api/dashboard";
+import { dashboard } from "../test/dashboard";
+import type { DashboardPLMonth, DashboardSummary } from "../api/dashboard";
 
-// The Monthly P&L tile on the admin dashboard (owner, 2026-11-27):
-//   - grant: an Admin's payload carries `pl_month`, the tile renders
+// The Monthly P&L tile on the Dashboard (owner, 2026-11-27):
+//   - grant: the answer of whoever holds the Monthly P&L carries
+//     `pl_month` (2026-12-30; Admins only before), the tile renders
 //     FIRST with net profit, income, expenses and the days entered,
 //     and links to the full P&L;
 //   - the "to reconcile" pill shows only when there is something to
 //     reconcile, and opens Bank transactions;
 //   - an empty month says so instead of showing $0 figures;
-//   - deny: no `pl_month` (every non-Admin, or an Admin without the
-//     P&L) = no tile at all; a person who cannot open /monthly or
+//   - deny: no `pl_month` = no tile at all; a person who cannot open /monthly or
 //     /bank-transactions never sees those links.
 
 const useDashboardSummary = vi.fn();
@@ -32,26 +33,15 @@ vi.mock("../api/account", async (importOriginal) => {
 });
 
 const PL: DashboardPLMonth = {
-  year: 2026, month: 11, retail: false, total_income: 14341.75, total_expenses: 4996.68,
+  year: 2026, month: 11, total_income: 14341.75, total_expenses: 4996.68,
   net_profit: 9345.07, days_entered: 26, to_reconcile: 5,
 };
 
-function admin(pl: DashboardPLMonth | null): AdminDashboard {
-  return {
-    view: "overview", today: "2026-11-26", modules: [],
-    top_departments: null, sales: null, purchases: null,
-    clocked_in: [], register: null, recent_receipts: [],
-    transfers_rollup: null, pl_month: pl,
-    kpis: {
-      total_transfers: 0, today_transfers: 0, pending_ach: 0,
-      today_report_entered: false,
-    },
-    company_stats: [], recent_transfers: [], recent_batches: [],
-    stripe_accounts: [],
-  } as unknown as AdminDashboard;
-}
+const admin = (pl: DashboardPLMonth | null) => dashboard({
+  pl_month: pl, clocked_in: [], stripe_accounts: [],
+});
 
-const ok = (data: AdminDashboard) => ({
+const ok = (data: DashboardSummary) => ({
   data, isLoading: false, isError: false, error: null, refetch: vi.fn(),
 });
 
@@ -80,7 +70,7 @@ describe("Dashboard — bank accounts and ACH batches", () => {
     const d = admin(PL);
     d.stripe_accounts = [
       account(1, "2026-11-20T15:00:00"), account(2, "2026-09-17T18:04:00"), account(3, null),
-    ] as AdminDashboard["stripe_accounts"];
+    ] as DashboardSummary["stripe_accounts"];
     useDashboardSummary.mockReturnValue(ok(d));
     renderPage();
     expect(screen.getByText(/^Balance as of Sep 17/)).toBeInTheDocument();
@@ -111,14 +101,26 @@ describe("Dashboard — Monthly P&L tile", () => {
     expect(tile.parentElement?.firstElementChild).toBe(tile);
   });
 
-  it("shows a store with no money services its Retail P&L", () => {
-    useDashboardSummary.mockReturnValue(ok(admin({ ...PL, retail: true })));
+  it("shows a shop its Retail P&L", () => {
+    useDashboardSummary.mockReturnValue(ok(dashboard({ retail_pl_month: PL })));
     renderPage();
-    const tile = screen.getByTestId("pl-month-tile");
+    expect(screen.queryByTestId("pl-month-tile")).not.toBeInTheDocument();
+    const tile = screen.getByTestId("retail-pl-month-tile");
     expect(within(tile).getByText("Retail P&L · November 2026")).toBeInTheDocument();
     expect(within(tile).getByText(/Gross profit/)).toBeInTheDocument();
     expect(within(tile).getByRole("link", { name: "Open P&L →" }))
       .toHaveAttribute("href", "/retail-pl");
+  });
+
+  it("shows a store with both businesses both, side by side", () => {
+    useDashboardSummary.mockReturnValue(ok(dashboard({
+      pl_month: PL, retail_pl_month: { ...PL, net_profit: 120, to_reconcile: null },
+    })));
+    renderPage();
+    const monthly = screen.getByTestId("pl-month-tile");
+    expect(monthly.nextElementSibling).toBe(screen.getByTestId("retail-pl-month-tile"));
+    expect(within(monthly).getByText("$9,345.07")).toBeInTheDocument();
+    expect(screen.getByText("$120.00")).toBeInTheDocument();
   });
 
   it("links the bank rows still to reconcile", () => {
@@ -170,7 +172,7 @@ describe("Dashboard — Monthly P&L tile", () => {
     expect(screen.getByText("-$250.00")).toBeInTheDocument();
   });
 
-  it("renders no tile when the server sends none (every non-Admin)", () => {
+  it("renders no tile when the server sends none", () => {
     useDashboardSummary.mockReturnValue(ok(admin(null)));
     renderPage();
     expect(screen.queryByTestId("pl-month-tile")).not.toBeInTheDocument();

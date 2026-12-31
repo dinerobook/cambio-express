@@ -106,7 +106,7 @@ async function press(box: HTMLElement, name: string) {
 async function openAdd() {
   // An empty list offers it in its card too; the header's is first.
   await userEvent.click(screen.getAllByRole("button", { name: "+ Add department" })[0]);
-  return screen.findByRole("dialog", { name: "Add a department" });
+  return screen.findByRole("dialog", { name: "Add department" });
 }
 
 beforeEach(() => {
@@ -205,13 +205,13 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO, { ...LOTTERY, name: "LOTTERY PAID OUT", is_negative_sales: true }];
     renderManager();
     expect(screen.getByText("Negative department")).toBeInTheDocument();
-    const search = screen.getByRole("searchbox", { name: "Search departments" });
+    const search = screen.getByRole("searchbox", { name: "Search" });
     await userEvent.type(search, "14");
     expect(screen.queryByText("Tobacco")).not.toBeInTheDocument();
     expect(screen.getByText("LOTTERY PAID OUT")).toBeInTheDocument();
     await userEvent.clear(search);
     await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Filter by type" }), "merchandise",
+      screen.getByRole("combobox", { name: "Type" }), "merchandise",
     );
     expect(screen.getByText("Tobacco")).toBeInTheDocument();
     expect(screen.queryByText("LOTTERY PAID OUT")).not.toBeInTheDocument();
@@ -456,7 +456,7 @@ describe("<DepartmentsManager>", () => {
     expect(within(region).getByText("MONEY ORDER")).toBeInTheDocument();
     expect(within(region).getByText("$371.00 on Dec 9, 2026")).toBeInTheDocument();
     await userEvent.click(within(region).getByRole("button", { name: "Set up department number 4" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a department" });
+    const dialog = await screen.findByRole("dialog", { name: "Add department" });
     // The register's number and name are filled in, and the name says what it is.
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("MONEY ORDER");
     expect(within(dialog).getByLabelText(/^POS dept no/)).toHaveValue("4");

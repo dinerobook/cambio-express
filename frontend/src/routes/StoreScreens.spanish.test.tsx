@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -20,7 +20,8 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { renderRoute } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
-import type { AdminDashboard, EmployeeDashboard } from "../api/dashboard";
+import { dashboard } from "../test/dashboard";
+import type { DashboardSummary } from "../api/dashboard";
 
 // Step 4a in Spanish (UI-STANDARDS §10): the dashboards, customers,
 // ACH batches, returned checks and the shared shell pieces show no
@@ -123,8 +124,8 @@ vi.mock("../api/returnChecks", async (importOriginal) => {
   };
 });
 
-const ADMIN_DASH = {
-  view: "overview", today: "2026-11-05", modules: ["module_money_services"],
+const STORE_DASH = dashboard({
+  today: "2026-11-05",
   sales: {
     today: 500, yesterday: 400, month_to_date: 2000, d7: 1, d15: 2, d30: 3,
     trend: [], hourly: null,
@@ -134,7 +135,7 @@ const ADMIN_DASH = {
   clocked_in: [{ name: "Rosa", clock_in_at: "2026-11-05T14:00:00" }],
   stripe_accounts: [],
   pl_month: {
-    year: 2026, month: 11, total_income: 5000, total_expenses: 3800,
+    year: 2026, month: 11, retail: false, total_income: 5000, total_expenses: 3800,
     net_profit: 1200, days_entered: 5, to_reconcile: 3,
   },
   kpis: {
@@ -156,11 +157,10 @@ const ADMIN_DASH = {
     voided_tickets: 2, refunds: 1, fuel_gallons: 0, fuel_sales: 0,
   },
   transfers_rollup: { today: 1, d7: 2, d15: 3, d30: 4 },
-} as unknown as AdminDashboard;
+} as Partial<DashboardSummary>);
 
-const EMPLOYEE_DASH = {
-  view: "day", today: "2026-11-05", modules: ["module_money_services"],
-  store_sales: null, register: null,
+const DAY_DASH = dashboard({
+  today: "2026-11-05", store_sales: { date: "2026-11-04", amount: 500 },
   today_transfers: [{
     id: 1, created_at: null, sender_name: "Ana", company: "Intermex",
     service_type: "Money Transfer", payment_method: "cash", send_amount: 100,
@@ -168,7 +168,7 @@ const EMPLOYEE_DASH = {
     status: "Pending",
   }],
   totals: { sent: 100, paid_out: 0, fees: 5, count: 1 },
-} as unknown as EmployeeDashboard;
+});
 
 function renderAt(path: string, route: string, page: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -204,8 +204,8 @@ describe("step 4a screens in Spanish", () => {
     setLanguage("es");
   });
 
-  it("the admin dashboard", () => {
-    useDashboardSummary.mockReturnValue(ok(ADMIN_DASH));
+  it("the dashboard with the store's numbers", () => {
+    useDashboardSummary.mockReturnValue(ok(STORE_DASH));
     renderAt("/dashboard", "/dashboard", <Dashboard />);
     expect(screen.getByRole("heading", { name: "Panel" })).toBeInTheDocument();
     expect(screen.getByText("Ventas de hoy")).toBeInTheDocument();
@@ -219,7 +219,7 @@ describe("step 4a screens in Spanish", () => {
     expect(screen.getByText("Acreditado")).toBeInTheDocument();
     expect(screen.getByText("3 envíos")).toBeInTheDocument();
     expect(screen.getByText("Bebidas")).toBeInTheDocument();
-    // The Monthly P&L tile (Admins only).
+    // The Monthly P&L tile.
     expect(screen.getByText("P&L mensual · noviembre de 2026")).toBeInTheDocument();
     expect(screen.getByText("Calculado con 5 días ingresados")).toBeInTheDocument();
     expect(screen.getByText("3 transacciones bancarias por conciliar →")).toBeInTheDocument();
@@ -227,13 +227,18 @@ describe("step 4a screens in Spanish", () => {
     expect(englishLeftovers(document.body, AREAS)).toEqual([]);
   });
 
-  it("the employee dashboard", () => {
+  it("the dashboard with today's work, and with nothing yet", () => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "employee" });
-    useDashboardSummary.mockReturnValue(ok(EMPLOYEE_DASH));
+    useDashboardSummary.mockReturnValue(ok(DAY_DASH));
     renderAt("/dashboard", "/dashboard", <Dashboard />);
-    expect(screen.getByRole("heading", { name: "Mi panel" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Panel" })).toBeInTheDocument();
     expect(screen.getByText("Pendiente")).toBeInTheDocument();
     expect(screen.getByText("Total enviado hoy:")).toBeInTheDocument();
+    expect(englishLeftovers(document.body, AREAS)).toEqual([]);
+    cleanup();
+    useDashboardSummary.mockReturnValue(ok(dashboard()));
+    renderAt("/dashboard", "/dashboard", <Dashboard />);
+    expect(screen.getByText("Todavía no hay nada que mostrar")).toBeInTheDocument();
     expect(englishLeftovers(document.body, AREAS)).toEqual([]);
   });
 

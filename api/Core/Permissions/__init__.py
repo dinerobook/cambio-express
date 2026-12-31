@@ -73,9 +73,8 @@ RBAC_RESOURCES = [
     # it, and the Fuel page itself (``fuel``, below), rode on the Daily
     # book until 2026-12-28.
     "fuel_invoices",
-    # A Retail delete with no area of its own to sit in (owner,
-    # 2026-12-25): a typed Retail P&L amount rides on the Monthly
-    # P&L's boxes, which the MSB stores use too.
+    # The Retail P&L: it opened with the Monthly P&L's box, which is the
+    # money services' (owner, 2026-12-30: two modules).
     "retail_pl",
     # Store settings -> Money services (the company roster, what each
     # company handles, transfer tax and receipt). It rode on Store
@@ -97,6 +96,15 @@ RBAC_RESOURCES = [
     # dikhega"). It opened with the Daily book's box, so nobody could
     # be given one without the other.
     "fuel",
+    # The Daily book's own fields (Chart of accounts -> Custom fields).
+    # They rode on ``chart_of_accounts``, so every store could add one
+    # (owner, 2026-12-29: "store walay ko add line ki permission nahi do").
+    "custom_fields",
+    # The Daily book's Expenses tab, and the names an expense can have
+    # (Chart of accounts -> Expense categories): typed on the Retail P&L
+    # until 2026-12-30, with the Monthly P&L's box.
+    "expenses",
+    "expense_categories",
 ]
 RBAC_ACTIONS = ["create", "read", "update", "delete"]
 
@@ -126,16 +134,23 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # too until the platform turns it on (owner, 2026-12-25: "delete ki
     # permission ho but store walay ko nahi deve"); the list is
     # ``admin_modules.ADMIN_OFF_BY_DEFAULT``.
-    # The department -> daily book line page. Delete: a Daily book line
-    # of the store's own, a payment type number.
+    # The department -> daily book line page. Delete: a payment type
+    # number.
     "chart_of_accounts": ["update", "delete"],
     # The Fuel page's day: see it, change it. A day is a day: nothing
     # to add or delete.
     "fuel": ["read", "update"],
     # Fuel grades.
     "fuel_setup": ["update", "delete"],
-    # Delete an amount typed on the Retail P&L (the rest is ``monthly``).
-    "retail_pl": ["delete"],
+    # Add and edit the Daily book's own fields, and delete an empty one.
+    # Both off for a store's Admin too: the platform sets a store up with
+    # them on, then takes them away (owner, 2026-12-29).
+    "custom_fields": ["update", "delete"],
+    # See it; change a figure that filled itself. Nothing is typed there.
+    "retail_pl": ["read", "update"],
+    # Their Delete is off for a store's Admin too, like every Retail one.
+    "expenses": ["create", "read", "update", "delete"],
+    "expense_categories": ["update", "delete"],
     # Connect a register PC: connect code and upload keys.
     "register_connection": ["update"],
     "tv_display": ["read", "update"],
@@ -150,7 +165,9 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # "My day" on the dashboard: today's register and
     # transfers. Everyone at a store had it before it was a box.
     "dashboard": ["read"],
-    # The store's numbers on the dashboard: the month, bank, batches.
+    # The store's numbers on the dashboard: totals of sales and
+    # transfers, who is clocked in. Each card's box:
+    # api/Modules/Dashboard/SCENARIOS.md.
     # The store Admin's alone before it was a box.
     "dashboard_overview": ["read"],
     # The Retail Daily book (and Transactions): see it, change it. A
@@ -224,11 +241,15 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
 # accident. ``resolve_grants`` answers these before any lookup.
 #
 # ``accountant`` — the store's bookkeeper or CPA (idea D1, 2026-11-04):
-# view-only Reports (which carry the tax pack) and the monthly P&L.
+# view-only Reports (which carry the tax pack), the P&L of each business
+# and the Retail expenses.
 # Defence in depth: ``api/Core/Permissions/accountant.py`` also
 # refuses every API route not on its list, before the route runs.
 FIXED_ROLE_GRANTS: dict[str, frozenset[tuple[str, str]]] = {
-    "accountant": frozenset({("reports", "read"), ("monthly", "read")}),
+    "accountant": frozenset({
+        ("reports", "read"), ("monthly", "read"), ("retail_pl", "read"),
+        ("expenses", "read"),
+    }),
 }
 
 
@@ -516,6 +537,48 @@ def user_has_custom_permissions(user_id: int, store_id: int) -> bool:
 
 # ── Public read API ────────────────────────────────────────
 
+def _while_the_admin_holds(
+    grants: set[tuple[str, str]], store_id: int,
+) -> set[tuple[str, str]]:
+    """``grants`` less what the store's Admin cannot hold here:
+
+    * the boxes the platform opens store by store
+      (``ADMIN_OFF_BY_DEFAULT``) and has not opened here, or has taken
+      back: a role or person given one while the store's Admin held it
+      does not keep it after (owner, 2026-12-29: on while a store is
+      set up, then off);
+    * the money services' boxes at a store that has them switched off
+      (owner, 2026-12-30: two modules). Their routes ask the box alone,
+      so a cashier of a shop would open what its own Admin cannot.
+
+    What was saved stays saved, so it is back with the Admin's. The
+    store's switches are read only for somebody who has such a box;
+    when they cannot be read, only the first ones are shut: trouble
+    never locks a money services store out of its own pages."""
+    from api.Core.Permissions.admin_modules import (
+        ADMIN_OFF_BY_DEFAULT, admin_grants, closed_money_services,
+    )
+    try:
+        grants = grants - closed_money_services(int(store_id), grants)
+    except Exception:
+        _log.error(
+            "store %s: its modules could not be read; no money services "
+            "box is shut", store_id, exc_info=True,
+        )
+    given = grants & ADMIN_OFF_BY_DEFAULT
+    if not given:
+        return grants
+    try:
+        held = admin_grants(int(store_id), RBAC_RESOURCES)
+    except Exception:
+        _log.error(
+            "store %s: its Admin's boxes could not be read; shutting %s",
+            store_id, sorted(given), exc_info=True,
+        )
+        held = set()
+    return grants - (given - held)
+
+
 def resolve_grants(
     role: str, store_id: int | None = None, user_id: int | None = None,
 ) -> set[tuple[str, str]]:
@@ -524,7 +587,9 @@ def resolve_grants(
     * superadmin → everything;
     * no store scope → the global rows for the role;
     * a store scope → the store overlay over the global rows, and
-      the user's own overlay on top when ``user_id`` is given.
+      the user's own overlay on top when ``user_id`` is given, less
+      what the platform has not opened there
+      (``_while_the_admin_holds``).
 
     Raises when the policy cannot be read; the public wrappers
     decide what that means for their caller.
@@ -541,9 +606,11 @@ def resolve_grants(
         return set()
     if store_id is None:
         return _global_grants(role)
-    if user_id is not None:
-        return resolve_user_grants(int(user_id), role, store_id)
-    return _resolve_grants(role, store_id)
+    return _while_the_admin_holds(
+        _resolve_grants(role, store_id) if user_id is None
+        else resolve_user_grants(int(user_id), role, store_id),
+        store_id,
+    )
 
 
 def _grants_on_fault(role: str, where: str, exc: Exception) -> set[tuple[str, str]]:

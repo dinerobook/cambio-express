@@ -7,11 +7,6 @@
   font-weight: 600;
 }
 
-.add [role="alert"],
-.add [role="status"] {
-  margin-top: 1rem;
-}
-
 /* The two other ways to add, at the end of the scan box's row. */
 .ways {
   display: flex;
@@ -21,7 +16,7 @@
 }
 
 .ways > button {
-  min-height: 3.25rem !important; /* as tall as the scan box */
+  min-height: 3.5rem !important; /* as tall as the scan box */
 }
 
 @media (max-width: 38rem) {

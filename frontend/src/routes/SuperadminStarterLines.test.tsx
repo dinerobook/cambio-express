@@ -9,9 +9,9 @@ import { setCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// System → Starting lines (owner, 2026-12-22): the ready-made Daily
+// System → Starting fields (owner, 2026-12-22): the ready-made Daily
 // book lines the superadmin prepares, basic to advanced; a store takes
-// what it needs with Add line on its Daily book.
+// what it needs with Add field on Chart of accounts → Custom fields.
 
 const ALL = ["read", "create", "update", "delete"].map((a) => `sa_starter_lines.${a}`);
 const SA = {
@@ -52,10 +52,10 @@ beforeEach(() => setCurrentIdentity(SA as never));
 afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
 
 describe("SuperadminStarterLines", () => {
-  it("lists the lines by level, an empty level saying so", async () => {
+  it("lists the fields by level, an empty level saying so", async () => {
     mockFetch(routes());
     open();
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Starting lines");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Starting fields");
     const lottery = within(
       (await screen.findByText("Scratch tickets sold.")).closest("tr") as HTMLElement,
     );
@@ -65,13 +65,13 @@ describe("SuperadminStarterLines", () => {
     expect(lottery.getByText("Offered only to a store without a register")).toBeInTheDocument();
     expect(screen.getAllByText(/Offered only/)).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Advanced" })).toBeInTheDocument();
-    expect(screen.getByText("No lines at this level yet.")).toBeInTheDocument();
+    expect(screen.getByText("No fields at this level yet")).toBeInTheDocument();
   });
 
-  it("adds a line to In or Out", async () => {
+  it("adds a field to In or Out", async () => {
     const calls = mockFetch(routes());
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Add starting line" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add starting field" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText(/^Name/), "Money orders");
     await userEvent.selectOptions(dialog.getByLabelText("Level"), "more");
@@ -79,7 +79,7 @@ describe("SuperadminStarterLines", () => {
     expect(within(column).getAllByRole("option").map((o) => o.textContent)).toEqual(["In", "Out"]);
     await userEvent.selectOptions(column, "tenders");
     await userEvent.type(dialog.getByLabelText("Explanation"), "Sold here.");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add starting field" }));
     await waitFor(() => expect(callsTo(calls, `POST ${URL}`)).toHaveLength(1));
     expect(callsTo(calls, `POST ${URL}`)[0].body).toEqual({
       level: "more", name: "Money orders", column: "tenders",
@@ -119,21 +119,21 @@ describe("SuperadminStarterLines", () => {
     mockFetch(routes());
     open();
     expect(await screen.findByText("Bank deposit")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add starting line" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add starting field" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Bank deposit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
-  it("says why a line was refused", async () => {
+  it("says why a field was refused", async () => {
     mockFetch(routes({
-      [`POST ${URL}`]: { status: 422, body: { detail: "The list already has a line with that name." } },
+      [`POST ${URL}`]: { status: 422, body: { detail: "The list already has a field with that name." } },
     }));
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Add starting line" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add starting field" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText(/^Name/), "Bank deposit");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    expect(await dialog.findByText("The list already has a line with that name."))
+    await userEvent.click(dialog.getByRole("button", { name: "Add starting field" }));
+    expect(await dialog.findByText("The list already has a field with that name."))
       .toBeInTheDocument();
   });
 
@@ -141,7 +141,7 @@ describe("SuperadminStarterLines", () => {
     setLanguage("es");
     mockFetch(routes());
     open();
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Líneas iniciales");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Campos iniciales");
     await screen.findByText("Bank deposit");
     expect(englishLeftovers(document.body, ["starterLine.", "readyLines."])).toEqual([]);
   });

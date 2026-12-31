@@ -304,7 +304,11 @@ def create_department(
         # its old days are the same department's (one name, one row).
         # Its settings are the new one's: a tick of the old one would
         # come back unseen.
+        from api.Modules.StoreBook.Services.department_line import (
+            leave_deleted_lines,
+        )
         dept = same
+        leave_deleted_lines(db, dept)
         # Its new places start now; the old ones are written down.
         dept.created_at = utc_now()
         for key in EXTRA_FIELDS:
@@ -369,6 +373,7 @@ def update_department(
     dated = has_percents(db, dept) or (
         bool(dept.kind_answered) and (not fresh or has_history(db, dept))
     )
+    old_name = str(dept.name or "")
     if name is not None:
         _claim_name(db, store_id, name, dept)
         dept.name = name
@@ -438,8 +443,12 @@ def update_department(
         db, dept, typ, commission_rate, since=commission_since, dated=dated,
     )
     db.flush()
+    from api.Modules.StoreBook.Services.department_line import (
+        follow_name, kind_changed,
+    )
+    if str(dept.name) != old_name:
+        follow_name(db, dept, old_name)
     if before is not None:
-        from api.Modules.StoreBook.Services.department_line import kind_changed
         kind_changed(
             db, dept, before, now, typ, another=another,
             turned=bool(dept.is_negative_sales) != was[1],
@@ -520,7 +529,6 @@ def upsert_register_close(
     register_label: str, shift_label: str = "",
     gross_sales: float, sales_tax: float, cash_total: float,
     card_total: float, other_total: float,
-    cash_counted: float | None, notes: str = "",
     department_sales: dict[int, float] | None = None,
     created_by: int | None,
     source: str = "manual",
@@ -567,8 +575,6 @@ def upsert_register_close(
     row.cash_total = cash_total
     row.card_total = card_total
     row.other_total = other_total
-    row.cash_counted = cash_counted
-    row.notes = notes.strip()
     row.source = source
     row.created_by = created_by
     # Replace-all in two flushes: delete the old lines BEFORE
@@ -588,7 +594,7 @@ def upsert_register_close(
     return row
 
 
-# ── Day summary ────────────────────────────────────────────
+# ── What a day sold, by department ─────────────────────────
 
 
 @dataclass
@@ -597,78 +603,25 @@ class DepartmentDayTotal:
     amount_cents: int
 
 
-@dataclass
-class DayCloseSummary:
-    closes: list[RegisterClose]
-    department_totals: list[DepartmentDayTotal]
-    gross_sales_cents: int
-    sales_tax_cents: int
-    cash_total_cents: int
-    card_total_cents: int
-    other_total_cents: int
-    over_short_cents: int | None       # None until any drawer counted
-    tender_variance_cents: int
-    uncounted_drawers: int
-
-
-def day_summary(db: Session, store_id: int, day: date) -> DayCloseSummary:
-    """Every register close for the day + the day-level rollup.
-    Department totals aggregate across closes; ``uncounted_drawers``
-    flags closes whose drawer was never counted — the day-close
-    equivalent of the lottery shrinkage nag."""
-    closes = (
-        db.query(RegisterClose)
-        .filter_by(store_id=store_id, report_date=day)
-        .order_by(RegisterClose.register_label, RegisterClose.shift_label)
-        .all()
-    )
-
-    dept_totals: dict[int, DepartmentDayTotal] = {}
-    gross = tax = cash = card = other = variance = 0
-    over_short: int | None = None
-    uncounted = 0
-    for c in closes:
-        gross += int(c.gross_sales_cents or 0)
-        tax += int(c.sales_tax_cents or 0)
-        cash += int(c.cash_total_cents or 0)
-        card += int(c.card_total_cents or 0)
-        other += int(c.other_total_cents or 0)
-        variance += c.tender_variance_cents
-        if c.over_short_cents is None:
-            uncounted += 1
-        else:
-            over_short = (over_short or 0) + c.over_short_cents
-        for line in c.department_sales:
-            entry = dept_totals.get(line.department_id)
-            if entry is None:
-                dept_totals[line.department_id] = DepartmentDayTotal(
-                    department=line.department,
-                    amount_cents=int(line.amount_cents or 0),
-                )
-            else:
-                entry.amount_cents += int(line.amount_cents or 0)
-
-    ordered = sorted(
-        dept_totals.values(),
-        key=lambda t: t.department.name or "",
-    )
-    return DayCloseSummary(
-        closes=closes,
-        department_totals=ordered,
-        gross_sales_cents=gross,
-        sales_tax_cents=tax,
-        cash_total_cents=cash,
-        card_total_cents=card,
-        other_total_cents=other,
-        over_short_cents=over_short,
-        tender_variance_cents=variance,
-        uncounted_drawers=uncounted,
-    )
+def department_totals(
+    db: Session, store_id: int, day: date,
+) -> list[DepartmentDayTotal]:
+    """What each department sold on ``day``, over its register closes,
+    by name. A paid-out department is a minus."""
+    totals: dict[int, DepartmentDayTotal] = {}
+    closes = db.query(RegisterClose).filter_by(store_id=store_id, report_date=day)
+    for close in closes:
+        for line in close.department_sales:
+            total = totals.setdefault(line.department_id, DepartmentDayTotal(
+                department=line.department, amount_cents=0,
+            ))
+            total.amount_cents += int(line.amount_cents or 0)
+    return sorted(totals.values(), key=lambda t: t.department.name or "")
 
 
 __all__ = [
     "DayCloseError", "DayCloseNotFoundError", "DayCloseStateError",
-    "DayCloseSummary", "DepartmentDayTotal", "create_department",
-    "day_summary", "list_departments",
+    "DepartmentDayTotal", "create_department", "department_totals",
+    "list_departments",
     "pos_codes_by_department", "update_department", "upsert_register_close",
 ]

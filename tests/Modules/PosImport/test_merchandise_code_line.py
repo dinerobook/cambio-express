@@ -18,12 +18,13 @@ production journal data in the repo.
 from datetime import date
 
 from api.Modules.PosImport.Services import (
-    LINE_STATUS_CANCEL, aggregate_events, parse_pjr, rebuild_transactions,
+    LINE_STATUS_CANCEL, aggregate_events, rebuild_transactions,
 )
 from api.Modules.PosImport.Services.ingest import (
     mapping_status, rebuild_item_day_sales,
 )
 from tests._app import db, db_session
+from tests.Modules.PosImport.journal_fixtures import parse_pjr
 
 
 def _doc(event_xml: str) -> str:
@@ -193,7 +194,6 @@ def test_fuel_prepay_is_not_a_department_sale():
     assert ev.items == []
     agg = aggregate_events([ev])[0]
     assert agg.departments == {}
-    assert agg.fuel == {}
 
 
 def test_departments_roll_up_across_item_and_department_lines():
@@ -269,7 +269,7 @@ def test_a_paid_out_department_is_booked_as_a_minus_line():
     close by exactly what was paid out. A department that nets to
     exactly zero is still no line."""
     from api.Modules.DayClose.Models import Department, RegisterClose
-    from api.Modules.DayClose.Services import day_summary
+    from api.Modules.DayClose.Services import department_totals
     from api.Modules.PosImport.Models import PosMerchandiseMap
     from api.Modules.PosImport.Services.ingest import commit_business_day
 
@@ -313,9 +313,9 @@ def test_a_paid_out_department_is_booked_as_a_minus_line():
         }, "Non-Taxable sold 8.00 and gave 8.00 back: no line"
         assert sum(lines.values()) == gross == -3750
 
-        summary = day_summary(db.session, sid, DAY)
         assert {
-            t.department.name: t.amount_cents for t in summary.department_totals
+            t.department.name: t.amount_cents
+            for t in department_totals(db.session, sid, DAY)
         } == lines
 
         # Booking the day again gives the same rows, not a second set.

@@ -10,6 +10,7 @@ from api.Core.Permissions import (
     RBAC_DEFAULTS, actions_for, check_permission,
 )
 from tests._app import db, db_session
+from tests._fuel_grades import no_grades
 from tests._modules import give_admin_boxes, set_store_modules
 from tests.conftest import login_admin, login_employee, make_employee_client
 from tests.Modules.Fuel.test_fuel_switch import DAY, _h, _new_store
@@ -63,7 +64,10 @@ def _url(path):
 
 
 def _person(store_id, *boxes, suffix="box"):
-    """An employee with exactly these of the Retail boxes."""
+    """An employee with exactly these of the Retail boxes. A Delete
+    opens nothing while the store's Admin does not hold it, so the
+    Admin gets it here too."""
+    give_admin_boxes(store_id, *(b for b in boxes if b.endswith(".delete")))
     areas = ("day_close", *FUEL_AREAS)
     grid = {
         area: {action: False for action in actions_for(area)}
@@ -163,6 +167,8 @@ def test_the_admin_holds_them_all_but_the_deletes(client):
 
 def test_the_cost_per_gallon_needs_the_invoices_box(client):
     sid = _new_store("gas_station")
+    with db_session():
+        no_grades(sid)
     h = _h(login_admin(client, sid))
     grades = client.post("/api/v2/fuel/grades", headers=h, json=GRADE).get_json()
     gid = grades["grades"][0]["id"]
@@ -297,6 +303,8 @@ def test_nobody_loses_or_gains_the_day_the_boxes_arrive(had, gets):
     from api.Core.Permissions import resolve_grants
     from api.Modules.Tenancy.Models import StoreRole, StoreRolePermission
     sid = _new_store("gas_station")
+    # A Delete opens nothing while the store's Admin does not hold it.
+    give_admin_boxes(sid, "fuel_invoices.delete")
     _rows(sid, "user:987001", had)
     with db_session():
         role = StoreRole(store_id=sid, name="Old role")

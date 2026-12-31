@@ -165,8 +165,8 @@ with MSB and no Retail gives its Admin the MSB permissions plus the
 ones of no module). `_resolve_grants("admin", store_id)` answers from
 `api/Core/Permissions/admin_modules.py`: every action of every area
 whose module (`RESOURCE_MODULE`) is on for the store, plus every area
-of no module (users, settings, reports, time clock, the Monthly P&L,
-locking days). Store and global rows for `admin` are ignored; the
+of no module (users, settings, reports, time clock, locking days).
+Store and global rows for `admin` are ignored; the
 superadmin's store and platform grids show the Admin view only
 (editing or resetting it is a 403 from `matrix_update`), and the
 platform grid lists the Employee only. A store's switches are cached
@@ -184,15 +184,20 @@ sake"). Two exceptions to the rule above, both in `admin_modules`:
   2026-12-10 "add aur edit ki permission dengay bs delete ki nahi",
   2026-12-25 for all of Retail: "delete ki permission ho but store
   walay ko nahi deve, uncheck rahe"): `departments`,
-  `chart_of_accounts` (a Daily book line, a payment type),
+  `chart_of_accounts` (a payment type), `custom_fields` (a Daily book
+  field),
   `fuel_setup` (a grade), `fuel_invoices` (a fuel invoice, an own card
-  fee), `purchases` (an invoice), `retail_pl` (a typed amount),
+  fee), `purchases` (an invoice), `expenses` (an expense or other
+  income), `expense_categories` (one of its names),
   `catalog` (an item, a vendor). A new
   Retail delete gets its own box here, never Edit. Undoing a fuel
   payment is a correction and stays with Edit. `catalog` and
   `purchases` had a Delete before
   2026-12-24 that did nothing: `CLEARED_ACTIONS` (`split_resources.py`)
-  took those old ticks off once;
+  took those old ticks off once. **`custom_fields.update` is the one
+  that is no Delete** (owner, 2026-12-29: the platform turns it on while
+  it sets a store up, then off): nobody held it when it came, not even
+  who made such lines with `chart_of_accounts.update` before;
 - the store page's Roles tab → Admin (`GET` / `PUT
   /superadmin/stores/{id}/admin-role`, `sa_store_permissions`,
   audited `update_store_admin_role`) turns any box of an open area on
@@ -201,9 +206,24 @@ sake"). Two exceptions to the rule above, both in `admin_modules`:
   never held, whatever is saved, and comes back with the module. No
   store login, its Admin included, reads or writes it. Because a role
   grid offers only the Admin's boxes, a box the Admin lacks is a box
-  no role at that store can be given. Tests:
+  no role at that store can be given. **One that starts off
+  (`ADMIN_OFF_BY_DEFAULT`) also opens nothing for who was given it
+  before**: `resolve_grants` answers it only while the store's Admin
+  holds it (`_while_the_admin_holds`; owner, 2026-12-29: on while a
+  store is set up, then off). What is saved stays, and works again when
+  the platform turns the Admin's box on; the Roles pages draw and count a
+  role less what its Admin lacks (`onlyAllowed`). Tests:
   `tests/Modules/DayClose/test_department_delete.py`,
   `tests/Core/test_retail_delete_box.py`.
+
+**Money services switched off close their boxes for everybody at the
+store**, not for its Admin alone (owner, 2026-12-30: two modules): their
+routes ask the box and not the switch, so `resolve_grants` takes those
+boxes away while it is off (`closed_money_services`), the way it does
+one its Admin lacks. The role keeps what it says, and it works again with
+the switch. When the switches cannot be read, none of them is shut.
+Test: `test_an_employees_msb_boxes_follow_money_services`
+(`tests/Modules/RetailPL/test_expense_boxes.py`).
 
 **Seed once.** `api.Core.Boot.seed_new_resources` adds a later
 resource's default rows ONCE per database and records it in
@@ -241,10 +261,10 @@ Per-user overlay contract (R-1):
   resolution as `permissions_for`) and the shell adopts it on load
   (`syncPermissions`), for changes that do not revoke (a
   store-role edit for a role the person is not in, say).
-- Dashboard summary blocks are permission-gated per resource
-  (`_admin_summary` / `_employee_summary`) — an overlay that
-  denies e.g. `day_close.read` removes the numbers from the
-  landing payload itself, not just the UI.
+- Dashboard cards are permission-gated per resource (`_summary` in
+  the Dashboard controller) — an overlay that denies e.g.
+  `day_close.read` removes the numbers from the landing payload
+  itself, not just the UI.
 
 Legacy compatibility: a lone `__override_active__` sentinel row
 (the old all-off save format) still means zero access; old
@@ -299,11 +319,14 @@ area or on the login's role:
 | Box | Actions | Gates | Came from |
 |---|---|---|---|
 | `departments` | create, update, delete | add and import (create), edit (update), delete departments | Day close Edit |
-| `chart_of_accounts` | update, delete | Chart of accounts page and its lines | Day close Edit |
+| `chart_of_accounts` | update, delete | Chart of accounts: Departments and Payment types | Day close Edit |
+| `custom_fields` | update, delete | Chart of accounts: Custom fields (the Daily book's own lines) | Chart of accounts Edit (nobody keeps it), 2026-12-29 |
 | `fuel_setup` | update, delete | fuel grades | Day close Edit |
 | `fuel` | read, update | the Fuel page's day: gallons, deliveries, sticks | Daily book (View → View, Edit → Edit), 2026-12-28 |
 | `fuel_invoices` | all four | fuel invoices, payments and card fees, and the cost per gallon on the day | Daily book Edit → View, Add, Edit (View alone does not carry over, as for Purchases; nobody keeps the Delete), 2026-12-28 |
-| `retail_pl` | delete | delete an amount typed on the Retail P&L (typing it is `monthly.update`) | P&L Edit (nobody keeps it) |
+| `retail_pl` | read, update | the Retail P&L; change a month's figure on it | Monthly P&L (View → View, Edit → Edit), 2026-12-30 |
+| `expenses` | all four | the Retail Daily book's Expenses tab: expenses and other income | Monthly P&L (View → View, Edit → Add and Edit); Delete from `retail_pl`'s old Delete (a typed amount's), 2026-12-30 |
+| `expense_categories` | update, delete | Chart of accounts: Expense categories, the names an expense or a bank row can have | Monthly P&L Edit → Edit (nobody keeps the Delete), 2026-12-30 |
 | `register_connection` | update | connect code, upload keys | Day close Edit |
 | `tv_display` | read, update | the TV display pages | Store settings |
 | `money_services` | read, update | Store settings → Money services (companies and what each handles, transfer countries, federal tax rate, transfer receipt); the store-info PUT asks `money_services.update` when it changes one of those fields | Store settings (View → View, Edit → Edit) |
@@ -311,8 +334,8 @@ area or on the login's role:
 | `payroll` | update | payroll history, edits, planned shifts, paystubs, passkeys | Time clock Edit |
 | `billing` | update | subscription, add-ons, referral code | role admin |
 | `support_tickets` | create, read, update | file / follow / reply (create, read), status (update) | everyone; status was role admin |
-| `dashboard` | read | "my day" on the dashboard: today's register, transfers | every employee (role name) |
-| `dashboard_overview` | read | the store's numbers on the dashboard: the month, bank, batches | role admin |
+| `dashboard` | read | "my day" on the Dashboard: today's register, today's transfers | every employee (role name) |
+| `dashboard_overview` | read | the store's numbers on the Dashboard: totals of sales, transfers, who is clocked in | role admin |
 | `purchases` | create, read, update, delete | purchase invoices (vendor costs) | Price book Add / Edit (View alone does not carry over: the owner closed vendor costs to cashiers, 2026-12-08) |
 | `purchases_verify` | update | verify a purchase invoice, on top of `purchases` Add / Edit: its goods, costs and money count from then on. It adds the invoice's new items to the price book too, without the Price book's Edit | new (2026-12-26): the Admin's until ticked for others |
 
@@ -321,9 +344,16 @@ area or on the login's role:
 naam kuch bhi ho. warna faida kya"). No store route, page, sidebar
 link or email alert asks `role == "admin"` / `"employee"` to decide
 who may see or do something:
-- the dashboard's view is `dashboard_overview` or `dashboard` (either
-  opens `/dashboard`); each block inside asks its own box (batches:
-  `batches.read`, purchases: `purchases.read`);
+- there is ONE Dashboard (owner, 2026-12-30): `dashboard` or
+  `dashboard_overview` opens it, and each card inside asks its own box
+  (Monthly P&L: `monthly.read`, Retail P&L: `retail_pl.read`, batches:
+  `batches.read`, purchases:
+  `purchases.read`, bank: `bank_sync.read`), whichever of the two the
+  person holds; a total made of what every employee reads (transfers,
+  Daily book, time clock) asks `dashboard_overview` too. The table:
+  `api/Modules/Dashboard/SCENARIOS.md`;
+- the Reports group is in the sidebar of whoever holds a page of it
+  (`monthly.read`, `reports.read`), the Admin too (2026-12-30);
 - the Employee row is edited, and reset to the defaults, by whoever
   holds Roles & access Edit, capped at what they hold and at the
   store's Admin;
@@ -361,11 +391,14 @@ and keeping platform logins off store pages. Pinned by
 - The built-in Employee row is edited only by a store Admin holding
   `roles.update` (never the row a caller is in).
 - The Admin's Retail setup boxes follow their switch
-  (`admin_modules.RESOURCE_MODULE`): Departments and Register
-  connection with Day close, Chart of accounts with
-  `register_day_book`, the three Fuel areas with `fuel_book`. A route checks
-  its switch BEFORE the box, so a store without it answers 404 /
-  409 ("turn it on"), never a confusing 403.
+  (`admin_modules.RESOURCE_MODULE`): Departments, Register connection,
+  Chart of accounts, Custom fields (once it is turned on), Expenses,
+  Expense categories and the Retail P&L with Day close, the three Fuel
+  areas with `fuel_book`. The Monthly P&L's three (`monthly`,
+  `month_close`, `profit_split`) and Returned checks follow
+  `module_money_services` (owner, 2026-12-30). The Chart of accounts'
+  own routes also need `register_day_book`, checked BEFORE the box, so a
+  store without it answers 404 ("turn it on"), never a confusing 403.
 - There is no store-side "sign in as an employee", ever (owner,
   2026-12-04); only the platform's Sign in as exists.
 - Pinned by `tests/Core/test_store_permission_boxes.py`.
@@ -674,8 +707,9 @@ tests: `tests/Modules/Admin/test_employee_accountant_roles.py`.
   from signup and the superadmin's Add store).
 - **The one-time move** (boot, marker `store_roles:employee_accountant`):
   Employee = what the store's Employee row gave; Accountant =
-  `reports.read` + `monthly.read`. Every employee who followed the
-  row gets Employee; every `accountant` login becomes an `employee`
+  `reports.read` + `monthly.read`, and since 2026-12-30 what came out
+  of the Monthly P&L's View (`retail_pl.read`, `expenses.read`). Every
+  employee who followed the row gets Employee; every `accountant` login becomes an `employee`
   login holding Accountant. Custom access stays as it was. Nobody's
   boxes change and no session is revoked: an accountant's old token
   gets one 401 and the silent refresh mints the new role. A store
@@ -708,7 +742,8 @@ EVERY route, revoke, store isolation, rank rule) and
 `frontend/src/lib/accountant.test.tsx`.
 
 - **Lock 1 — fixed grants.** `FIXED_ROLE_GRANTS["accountant"]` =
-  `reports.read` + `monthly.read` (the tax pack is behind
+  `reports.read`, `monthly.read`, `retail_pl.read` and
+  `expenses.read` (the tax pack is behind
   `reports.read`). `resolve_grants`, `_resolve_grants` and
   `resolve_user_grants` answer a fixed role BEFORE reading Casbin,
   so no store override and no per-user overlay can widen it. The

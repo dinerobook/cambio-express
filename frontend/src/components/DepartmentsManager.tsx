@@ -12,13 +12,14 @@ import { canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { formatDate } from "../lib/datetime";
 import {
-  Button, ButtonLink, ConfirmDelete, DataTable, EmptyState, ErrorState,
-  InfoTip, Input, Loading, Pill, RowActions, Section, Select,
+  Button, ButtonLink, Card, ConfirmDelete, DataTable, EmptyState, ErrorState,
+  Field, InfoTip, Input, Loading, PageHeader, Pill, RowActions, Select,
   type DataColumn,
 } from "./ui";
 import styles from "./DepartmentsManager.module.css";
 import { DepartmentImportModal } from "./DepartmentImportModal";
 import { DepartmentModal } from "./DepartmentModal";
+import { PageCrumbs } from "./PageCrumbs";
 import { DepartmentsToAnswer } from "./DepartmentsToAnswer";
 import { REGISTER_DAY_FLAG } from "./navConfig";
 import { MERCHANDISE, NONE, lineNaming } from "../lib/storeBookLines";
@@ -51,6 +52,7 @@ function posSortValue(d: Department): number {
 
 type SortKey = "pos" | "name" | "type";
 
+/** The page: header, what waits for an answer, list. */
 export default function DepartmentsManager() {
   useT(); // re-render on a language switch
   const departments = useDepartments();
@@ -201,22 +203,22 @@ export default function DepartmentsManager() {
   const empty = all != null && all.length === 0;
   const waiting = (all ?? []).filter((d) => d.waiting).length;
 
+  const importButton = (
+    <Button tone="secondary" perm={ADD_PERM} onClick={() => setImporting(true)}>
+      {t("deptImport.open")}
+    </Button>
+  );
+  const add = (
+    <Button perm={ADD_PERM} onClick={() => setAdding(true)}>{t("dept.add")}</Button>
+  );
+
   return (
-    <Section
-      actions={
-        <div className={styles.actions}>
-          <Button
-            size="sm" tone="secondary" perm={ADD_PERM}
-            onClick={() => setImporting(true)}
-          >
-            {t("deptImport.open")}
-          </Button>
-          <Button size="sm" perm={ADD_PERM} onClick={() => setAdding(true)}>
-            {t("dept.add")}
-          </Button>
-        </div>
-      }
-    >
+    <>
+      <PageCrumbs />
+      <PageHeader
+        title={t("dept.title")} tip={t("dept.tip")}
+        actions={canAdd && <>{importButton}{add}</>}
+      />
       {missing.length > 0 && (
         <MissingNumbers
           numbers={missing}
@@ -249,49 +251,43 @@ export default function DepartmentsManager() {
       {/* No ready-made list to pick from (owner, 2026-12-16): a new
           store adds its own departments or imports them. */}
       {empty && (
-        <EmptyState
-          title={t("dept.empty")}
-          body={t("dept.emptyBody")}
-          cta={
-            <div className={styles.actions}>
-              <Button size="lg" perm={ADD_PERM} onClick={() => setAdding(true)}>
-                {t("dept.add")}
-              </Button>
-              <Button
-                size="lg" tone="secondary" perm={ADD_PERM}
-                onClick={() => setImporting(true)}
-              >
-                {t("deptImport.open")}
-              </Button>
-            </div>
-          }
-        />
+        <Card>
+          <EmptyState
+            title={t("dept.empty")}
+            body={t("dept.emptyBody")}
+            cta={canAdd && <>{add}{importButton}</>}
+          />
+        </Card>
       )}
       {all != null && !empty && (
-        <>
-          <div className="ds-filter-bar">
-            <Input
-              type="search"
-              value={query}
-              aria-label={t("dept.search")}
-              placeholder={t("dept.searchPlaceholder")}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <Select
-              aria-label={t("dept.typeFilter")}
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-            >
-              <option value="">{t("dept.allTypes")}</option>
-              {(groups ?? []).map((g) => (
-                <option key={g.key} value={g.key}>{groupName(g)}</option>
-              ))}
-            </Select>
-            <span className={`ds-filter-bar__end ${styles.count}`}>
-              {tn("dept.count", rows?.length ?? 0, fmtNumber)}
-            </span>
-          </div>
+        <Card>
           <DataTable
+            toolbar={
+              <>
+                <Field label={t("posTx.search")}>
+                  <Input
+                    type="search"
+                    value={query}
+                    placeholder={t("dept.searchPlaceholder")}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </Field>
+                <Field label={t("dept.colType")}>
+                  <Select
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value)}
+                  >
+                    <option value="">{t("pb.all")}</option>
+                    {(groups ?? []).map((g) => (
+                      <option key={g.key} value={g.key}>{groupName(g)}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <span className={`ds-filter-bar__end ${styles.count}`}>
+                  {tn("dept.count", rows?.length ?? 0, fmtNumber)}
+                </span>
+              </>
+            }
             columns={columns}
             rows={rows}
             rowKey={(d) => d.id}
@@ -305,7 +301,7 @@ export default function DepartmentsManager() {
               onSort: (key, direction) => setSort({ key: key as SortKey, direction }),
             }}
           />
-        </>
+        </Card>
       )}
       <DepartmentModal
         open={adding || editing != null}
@@ -332,7 +328,7 @@ export default function DepartmentsManager() {
         onDone={refresh}
         onClose={() => setDeleting(null)}
       />
-    </Section>
+    </>
   );
 }
 

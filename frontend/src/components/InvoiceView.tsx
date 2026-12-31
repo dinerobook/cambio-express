@@ -2,7 +2,8 @@ import type { InvoiceDetail } from "../api/catalog";
 import { formatDate, formatDateTime } from "../lib/datetime";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  isCharge, isNew, lineAmount, lineFromDetail, type LineDraft,
+  costOfOne, isCharge, isNew, isStoreUse, lineAmount, lineFromDetail,
+  type LineDraft,
 } from "../lib/invoiceLines";
 import { paidWord } from "../lib/invoicePayment";
 import {
@@ -17,12 +18,16 @@ import { t, tn, useT } from "../i18n";
 
 const howMany = (line: LineDraft) => {
   const many = Number(line.quantity) || 0;
-  if (isCharge(line)) return fmtQuantity(many);
+  if (isCharge(line) && !line.storeUse) return fmtQuantity(many);
   if (line.unit === "each") return tn("invForm.nPieces", many, fmtQuantity);
   const size = Number(line.caseSize) || 0;
   return size > 0 ? tn("bought.cases", many, fmtQuantity, { units: fmtNumber(size) })
     : tn("invForm.nCases", many, fmtQuantity);
 };
+
+const money = (amount: number | null) => (
+  <span className="ds-mono">{amount == null ? "—" : fmtMoney2(amount)}</span>
+);
 
 export function InvoiceView({ invoice }: { invoice: InvoiceDetail }) {
   useT(); // re-render on a language switch
@@ -35,18 +40,28 @@ export function InvoiceView({ invoice }: { invoice: InvoiceDetail }) {
           <strong>{line.name || line.code}</strong>
           {line.name && line.code && <span className="ds-mono ds-muted">{line.code}</span>}
           {isNew(line) && <Pill tone="warning">{t("invForm.newItem")}</Pill>}
+          {isStoreUse(line) && <Pill tone="info">{t("invForm.storeUse")}</Pill>}
           {line.sentBack && <Pill tone="warning">{t("bought.sentBack")}</Pill>}
         </span>
       ),
     },
     { key: "quantity", header: t("invForm.quantity"), render: howMany },
     {
-      key: "cost", header: t("invForm.cost"), align: "right",
-      render: (line) => <span className="ds-mono">{fmtMoney2(line.cost)}</span>,
+      key: "case", header: t("pb.caseCost"), align: "right",
+      render: (line) => money(isCharge(line) || line.unit === "each" ? null : line.cost),
+    },
+    // One item's, or the whole case's: as the paper has it.
+    ...(lines.some((line) => line.discount > 0) ? [{
+      key: "discount", header: t("invForm.discount"), align: "right" as const,
+      render: (line: LineDraft) => money(line.discount || null),
+    }] : []),
+    {
+      key: "unit", header: t("item.costOfOne"), align: "right",
+      render: (line) => money(isCharge(line) ? null : costOfOne(line)),
     },
     {
       key: "total", header: t("invForm.total"), align: "right",
-      render: (line) => <span className="ds-mono">{fmtMoney2(lineAmount(line))}</span>,
+      render: (line) => money(lineAmount(line)),
     },
   ];
   return (

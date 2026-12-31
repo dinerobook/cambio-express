@@ -56,24 +56,24 @@ def _ready(slug):
     sid = _store(slug)
     reg, _plus, _sup = _grades(sid)
     _places(sid)
-    _cards(sid, D, {"1": 100_000, "3": 48_699, "4": 85_740, "202": 97_223, "203": 31_849})
+    _cards(sid, D, {"1": 100_000, "3": 48_500, "4": 85_500, "202": 97_000, "203": 31_800})
     return sid, reg
 
 
 def test_the_jobber_holds_every_card_inside_and_at_the_pump():
     with db_session():
         sid, reg = _ready("fp-cards")
-        _invoice(sid, reg)                      # 21,209.70
+        _invoice(sid, reg)                      # 21,232.50
         o = open_items(db.session, sid)
         rows = {(r.code, r.name): r.gross_cents for r in o.cards}
         # Cash (1) is the drawer's, never the jobber's.
         assert rows == {
-            ("3", "Credit"): 48_699, ("4", "Debit"): 85_740,
-            ("202", "Out side credit"): 97_223, ("203", "Out side debit"): 31_849,
+            ("3", "Credit"): 48_500, ("4", "Debit"): 85_500,
+            ("202", "Out side credit"): 97_000, ("203", "Out side debit"): 31_800,
         }
-        assert o.invoices_cents == 2_120_970
-        assert o.cards_cents == 48_699 + 85_740 + 97_223 + 31_849
-        assert o.due_cents == 2_120_970 - o.cards_cents
+        assert o.invoices_cents == 2_123_250
+        assert o.cards_cents == 48_500 + 85_500 + 97_000 + 31_800
+        assert o.due_cents == 2_123_250 - o.cards_cents
 
 
 def test_ready_made_card_numbers_are_the_jobbers():
@@ -85,8 +85,8 @@ def test_ready_made_card_numbers_are_the_jobbers():
     from api.Modules.StoreBook.Services.payment_types import (
         delete_payment_type,
     )
-    sent = {"1": 100_000, "3": 48_699, "4": 85_740, "8": 700,
-            "202": 97_223, "203": 31_849}
+    sent = {"1": 100_000, "3": 48_500, "4": 85_500, "8": 700,
+            "202": 97_000, "203": 31_800}
     with db_session():
         sid, other = _store("fp-ready"), _store("fp-ready-changed")
         no_feed = _store("fp-ready-no-feed")
@@ -99,8 +99,8 @@ def test_ready_made_card_numbers_are_the_jobbers():
         _cards(sid, D, sent)
         assert {(r.code, r.name, r.gross_cents)
                 for r in open_items(db.session, sid).cards} == {
-            ("3", "Credit card", 48_699), ("4", "Debit card", 85_740),
-            ("202", "Pump credit", 97_223), ("203", "Pump debit", 31_849),
+            ("3", "Credit card", 48_500), ("4", "Debit card", 85_500),
+            ("202", "Pump credit", 97_000), ("203", "Pump debit", 31_800),
         }
         # Made cash, or deleted: not the jobber's.
         save_payment_types(db.session, other, [
@@ -119,7 +119,7 @@ def test_a_fee_takes_off_the_card_money_and_a_fee_of_its_own_adds():
         db.session.commit()
         o = open_items(db.session, sid)
         credit = next(r for r in o.cards if r.code == "3")
-        assert (credit.gross_cents, credit.fee_cents, credit.net_cents) == (48_699, 1_200, 47_499)
+        assert (credit.gross_cents, credit.fee_cents, credit.net_cents) == (48_500, 1_200, 47_300)
         assert o.fees_cents == 3_200
         assert o.due_cents == -o.cards_cents + 3_200
         # 0 takes the fee off.
@@ -142,11 +142,11 @@ def test_a_payment_settles_what_it_ticks_and_undoing_it_opens_them():
         fee = add_own_fee(db.session, sid, D, 3_200, "", user_id=None)
         db.session.commit()
         payment = create_payment(db.session, sid, {
-            "pay_date": D, "payee": "SC Fuels", "ref_no": "1001", "bank": "Sunflower",
+            "pay_date": D, "payee": "Acme Fuel", "ref_no": "1001", "bank": "Example Bank",
             "invoice_ids": [inv.id], "cards": [{"day": D, "code": "202"}], "fee_ids": [fee.id],
         }, user_id=None)
         db.session.commit()
-        assert payment.amount_cents == 2_120_970 - 97_223 + 3_200
+        assert payment.amount_cents == 2_123_250 - 97_000 + 3_200
         o = open_items(db.session, sid)
         assert o.invoices == [] and o.fees == []
         assert "202" not in {r.code for r in o.cards}
@@ -175,30 +175,30 @@ def test_the_routes(client, test_store_id):
     with db_session():
         reg, _p, _s = _grades(test_store_id)
         _places(test_store_id)
-        _cards(test_store_id, D, {"3": 48_699, "202": 97_223})
+        _cards(test_store_id, D, {"3": 48_500, "202": 97_000})
         inv = _invoice(test_store_id, reg)
         inv_id = inv.id
     h = _h(login_admin(client, test_store_id))
     body = client.get("/api/v2/fuel/payments/open", headers=h).json()
-    assert body["due_cents"] == 2_120_970 - 48_699 - 97_223
+    assert body["due_cents"] == 2_123_250 - 48_500 - 97_000
     assert [c["name"] for c in body["cards"]] == ["Credit", "Out side credit"]
 
     r = client.put("/api/v2/fuel/payments/card-fee", headers=h,
                    json={"day": D.isoformat(), "code": "3", "fee_cents": 100})
-    assert r.status_code == 200 and r.json()["cards_cents"] == 48_599 + 97_223
+    assert r.status_code == 200 and r.json()["cards_cents"] == 48_400 + 97_000
     r = client.post("/api/v2/fuel/payments/fees", headers=h,
                     json={"day": D.isoformat(), "fee_cents": 3_200, "note": "Monthly"})
     assert r.status_code == 201
     fee_id = r.json()["fees"][0]["id"]
 
     made = client.post("/api/v2/fuel/payments", headers=h, json={
-        "pay_date": D.isoformat(), "payee": "SC Fuels", "ref_no": "1001",
+        "pay_date": D.isoformat(), "payee": "Acme Fuel", "ref_no": "1001",
         "invoice_ids": [inv_id], "cards": [{"day": D.isoformat(), "code": "3"}],
         "fee_ids": [fee_id],
     })
     assert made.status_code == 201, made.text
     pay = made.json()["payment"]
-    assert pay["amount_cents"] == 2_120_970 - 48_599 + 3_200
+    assert pay["amount_cents"] == 2_123_250 - 48_400 + 3_200
     assert (pay["invoice_count"], pay["card_count"], pay["fee_count"]) == (1, 1, 1)
     listed = client.get("/api/v2/fuel/payments", headers=h).json()
     assert listed["total"] == 1

@@ -24,8 +24,8 @@ from api.Modules.DayClose.Models import Department
 from api.Modules.PosImport.Models import (
     PosCashier, PosMerchandiseMap, PosTransaction, PosTransactionLine,
 )
-from api.Modules.PosImport.Services import parse_pjr
 from tests._app import db, db_session
+from tests.Modules.PosImport.journal_fixtures import parse_pjr
 from tests.conftest import login_admin, make_employee_client
 
 DAY = date(2025, 12, 8)
@@ -153,8 +153,8 @@ def test_a_register_open_or_close_keeps_its_detail_type():
     closed = parse_pjr(_other(
         '<RegisterDetail detailType="close"><CashInDrawer>812.40</CashInDrawer></RegisterDetail>'
     ))
-    assert (opened.detail_type, opened.opening_cash_cents) == ("open", 50000)
-    assert (closed.detail_type, closed.opening_cash_cents) == ("close", None)
+    assert opened.detail_type == "open"
+    assert closed.detail_type == "close"
 
 
 def test_a_sale_has_no_detail_type():

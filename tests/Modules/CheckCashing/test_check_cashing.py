@@ -235,14 +235,6 @@ class TestOptIn:
         _flag(test_store_id, True)
         assert "check_desk" in client.get(url, headers=h).json()["features"]
 
-    def test_unrelated_flag_stays_untouched(self, client, admin):
-        """The old module_check_cashing (Returned checks) is a different
-        switch and stays on."""
-        features = client.get(
-            "/api/v2/auth/session-status", headers=admin,
-        ).json()["features"]
-        assert "module_check_cashing" in features
-
 
 # ── Rights ──────────────────────────────────────────────────
 

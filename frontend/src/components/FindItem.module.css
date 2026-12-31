@@ -1,0 +1,36 @@
+/* The box that finds an item (FindItem.tsx). */
+
+.box {
+  position: relative;
+  display: block;
+}
+
+.box > svg {
+  position: absolute;
+  left: 0.85rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--db-text-muted);
+  pointer-events: none;
+}
+
+.box :global(.ds-input) {
+  padding-left: 2.8rem;
+  text-overflow: ellipsis;
+}
+
+/* The one box a page starts at: large, easy to hit and to read. The
+   page may say its own edge (goods that go back are amber). */
+.box.big :global(.ds-input.ds-input) {
+  min-height: 3.5rem;
+  border: 2px solid var(--find-edge, var(--db-neon-glow-40));
+  font-size: 1.1rem;
+}
+
+.box.big :global(.ds-input.ds-input):focus {
+  border-color: var(--find-edge-on, var(--db-accent));
+}
+
+.bigButton {
+  min-height: 3.5rem !important; /* as tall as its box */
+}

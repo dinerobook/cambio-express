@@ -1,9 +1,8 @@
-import type {
-  ItemUpdate, ItemWrite, PriceBookItem, ScanLookup,
-} from "../api/catalog";
+import type { ItemUpdate, ItemWrite, PriceBookItem } from "../api/catalog";
 import { cents, costFromCase } from "./itemPrice";
 
-// What the item page's boxes hold, and the way there and back. A box
+// What the boxes of an item hold (its page, the Add item popup), and the
+// way to its page and back. A box
 // for a number a person may leave empty is text; money boxes hold
 // numbers (<MoneyInput>: 0 is an empty box). "" on a register box
 // means "the same as the department".
@@ -65,17 +64,15 @@ export interface ItemDraft {
   /** What that one costs; 0 when the page does not know. */
   packCost: number;
   packUnits: string;
+  /** A new item: how many there are now, its first count. "" = not
+   *  counted. */
+  inStock: string;
 }
 
-/** What the page before the item page hands it (router state). */
+/** What the page before an item's page hands it (router state). */
 export interface ItemArrival {
-  /** What the scanned code is, for a new item. */
-  scan?: ScanLookup;
   /** The scan found this item. */
   found?: boolean;
-  /** Boxes a new item starts with: the category or price group it is
-   *  added from. */
-  start?: Partial<ItemDraft>;
   /** The page to go back to; the Price book when it is not said. */
   back?: string;
 }
@@ -94,6 +91,7 @@ export const EMPTY_ITEM: ItemDraft = {
   quantityAllowed: true, quantityRequired: false,
   linkedId: null, linkedName: "", forSale: true,
   stockMin: "", packId: null, packName: "", packCost: 0, packUnits: "",
+  inStock: "",
 };
 
 const id = (n: number | null) => (n == null ? "" : String(n));
@@ -143,6 +141,7 @@ export function draftOf(item: PriceBookItem): ItemDraft {
     packName: item.pack_of_name,
     packCost: 0,
     packUnits: id(item.pack_units),
+    inStock: "",
   };
 }
 
@@ -200,7 +199,7 @@ export function withChange(d: ItemDraft, change: Partial<ItemDraft>): ItemDraft 
 export function repeatOf(last: ItemDraft): ItemDraft {
   return {
     ...last, code: "", name: "", receiptName: "", itemNumber: "",
-    packId: null, packName: "", packCost: 0, packUnits: "",
+    packId: null, packName: "", packCost: 0, packUnits: "", inStock: "",
     ...(last.packId == null ? {
       costFrom: {
         own: last.cost, typed: last.costFrom.typed, lastCost: true, lastCase: CASE_BOXES,
@@ -246,7 +245,12 @@ export function changesOf(
   return changes as ItemUpdate;
 }
 
-/** What the server is sent for a new item: everything. */
+/** The first count of a new item; null = nobody counted it. A carton has
+ *  none: what it holds is counted. */
+export const firstCount = (d: ItemDraft): number | null =>
+  (d.packId != null || d.inStock === "" ? null : Number(d.inStock));
+
+/** What the server is sent for an item: everything but its count. */
 export function bodyOf(d: ItemDraft, wholeGroup = false): ItemWrite {
   return {
     pos_code: d.code.trim(),

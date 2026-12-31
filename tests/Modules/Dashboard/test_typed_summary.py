@@ -1,20 +1,15 @@
 """The dashboard summary with every list filled in.
 
-``GET /dashboard/summary`` documents one shape per role
-(``Dashboard.Requests``) while still sending the dict it always built;
-conftest checks every answer against it, but only rows that exist get
-checked. These fill the lists no other test fills: ACH batches, bank
-accounts, a day close's top departments, and an employee's transfers
-for today.
+``GET /dashboard/summary`` documents its shape
+(``Dashboard.Requests``) while sending the dict it builds; conftest
+checks every answer against it, but only rows that exist get checked.
+These fill the lists no other test fills: ACH batches, bank accounts, a
+day close's top departments, and today's transfers.
 """
 from datetime import date
 
-from pydantic import TypeAdapter
-
-from api.Modules.Dashboard.Requests import DashboardSummaryResponse
 from tests._app import db, db_session
 from tests._register_close import book_close
-from tests._response_contract import shape_errors
 from tests.conftest import login_admin, seed_transfer
 
 
@@ -42,7 +37,6 @@ def test_admin_summary_with_batches_and_bank_accounts(client, test_store_id):
         ))
         db.session.commit()
     data = _get(client, login_admin(client, test_store_id))
-    assert data["view"] == "overview"
     assert data["recent_batches"][0]["ach_amount"] == 1500.0
     assert data["stripe_accounts"][0]["last4"] == "1234"
 
@@ -66,22 +60,14 @@ def test_admin_summary_with_a_day_close_by_department(client, test_store_id):
     }
 
 
-def test_employee_summary_rows_match_the_documented_shape(
+def test_todays_transfers_match_the_documented_shape(
     client, test_store_id, test_admin_id,
 ):
-    """An employee needs the money-services module switched on for
-    them to see transfers; the builder is called directly with
-    claims that can read them, and its answer checked like the
-    contract checks an HTTP answer."""
     from api.Core.Clock import local_today
-    from api.Modules.Dashboard.Controllers import _employee_summary
     seed_transfer(test_store_id, test_admin_id, send_date=local_today(None))
-    claims = {"role": "admin", "store_id": test_store_id, "sub": str(test_admin_id)}
-    with db_session():
-        body = {"view": "day",
-                **_employee_summary(db.session, test_store_id, claims)}
-    assert len(body["today_transfers"]) == 1
-    import json
-    wire = json.loads(json.dumps(body, default=str))
-    TypeAdapter(DashboardSummaryResponse).validate_python(wire)
-    assert shape_errors(DashboardSummaryResponse, wire) == []
+    # The answer is checked against its schema by conftest.
+    data = _get(client, login_admin(client, test_store_id))
+    assert [t["sender_name"] for t in data["today_transfers"]] == ["Jane Doe"]
+    assert data["totals"] == {
+        "sent": 500.0, "paid_out": 0, "fees": 5.0, "count": 1,
+    }

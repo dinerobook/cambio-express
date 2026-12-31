@@ -81,7 +81,7 @@ describe("Item movement", () => {
     expect(await screen.findByText("No movement in this range")).toBeInTheDocument();
   });
 
-  it("opens the Items view on the row's scan code, same dates", async () => {
+  it("opens the Items view on the row's UPC, same dates", async () => {
     mockFetch({ "GET /api/v2/posimport/item-movement": { body: body() } });
     renderMovement("/store-reports/item-movement?start=2026-10-01&end=2026-10-07");
     await screen.findByText("Coke 20oz");
@@ -129,7 +129,7 @@ describe("Item movement", () => {
     expect(await screen.findByText("no está en la lista de precios")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Movimiento de artículos/ })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent))
-      .toEqual(expect.arrayContaining(["Código de barras", "Dólares", "Precio promedio"]));
+      .toEqual(expect.arrayContaining(["UPC", "Dólares", "Precio promedio"]));
     expect(englishLeftovers(document.body, ["move.", "posTx."])).toEqual([]);
   });
 });

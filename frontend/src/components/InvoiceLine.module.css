@@ -1,0 +1,261 @@
+/* One line of a purchase invoice (InvoiceLine.tsx): who it is, what the
+   paper says it cost, what the customer pays. Its own list decides by its
+   width, not the window's, how many boxes stand beside each other
+   (`.lines` in InvoiceLines.module.css is the container). */
+
+.line {
+  /* A line out of sight costs nothing, however long the invoice is. That
+     cuts off what stands outside it, so the edges leave room for the ring
+     around a box. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 17rem;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-lg);
+  background: var(--db-surface-2);
+  /* A line scrolled to stands clear of the bar with the totals. */
+  scroll-margin-bottom: 9rem;
+}
+
+.line + .line {
+  margin-top: 0.75rem;
+}
+
+/* Two names of one motion: the same line scanned again shows it again. */
+.line[data-flash="0"] { animation: landed-a 200ms ease-out 3 alternate; }
+.line[data-flash="1"] { animation: landed-b 200ms ease-out 3 alternate; }
+
+@keyframes landed-a { from { background-color: var(--db-neon-glow-25); } }
+@keyframes landed-b { from { background-color: var(--db-neon-glow-25); } }
+
+.line[data-new] {
+  padding-left: calc(1rem - 3px);
+  border-color: var(--db-tone-warning-border);
+  border-left: 4px solid var(--db-warning);
+  background: var(--db-tone-warning-bg);
+}
+
+/* ── Who it is ── */
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.who {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.who > :global(.ds-field) {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+.name {
+  color: var(--db-text);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.code {
+  color: var(--db-text-muted);
+  font-family: var(--db-font-mono);
+  font-size: 0.92rem;
+}
+
+.back {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+}
+
+.back > button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--db-text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.remove {
+  flex: none;
+  min-height: 2.75rem;
+  padding-inline: 0.6rem !important;
+}
+
+/* ── The boxes ── */
+
+.boxes {
+  display: grid;
+  grid-template-columns: 8.75rem repeat(5, minmax(0, 1fr));
+  gap: 0.7rem;
+  align-items: start;
+}
+
+/* Bought by the piece there is no case to count: what comes after it
+   stands where it stands on every other line. */
+.boxes[data-no-case] > .cost {
+  grid-column: 4;
+}
+
+.boxes[data-no-case] > .total {
+  grid-column: 6;
+}
+
+/* Over the kit's own size and place of the text. */
+.number.number {
+  font-family: var(--db-font-mono);
+  text-align: right;
+}
+
+.boxes :global(.ds-select) {
+  padding-inline: 0.6rem 1.6rem !important;
+}
+
+/* ── What it says ── */
+
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1rem;
+  margin: 0.6rem 0 0;
+  color: var(--db-text-muted);
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+
+.reading strong {
+  color: var(--db-text);
+}
+
+.up {
+  color: var(--db-warning);
+  font-weight: 600;
+}
+
+.down {
+  color: var(--db-accent);
+  font-weight: 600;
+}
+
+.reading .loss {
+  color: var(--db-negative);
+}
+
+/* ── What the customer pays ── */
+
+.sells {
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--db-border);
+}
+
+.band {
+  margin: 0 0 0.5rem;
+  color: var(--db-text-muted);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+/* The two boxes that decide what the store earns. */
+.key :global(.ds-money:not(.ds-money--invalid, .ds-money--disabled)) {
+  border-color: var(--db-accent) !important;
+}
+
+.department {
+  grid-column: span 2;
+}
+
+/* Level with the boxes, whose names stand above them. */
+.makes {
+  grid-column: span 2;
+  min-height: 2.75rem;
+  margin: 1.55rem 0 0;
+}
+
+.sells .boxes > .makes:nth-child(3) {
+  grid-column: span 4;
+}
+
+.keep {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+@container (max-width: 47rem) {
+  .boxes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .boxes[data-no-case] > .cost {
+    grid-column: 1;
+  }
+
+  .boxes[data-no-case] > .total {
+    grid-column: 3;
+  }
+
+  .department {
+    grid-column: 1 / -1;
+  }
+
+  .makes,
+  .sells .boxes > .makes:nth-child(3) {
+    grid-column: 1 / -1;
+    min-height: 0;
+    margin: 0;
+  }
+
+  .line {
+    contain-intrinsic-size: auto 24rem;
+  }
+}
+
+@container (max-width: 30rem) {
+  .line {
+    padding: 0.75rem 0.75rem 0.9rem;
+    contain-intrinsic-size: auto 33rem;
+  }
+
+  .line[data-new] {
+    padding-left: calc(0.75rem - 3px);
+  }
+
+  /* A name on two lines (Spanish) keeps its box level with the next
+     one's; a box with an error under it starts where the row does. */
+  .boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .boxes:has(:global(.ds-field__error)) {
+    align-items: start;
+  }
+
+  .boxes[data-no-case] > .cost,
+  .boxes[data-no-case] > .total {
+    grid-column: auto;
+  }
+
+  /* Five boxes: the last one takes the row. */
+  .boxes[data-no-case] > .total {
+    grid-column: 1 / -1;
+  }
+}

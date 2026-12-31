@@ -30,6 +30,9 @@ Mounts at `/api/v2/catalog/*`:
   GET  /products/lookup?code=    what a scanned code is: this store's
                                  item and/or the shared product
                                  (fills the item form). Read-only.
+  POST /products/lookup          the same for everything scanned for one
+                                 invoice ({codes, vendor_id}). It saves
+                                 nothing: a POST for its length.
   GET  /items/{id}/purchases     every time it was bought
   POST /items/{id}/price         a price decided on Prices to check
                                  ({price}; null = the one it has stays)
@@ -58,6 +61,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator, operator_display_name
+from api.Core.Clock import utc_to_local
 from api.Core.Responses import OkResponse
 from api.Core.Database import get_db
 from api.Core.Uploads import decode_base64
@@ -83,6 +87,7 @@ from api.Modules.Catalog.Requests import (
     CategoryResponse,
     CategoryRow,
     GroupItemsRequest,
+    ItemCreateRequest,
     ItemChangeListResponse,
     ItemChangeRow,
     ItemListResponse,
@@ -91,7 +96,6 @@ from api.Modules.Catalog.Requests import (
     ItemResponse,
     ItemRow,
     ItemUpdateRequest,
-    ItemWriteRequest,
     ImportIssueExample,
     ImportIssueRow,
     ListItemsRequest,
@@ -104,6 +108,8 @@ from api.Modules.Catalog.Requests import (
     PriceGroupUpdateRequest,
     RegisterItemRow,
     ScanLookupResponse,
+    ScanLookupsRequest,
+    ScanLookupsResponse,
     UniversalProductRow,
     VendorListResponse,
     VendorResponse,
@@ -146,9 +152,12 @@ from api.Modules.Catalog.Services.modisoft_import import (
     run_import,
 )
 from api.Modules.Catalog.Services.price_checks import look_at
-from api.Modules.Catalog.Services.prices import By, changes_query
-from api.Modules.Catalog.Services.products import lookup_scan_code
+from api.Modules.Catalog.Services.prices import By, changes_query, cost_zone
+from api.Modules.Catalog.Services.items import read_names
+from api.Modules.Catalog.Services.products import lookup_scan_codes
 from api.Modules.Catalog.Services.register_items import sold_as
+from api.Modules.Catalog.Services.search import items_numbered
+from api.Modules.Catalog.Services.stock import count_new_item
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
@@ -415,9 +424,13 @@ def item_changes_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "read")
 
+    zone = cost_zone(db, sid)
+
     def row(c: PriceBookItemChange) -> ItemChangeRow:
         return ItemChangeRow(
             id=c.id, changed_at=c.changed_at.isoformat(),
+            sold_at=utc_to_local(c.changed_at, zone).isoformat()
+            if c.source == "register" else None,
             price=c.price_cents / 100.0, cost=c.cost_cents / 100.0,
             source=c.source, user_name=c.user_name,
         )
@@ -476,17 +489,19 @@ def _item_conflict(exc: CatalogConflictError) -> HTTPException:
 
 @router.post("/items", response_model=ItemResponse, status_code=201)
 def create_item_route(
-    body: ItemWriteRequest,
+    body: ItemCreateRequest,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ItemResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "update")
+    name = operator_display_name(claims)
     try:
         item = create_item(
-            db, sid, body.model_dump(),
-            by=By(name=operator_display_name(claims)),
+            db, sid, body.model_dump(exclude={"in_stock"}), by=By(name=name),
         )
+        if body.in_stock is not None:
+            count_new_item(db, item, body.in_stock, by_name=name)
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except CatalogConflictError as exc:
@@ -494,7 +509,9 @@ def create_item_route(
     audit_operator(
         db, claims, action="create_price_book_item",
         target_type="price_book_item", target_id=str(item.id),
-        summary=f"item {item.pos_code} {item.name} ${item.price:,.2f}",
+        summary=f"item {item.pos_code} {item.name} ${item.price:,.2f}" + (
+            f", {body.in_stock:g} counted" if body.in_stock is not None else ""
+        ),
     )
     db.commit()
     return ItemResponse(item=_item_row(item))
@@ -790,31 +807,75 @@ def delete_price_group_route(
 # ── Universal products + import ────────────────────────────
 
 
+def _look_up(
+    db: Session, store_id: int, codes: list[tuple[str, bool]],
+    vendor_id: int | None,
+) -> list[ScanLookupResponse]:
+    """What each code is, with whether a person typed it. As many queries
+    for a whole invoice as for one code."""
+    known = lookup_scan_codes(db, store_id, [code for code, _ in codes])
+    sales = sold_as(db, store_id, [
+        code for code, found in known.items()
+        if found.item is None and found.code.kind != "invalid"
+    ])
+    numbered = items_numbered(db, store_id, [
+        code for code, by_hand in codes if by_hand and code not in sales
+        and known[code].item is None and known[code].product is None
+    ], vendor_id)
+    read_names(db, [
+        item for item in (*(found.item for found in known.values()), *numbered.values())
+        if item is not None
+    ])
+    out = []
+    for code, by_hand in codes:
+        found = known[code]
+        item = found.item or (numbered.get(code) if by_hand else None)
+        sold = sales.get(code)
+        out.append(ScanLookupResponse(
+            code=found.code.raw, kind=found.code.kind,
+            note=found.code.note,
+            item=_item_row(item) if item is not None else None,
+            product=(
+                product_row(found.product) if found.product is not None else None
+            ),
+            register_item=RegisterItemRow(
+                name=sold.name, department_id=sold.department_id,
+                price=_dollars(sold.price_cents),
+            ) if sold is not None else None,
+        ))
+    return out
+
+
 @router.get("/products/lookup", response_model=ScanLookupResponse)
 def lookup_product_route(
     code: str = Query(..., min_length=1, max_length=64),
+    by_hand: bool = Query(
+        False, description="Typed, not scanned: it may be the vendor's own "
+                           "number for an item.",
+    ),
+    vendor_id: int | None = Query(
+        None, description="On an invoice of this vendor: a number typed by "
+                          "hand is theirs, not another vendor's.",
+    ),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ScanLookupResponse:
     sid = resolve_store_scope(claims)
     _require_picker(claims)
-    found = lookup_scan_code(db, sid, code)
-    sold = (
-        sold_as(db, sid, code)
-        if found.item is None and found.code.kind != "invalid" else None
-    )
-    return ScanLookupResponse(
-        code=found.code.raw, kind=found.code.kind,
-        note=found.code.note,
-        item=_item_row(found.item) if found.item is not None else None,
-        product=(
-            product_row(found.product) if found.product is not None else None
-        ),
-        register_item=RegisterItemRow(
-            name=sold.name, department_id=sold.department_id,
-            price=_dollars(sold.price_cents),
-        ) if sold is not None else None,
-    )
+    return _look_up(db, sid, [(code, by_hand)], vendor_id)[0]
+
+
+@router.post("/products/lookup", response_model=ScanLookupsResponse)
+def lookup_products_route(
+    body: ScanLookupsRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ScanLookupsResponse:
+    sid = resolve_store_scope(claims)
+    _require_picker(claims)
+    return ScanLookupsResponse(found=_look_up(
+        db, sid, [(one.code, one.by_hand) for one in body.codes], body.vendor_id,
+    ))
 
 
 @router.post("/import/modisoft", response_model=ModisoftImportResponse)

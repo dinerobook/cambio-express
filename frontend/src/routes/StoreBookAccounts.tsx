@@ -10,6 +10,7 @@ import { canDo } from "../lib/access";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { groupOfType } from "../lib/departmentTypes";
+import { useSessionStatus } from "../api/account";
 import { useDepartmentTypes, useMissingDepartmentNumbers } from "../api/dayclose";
 import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
@@ -18,14 +19,19 @@ import {
   usualEffect, waitingDepartments,
   type LineGroup,
 } from "../lib/storeBookLines";
+import { useAddPopup } from "../lib/useAddPopup";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   Alert, Button, ButtonLink, Card, Disclosure, EmptyState, ErrorState, Field,
-  FormActions, InfoTip, Input, PageHeader, PageShell, PageSkeleton,
-  Pill, Section, SegmentedControl, Select, TabsBar, TabsButton,
+  FormActions, Input, PageHeader, PageShell, PageSkeleton,
+  Pill, SegmentedControl, Select, TabsBar, TabsButton,
   useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { REGISTER_DAY_FLAG } from "../components/navConfig";
+import ExpenseCategories from "../components/ExpenseCategories";
+import { canNameExpenses } from "../lib/expenses";
+import StoreBookLines from "../components/StoreBookLines";
 import StoreBookSetupSteps from "../components/StoreBookSetupSteps";
 import StoreBookPaymentTypes, {
   type PaymentTypeDrafts,
@@ -56,10 +62,17 @@ import styles from "./StoreBookAccounts.module.css";
 // sales"; owner 2026-12-16): its sales line then holds the net sale
 // less what was taken apart, so its lines still add up to the net.
 //
-// Two tabs (`?tab=payments` deep-links the second): Departments (where
-// each one goes) and Payment types (what each register payment number
-// is — components/StoreBookPaymentTypes.tsx). The Daily book's own
-// lines are changed on the Daily book (components/StoreBookLines.tsx).
+// Four tabs (`?tab=payments`, `?tab=fields` and `?tab=categories`
+// deep-link them): Departments (where each one goes), Payment types
+// (what each register payment number is —
+// components/StoreBookPaymentTypes.tsx), Custom fields (what the store
+// adds to its Daily book — components/StoreBookLines.tsx; owner,
+// 2026-12-29) and Expense categories (the names an expense is typed on
+// — components/ExpenseCategories.tsx; owner, 2026-12-30). The first two
+// need the register's day close and `chart_of_accounts.update`; each of
+// the other two needs only its own box (Custom fields is off for every
+// store until the platform turns it on). Each tab shows to who may use
+// it.
 
 type Choice = {
   line: string;
@@ -96,14 +109,26 @@ function signedMoney(cents: number): string {
   return (cents > 0 ? "+" : "") + fmtMoney2(cents / 100);
 }
 
-type Tab = "departments" | "payments";
+type Tab = "departments" | "payments" | "fields" | "categories";
+const TAB_WORDS: Record<Tab, MessageKey> = {
+  departments: "coa.tab.departments",
+  payments: "coa.tab.payments",
+  fields: "coa.tab.fields",
+  categories: "coa.tab.categories",
+};
 
 export default function StoreBookAccounts() {
   const t = useT();
   const toast = useToast();
   const queryClient = useQueryClient();
+  // The register's day close switched off for this store. Not known yet
+  // is not off: the server's 404 says it too.
+  const features = useSessionStatus().data?.features;
+  const feedOff = features != null && !features.includes(REGISTER_DAY_FLAG);
+  const hasFeedTabs = canDo("chart_of_accounts.update") && !feedOff;
   const { data, isLoading, isError, error, refetch, isFetching } =
-    useStoreBookAccounts();
+    useStoreBookAccounts(hasFeedTabs);
+  const off = feedOff || (error instanceof ApiError && error.status === 404);
 
   // Only what the person changed and has not saved, by department.
   const [draft, setDraft] = useState<Record<number, Choice>>({});
@@ -113,11 +138,18 @@ export default function StoreBookAccounts() {
   const [show, setShow] = useState<Show>("all");
   const missingNumbers = useMissingDepartmentNumbers(canDo("departments.create"));
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "payments" ? "payments" : "departments";
+  const tabs: Tab[] = [
+    ...(hasFeedTabs && !off ? ["departments", "payments"] as const : []),
+    ...(canDo("custom_fields.update") ? ["fields"] as const : []),
+    ...(canNameExpenses() ? ["categories"] as const : []),
+  ];
+  // A tab this person does not have opens the first one they do.
+  const tab = tabs.find((k) => k === params.get("tab")) ?? tabs[0];
+  const adding = useAddPopup("chart_of_accounts.update");
   function openTab(next: Tab) {
     setParams((prev) => {
       const out = new URLSearchParams(prev);
-      if (next === "departments") out.delete("tab");
+      if (next === tabs[0]) out.delete("tab");
       else out.set("tab", next);
       return out;
     }, { replace: true });
@@ -200,29 +232,45 @@ export default function StoreBookAccounts() {
     }
   }
 
-  const title = (
+  const addPayment = (
+    <Button perm="chart_of_accounts.update" onClick={adding.show}>
+      {t("pay.add")}
+    </Button>
+  );
+  const top = (
     <>
-      {navWord("Chart of accounts")}
-      <InfoTip text={t("coa.tip")} />
+      <PageCrumbs />
+      <PageHeader
+        title={navWord("Chart of accounts")}
+        tip={tabs.includes("departments") ? t("coa.tip") : undefined}
+        actions={tab === "payments" && data && addPayment}
+      />
+      {tabs.length > 0 && (
+        <TabsBar tip={tab === "payments" ? t("pay.intro") : ""}>
+          {tabs.map((k) => (
+            <TabsButton key={k} active={k === tab} onClick={() => openTab(k)}>
+              {t(TAB_WORDS[k])}
+            </TabsButton>
+          ))}
+        </TabsBar>
+      )}
     </>
   );
 
+  if (tab === "fields") {
+    return <PageShell>{top}<StoreBookLines /></PageShell>;
+  }
+  if (tab === "categories") {
+    return <PageShell>{top}<ExpenseCategories /></PageShell>;
+  }
   if (isLoading) {
-    return (
-      <PageShell>
-        <PageCrumbs />
-        <PageHeader title={title} />
-        <PageSkeleton header={false} />
-      </PageShell>
-    );
+    return <PageShell>{top}<PageSkeleton header={false} /></PageShell>;
   }
   if (isError || !data) {
-    // 404 = this store has no register feed: say so, it is not a fault.
-    const off = error instanceof ApiError && error.status === 404;
     return (
       <PageShell>
-        <PageCrumbs />
-        <PageHeader title={title} />
+        {top}
+        {/* No register feed in this store: say so, it is not a fault. */}
         {off ? (
           <Card>
             <EmptyState title={t("coa.off.title")} body={t("coa.off.body")} />
@@ -264,22 +312,13 @@ export default function StoreBookAccounts() {
 
   return (
     <PageShell>
-      <PageCrumbs />
-      <PageHeader title={title} />
-
-      <TabsBar>
-        <TabsButton active={tab === "departments"} onClick={() => openTab("departments")}>
-          {t("coa.tab.departments")}
-        </TabsButton>
-        <TabsButton active={tab === "payments"} onClick={() => openTab("payments")}>
-          {t("coa.tab.payments")}
-        </TabsButton>
-      </TabsBar>
+      {top}
 
       {tab === "payments" ? (
         <StoreBookPaymentTypes
           data={data} onChange={replaceData}
           draft={payDraft} setDraft={setPayDraft} guard={payGuard}
+          add={addPayment} adding={adding.open} onAdded={adding.close}
         />
       ) : (
       <>
@@ -308,64 +347,59 @@ export default function StoreBookAccounts() {
         </Card>
       ) : (
         <form onSubmit={onSubmit} className={styles.form}>
-          <Section title={t("coa.departments")}>
-            <div className={styles.controls}>
-              <Input
-                type="search" value={search}
-                className={styles.search}
-                placeholder={t("coa.search")}
-                aria-label={t("coa.search")}
-                onChange={(e) => setSearch(e.target.value)}
-                // Enter looks, it does not save the page.
-                onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
-              />
-              <Select
-                className={styles.show}
-                value={show} aria-label={t("coa.show")}
-                onChange={(e) => setShow(e.target.value as Show)}
-              >
-                <option value="all">{t("coa.show.all")}</option>
-                <option value="waiting">
-                  {t("coa.show.waiting", { count: fmtNumber(waitingCount) })}
-                </option>
-                <option value="none">{t("coa.show.none")}</option>
-              </Select>
+          <Card padding="0">
+            <div className={`ds-filter-bar ${styles.filters}`}>
+              <Field label={t("posTx.search")}>
+                <Input
+                  type="search" value={search}
+                  placeholder={t("dept.searchPlaceholder")}
+                  onChange={(e) => setSearch(e.target.value)}
+                  // Enter looks, it does not save the page.
+                  onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+                />
+              </Field>
+              <Field label={t("coa.show")}>
+                <Select value={show} onChange={(e) => setShow(e.target.value as Show)}>
+                  <option value="all">{t("pb.all")}</option>
+                  <option value="waiting">
+                    {t("coa.show.waiting", { count: fmtNumber(waitingCount) })}
+                  </option>
+                  <option value="none">{t("coa.show.none")}</option>
+                </Select>
+              </Field>
             </div>
-
-            <Card padding="0">
-              <div className={styles.head} aria-hidden="true">
-                <span>{t("coa.col.department")}</span>
-                <span className={styles.right}>
-                  {lastClose
-                    ? t("coa.col.soldOn", { day: formatDayLabel(lastClose.date) })
-                    : t("coa.col.lastClose")}
-                </span>
-                <span>{t("coa.col.goesTo")}</span>
-                <span className={styles.right}>{t("coa.col.onLine")}</span>
-              </div>
-              {rows.length === 0 ? (
-                <p className={styles.noMatch}>{t("coa.noMatch")}</p>
-              ) : (
-                <ul className={styles.rows}>
-                  {rows.map((d) => (
-                    <DepartmentRow
-                      key={d.department_id}
-                      department={d}
-                      choice={choiceOf(d)}
-                      isSaved={isSaved(d)}
-                      groups={groups}
-                      lineNames={lineNames}
-                      disabled={busy}
-                      usual={(line) => usualEffect(data, line)}
-                      side={(line) => sideOf(data, line)}
-                      saved={saved(d)}
-                      onChoose={(next) => choose(d, next)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </Section>
+            <div className={styles.head} aria-hidden="true">
+              <span>{t("coa.col.department")}</span>
+              <span className={styles.right}>
+                {lastClose
+                  ? t("coa.col.soldOn", { day: formatDayLabel(lastClose.date) })
+                  : t("coa.col.lastClose")}
+              </span>
+              <span>{t("coa.col.goesTo")}</span>
+              <span className={styles.right}>{t("coa.col.onLine")}</span>
+            </div>
+            {rows.length === 0 ? (
+              <p className={styles.noMatch}>{t("coa.noMatch")}</p>
+            ) : (
+              <ul className={styles.rows}>
+                {rows.map((d) => (
+                  <DepartmentRow
+                    key={d.department_id}
+                    department={d}
+                    choice={choiceOf(d)}
+                    isSaved={isSaved(d)}
+                    groups={groups}
+                    lineNames={lineNames}
+                    disabled={busy}
+                    usual={(line) => usualEffect(data, line)}
+                    side={(line) => sideOf(data, line)}
+                    saved={saved(d)}
+                    onChoose={(next) => choose(d, next)}
+                  />
+                ))}
+              </ul>
+            )}
+          </Card>
 
           {saveError && <Alert tone="error">{saveError}</Alert>}
           <FormActions guard={guard} note={t("coa.applies")}>
@@ -507,7 +541,6 @@ function DepartmentRow({
           ].filter(Boolean).join(" · ")}
         </span>
         <span className={styles.tags}>
-          {!d.is_active && <Pill tone="neutral">{t("coa.inactive")}</Pill>}
           {/* Swapped, never taken off: the rows below must not move
               under the next click. */}
           {d.waiting && (

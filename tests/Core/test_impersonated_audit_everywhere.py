@@ -237,7 +237,7 @@ class TestAuditOperatorActor:
 def test_no_controller_writes_operator_audit_around_the_helper():
     """Only ``api/Core/Audit.py`` calls the raw recorder, plus
     three known exceptions: TimeClock (its punch rows name an explicit
-    user and use ``operator_display_name``), the POS site agent with
+    user and use ``operator_display_name``), DineroBook Processor with
     its connect code, and the start's joining of old logins (system
     actors with no claims)."""
     root = Path(__file__).resolve().parents[2] / "api"

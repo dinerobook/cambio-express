@@ -25,6 +25,8 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from api.Modules.DayClose.Models import Department
+
 # How far back a sale under an unknown number still counts.
 LOOK_BACK_DAYS = 30
 
@@ -46,8 +48,10 @@ def _unheld(db: Session, store_id: int, today: date):  # type: ignore[no-untyped
         PosMerchandiseCodeMovement as Mcm, PosMerchandiseMap,
     )
     from api.Modules.PosImport.Services.movement_ingest import is_day_report
-    held = select(PosMerchandiseMap.merchandise_code).where(
-        PosMerchandiseMap.store_id == store_id,
+    held = select(PosMerchandiseMap.merchandise_code).join(
+        Department, Department.id == PosMerchandiseMap.department_id,
+    ).where(
+        PosMerchandiseMap.store_id == store_id, Department.is_active.is_(True),
     )
     return db.query(Mcm).filter(
         Mcm.store_id == store_id,

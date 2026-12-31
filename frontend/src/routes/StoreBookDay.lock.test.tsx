@@ -101,7 +101,7 @@ describe("Store daily book lock button", () => {
     useStoreBookDay.mockReturnValue(LOCKED);
     renderPage();
     expect(screen.queryByRole("button", { name: "Unlock" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Ask an admin to unlock it/)).toBeInTheDocument();
+    expect(screen.getByText(/Your role cannot unlock it: ask someone whose role can/)).toBeInTheDocument();
     expect(setStoreBookLock).not.toHaveBeenCalled();
   });
 

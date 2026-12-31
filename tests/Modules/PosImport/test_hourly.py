@@ -15,6 +15,7 @@ The invariants under test:
   * the admin dashboard's sales block carries the two most recent
     hourly days as the chart payload.
 """
+from tests.Modules.PosImport.journal_fixtures import parse_pjr
 from tests.Modules.PosImport.test_agent import (
     _admin, _agent_upload, _headers, _issue_key,
 )
@@ -78,8 +79,6 @@ def _passport(start=None, *, receipt=None, end=None,
 
 
 def test_parser_event_hour_sources():
-    from api.Modules.PosImport.Services.naxml import parse_pjr
-
     # The event's own start wins.
     ev = parse_pjr(_sale(event_dt="2024-10-14T13:45:12"))
     assert ev.event_hour == 13
@@ -93,8 +92,6 @@ def test_event_hour_is_the_event_start_not_the_report_period():
     """The real-file bug: the header says 22:51:54 (the day close
     that opened this business day) on every file, the sale was rung
     at 07:35 the next morning."""
-    from api.Modules.PosImport.Services.naxml import parse_pjr
-
     ev = parse_pjr(_passport(
         "2024-10-17 07:35:54", end="2024-10-17 07:36:09",
         receipt="2024-10-17 07:36:09",
@@ -114,8 +111,6 @@ def test_event_hour_is_the_event_start_not_the_report_period():
 def test_event_hour_falls_back_to_the_end_never_receipt_or_period():
     """An event's time is its EventStart / EventEnd date and time
     only (the owner's rule)."""
-    from api.Modules.PosImport.Services.naxml import parse_pjr
-
     # No start → the end, even when a receipt time is there.
     assert parse_pjr(_passport(
         end="2024-10-17 09:05:00", receipt="2024-10-17 08:59:59",

@@ -13,8 +13,8 @@ department's lines always add up to its net sale:
 
 Whether the register's ``SalesAmount`` is gross or already net
 (Passport's "Calculate Net Sales for MCM and ISM") is read from the
-day's MSM totalizer; the shapes below are the three real Brew days
-(``D:\\XML\\MCM*.xml`` / ``MSM*.xml``), where it is gross.
+day's MSM totalizer. The figures below are invented; they have the
+shape of three days from a register that sends SalesAmount gross.
 """
 from datetime import date, time
 from types import SimpleNamespace
@@ -110,36 +110,36 @@ def test_a_negative_department_keeps_its_sign(net_mcm):
 # ── Gross or net: the day's MSM totalizer says ───────────────
 
 
-def test_brew_days_are_gross():
-    """The three real Brew days: SalesAmount plus the minus amounts is
-    the totalizer, so SalesAmount is gross."""
-    # 2025-12-07: 3389.84 + promotions -3.84 = 3386.00.
+def test_a_day_whose_sales_and_minus_amounts_make_the_totalizer_is_gross():
+    """Promotions, refunds, or neither: SalesAmount plus the day's minus
+    amounts is the totalizer, so SalesAmount is gross."""
+    # Promotions: 2,150.40 + promotions -2.40 = 2,148.00.
     assert mcm_reports_net(
-        [_mcm(338_984, promotion=-384)], [_total(338_600)],
+        [_mcm(215_040, promotion=-240)], [_total(214_800)],
     ) is False
-    # 2025-12-06: 3007.69 + refunds -3.99 = 3003.70.
+    # Refunds: 1,875.25 + refunds -5.25 = 1,870.00.
     assert mcm_reports_net(
-        [_mcm(300_769, refund=-399)], [_total(300_370)],
+        [_mcm(187_525, refund=-525)], [_total(187_000)],
     ) is False
-    # 2025-12-05: nothing taken off; either reading is the same.
-    assert mcm_reports_net([_mcm(397_531)], [_total(397_531)]) is False
+    # Nothing taken off; either reading is the same.
+    assert mcm_reports_net([_mcm(246_010)], [_total(246_010)]) is False
 
 
 def test_a_register_that_sends_net_sales_is_read_as_net():
     """Passport's "Calculate Net Sales" on: SalesAmount alone is the
     totalizer, so the minus amounts are not taken off a second time."""
-    mcm = [_mcm(338_600, promotion=-384), _mcm(0, refund=0)]
-    assert mcm_reports_net(mcm, [_total(338_600)]) is True
-    assert department_net_cents(mcm[0], net_mcm=True) == 338_600
+    mcm = [_mcm(214_800, promotion=-240), _mcm(0, refund=0)]
+    assert mcm_reports_net(mcm, [_total(214_800)]) is True
+    assert department_net_cents(mcm[0], net_mcm=True) == 214_800
     # Two closes in one day: each report's total, repeats read once.
     assert mcm_reports_net(
-        [_mcm(338_600, promotion=-384)],
-        [_total(200_000), _total(200_000), _total(138_600, time(12, 0))],
+        [_mcm(214_800, promotion=-240)],
+        [_total(120_000), _total(120_000), _total(94_800, time(12, 0))],
     ) is True
 
 
 def test_no_totalizer_or_no_match_keeps_the_gross_reading():
-    mcm = [_mcm(338_600, promotion=-384)]
+    mcm = [_mcm(214_800, promotion=-240)]
     assert mcm_reports_net(mcm, []) is False
     assert mcm_reports_net(mcm, [_total(1)]) is False
 
@@ -335,6 +335,7 @@ def test_a_negative_department_stays_negative():
 def test_a_switched_off_or_deleted_line_leaves_them_in_the_sales():
     with db_session():
         sid = _store("dr-off")
+        _flag_on(sid)
         dept = _department(sid, "1", "Grocery", "merchandise")
         sales_line = _own(sid, "Grocery sales")
         _seed(sid)

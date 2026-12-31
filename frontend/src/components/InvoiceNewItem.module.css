@@ -1,12 +1,5 @@
 /* The popups of a new item on a purchase invoice (InvoiceNewItem.tsx). */
 
-.pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: 0.9rem;
-  align-items: start;
-}
-
 /* Which one it is, and how many more there are. */
 .which {
   display: flex;
@@ -25,3 +18,11 @@
 
 /* The form's own gap stands around it. */
 .note { margin: 0; }
+
+/* The retail price and, once the cost is known, its margin. */
+.price {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}
