@@ -492,14 +492,14 @@ def storebook_line_delete_route(
     # Nobody puts a department on it meanwhile.
     lock_store(db, store_id)
     try:
-        done = delete_line(db, store_id, key, user_id=int(claims["sub"]))
+        name = delete_line(db, store_id, key, user_id=int(claims["sub"]))
     except LineNotFound as exc:
         db.rollback()
         raise HTTPException(status_code=404, detail=str(exc))
     except StoreBookError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(exc))
-    _audit_lines(db, claims, store_id, done)
+    _audit_lines(db, claims, store_id, f"deleted the daily book line {name!r}")
     db.commit()
     return _lines_payload(db, store_id)
 

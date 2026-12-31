@@ -304,7 +304,11 @@ def create_department(
         # its old days are the same department's (one name, one row).
         # Its settings are the new one's: a tick of the old one would
         # come back unseen.
+        from api.Modules.StoreBook.Services.department_line import (
+            leave_deleted_lines,
+        )
         dept = same
+        leave_deleted_lines(db, dept)
         # Its new places start now; the old ones are written down.
         dept.created_at = utc_now()
         for key in EXTRA_FIELDS:

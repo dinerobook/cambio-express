@@ -784,45 +784,6 @@ def _only_ones_money(db: Session, dept: Department, line: str) -> bool:
     ).first() is None
 
 
-def take_off_line(
-    db: Session, store_id: int, line: str, on_it: list[Department], *,
-    user_id: int | None,
-) -> list[str]:
-    """Take the departments ``on_it`` off ``line``, which is deleted: one
-    whose sales went there waits for a person's In or Out like a new one
-    (goods and fuel go where they show by themselves); the discounts and
-    refunds of one are in its sales again. The days before keep their
-    commission. One short line per department, for the audit log."""
-    were = targets_for(db, store_id, on_it)
-    changed: list[str] = []
-    for dept in on_it:
-        was = were[int(dept.id)]
-        row = db.query(StoreBookAccount).filter_by(
-            store_id=store_id, department_id=int(dept.id),
-        ).first()
-        if row is None:     # there by its type
-            row = StoreBookAccount(
-                store_id=store_id, department_id=int(dept.id),
-                line=FOLLOW_TYPE, effect=ADD)
-            db.add(row)
-        row.updated_by = user_id
-        if was.discount_line == line:
-            row.discount_line = None
-        if was.refund_line == line:
-            row.refund_line = None
-        db.flush()
-        if was.line == line:
-            row.line = WAITING
-            db.flush()
-            wait_for_person(db, dept)
-        elif row.line == FOLLOW_TYPE:
-            _follow_type(db, row)
-        remember_line(db, dept, was)
-        changed.append(_change_words(
-            str(dept.name), targets_for(db, store_id, [dept])[int(dept.id)], was))
-    return changed
-
-
 def waiting_departments(db: Session, store_id: int) -> set[int]:
     """The departments nobody has said In, Out or Don't show for. One
     whose type has no line yet has no row of its own either."""
@@ -908,7 +869,7 @@ __all__ = [
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
     "WAITING", "waiting_departments", "wait_for_person",
     "type_places",
-    "arrival", "remember_line", "store_targets", "take_off_line",
+    "arrival", "remember_line", "store_targets",
     "default_target", "department_net_cents", "department_places", "overview", "save_changes",
     "splits_by_tax_report", "targets_for", "totalizer_sales_cents",
 ]

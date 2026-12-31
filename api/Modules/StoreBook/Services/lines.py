@@ -780,21 +780,19 @@ def delete_if_unused(
 def delete_line(
     db: Session, store_id: int, key: str, *, user_id: int | None = None,
 ) -> str:
-    """Delete one of the store's own lines. What was done, in words, for
-    the audit log. The row goes; with money or a register figure on any
+    """Delete one of the store's own lines. Returns its name. With
+    nothing on it the row goes; with money or a register figure on any
     day it stays behind as deleted, so no day and no month loses a
     figure or its name. A line a department or a payment type is on is
-    refused, naming them: the register goes on filling it. Where it does
-    not fill the book nobody could free it first (those tabs are not
-    there), so they are taken off it here: **nothing is ever on a deleted
-    line**. One another line's formula names is refused too."""
-    from api.Modules.StoreBook.Services import accounts, payment_types
+    refused, naming them, so **nothing is ever on a deleted line**: they
+    are put somewhere else by a person first, and no figure moves with
+    the delete. One another line's formula names is refused too."""
     from api.Modules.StoreBook.Services.register_day import register_day_enabled
     line = _own_line(db, store_id, key)
     name, code = str(line.name or ""), str(line.code or "")
-    on_it = [d for d, lines in _department_lines(db, store_id) if key in lines]
-    departments = [str(d.name or "") for d in on_it if d.is_active]
-    gone = [str(d.name or "") for d in on_it if not d.is_active]
+    there = [d for d, lines in _department_lines(db, store_id) if key in lines]
+    departments = [str(d.name or "") for d in there if d.is_active]
+    gone = [str(d.name or "") for d in there if not d.is_active]
     payments = [
         str(row.name or row.code) for row in db.query(StorePaymentType).filter(
             StorePaymentType.store_id == store_id, StorePaymentType.line == key,
@@ -807,24 +805,27 @@ def delete_line(
         raise StoreBookError(
             f"{user!r} uses {name!r} in its formula; change that first.",
         )
-    filled = register_day_enabled(db, store_id)
+    on_it = [*departments, *gone, *payments]
+    if on_it and not register_day_enabled(db, store_id):
+        # Put there while it was on: the tabs to move them are not there.
+        raise StoreBookError(
+            f"The register fills {name!r} from: {', '.join(on_it)}. It is "
+            "switched off for this store's Daily book now. Ask DineroBook "
+            "support to switch it on, then put them somewhere else.",
+        )
     for what, names in (("Departments", departments), ("Payment types", payments)):
-        if filled and names:
+        if names:
             raise StoreBookError(
                 f"{what} on {name!r}: {', '.join(names)}. Put them somewhere "
                 f"else first: Chart of accounts, {what}.",
             )
-    if filled and gone:
+    if gone:
         # On no list any more, but the register still sends its number.
         raise StoreBookError(
             f"The register still fills {name!r} from a department deleted "
             f"long ago: {', '.join(gone)}. Set up its number first: "
             "Departments.",
         )
-    off = [
-        *accounts.take_off_line(db, store_id, key, on_it, user_id=user_id),
-        *payment_types.take_off_line(db, store_id, key),
-    ]
     if (
         _has_figures(db, store_id, line)
         # What only a deleted line's formula names stays behind with it.
@@ -834,7 +835,7 @@ def delete_line(
         line.hidden = True
         line.updated_by = user_id
         db.flush()
-    return "; ".join([f"deleted the daily book line {name!r}", *off])
+    return name
 
 
 def _remove(db: Session, store_id: int, line: StoreBookLine) -> bool:

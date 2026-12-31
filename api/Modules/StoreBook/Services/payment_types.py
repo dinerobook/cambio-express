@@ -590,19 +590,6 @@ def save_payment_types(
     return changed
 
 
-def take_off_line(db: Session, store_id: int, line: str) -> list[str]:
-    """Take every number off ``line``, which is deleted: it is as if
-    nobody had said what it is. A usual one is what every store starts
-    with again, the bell asks for any other. For the audit log."""
-    gone = db.query(StorePaymentType).filter(
-        StorePaymentType.store_id == store_id, StorePaymentType.line == line,
-    ).order_by(StorePaymentType.code).all()
-    for row in gone:
-        db.delete(row)
-    db.flush()
-    return [f"payment type {row.code}: taken off it" for row in gone]
-
-
 def delete_payment_type(
     db: Session, store_id: int, code: str, *, user_id: int | None = None,
 ) -> list[str]:
@@ -641,6 +628,5 @@ __all__ = [
     "check_line_name", "days_with", "delete_payment_type",
     "first_answers", "kinds", "line_of",
     "numbers_by_line", "payment_places", "payment_type_rows", "place_of",
-    "placed_lines", "save_payment_types", "take_off_line",
-    "unplaced_summary",
+    "placed_lines", "save_payment_types", "unplaced_summary",
 ]

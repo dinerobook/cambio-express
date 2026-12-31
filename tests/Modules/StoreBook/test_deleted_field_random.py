@@ -1,16 +1,17 @@
 """Money typed on a field of the store's own called like a built-in line
 ("EBT", "Cash purchases"...) is on a day once, whatever is deleted, added
 again, placed, sent again, emptied, taken with Use, locked and opened, in
-any order, also deleted while the register's feed is off with a department
-or a payment type on it that sold something: random stores through the real
-services against a hand count.
+any order. A department or a payment type that sold something may be on
+the field: its delete is refused, feed on or off, until a person puts that
+somewhere else. Random stores through the real services against a hand
+count.
 
 The hand count is one sentence: a day's money for a line is what a person
 typed on the store's own field, while that holds something that day; else
 what they typed on the built-in line; else what the register (or the
 vendors' cash invoices) says, when the built-in line is on. What the
-register says of the store's own field is there until it is deleted. It shares no
-code with the app. ``VERIFY_SEEDS`` runs more stores
+register says of the store's own field is there while its number is on it.
+It shares no code with the app. ``VERIFY_SEEDS`` runs more stores
 (``VERIFY_SEEDS=0-200``).
 """
 from __future__ import annotations
@@ -34,8 +35,9 @@ from api.Modules.StoreBook.Services import (
 from api.Modules.StoreBook.Services.cash_purchases import (
     cash_days, cash_part, follow_invoices,
 )
+from api.Modules.StoreBook.Services.department_line import place_departments
 from api.Modules.StoreBook.Services.lines import (
-    add_line, bring_back, delete_line, layout_for, off_lines, update_line,
+    StoreBookError, add_line, bring_back, delete_line, layout_for, off_lines, update_line,
 )
 from api.Modules.StoreBook.Services.payment_types import (
     check_line_name, save_payment_types,
@@ -172,6 +174,19 @@ def _put_a_department_on(sid: int, line: str) -> None:
     db.session.flush()
 
 
+def _free(sid: int, line: str) -> None:
+    """A person puts what is on the field somewhere else: the department on
+    no line, number 6 among the cards."""
+    s = db.session
+    there = [int(d) for (d,) in s.query(StoreBookAccount.department_id).filter_by(
+        store_id=sid, line=line)]
+    place_departments(
+        s, sid, [{"department_id": d, "line": "none"} for d in there], user_id=1)
+    if s.query(StorePaymentType).filter_by(store_id=sid, line=line).first():
+        save_payment_types(
+            s, sid, [{"code": "6", "place": "card", "name": "Six"}], user_id=1)
+
+
 def _put_number_6_on(sid: int, line: str) -> None:
     db.session.add(StorePaymentType(
         store_id=sid, code="6", place="own", name="Six", line=line))
@@ -202,8 +217,7 @@ def _run(seed: int, steps: int = 34) -> int:
             _sent(sid, day, key, paper.rung[day, key], n)
     vendor = Vendor(store_id=sid, name="Frio")
     s.add(vendor)
-    # With something on the store's own field: the delete names it, so it
-    # is deleted only while the feed is off.
+    # With something on the store's own field: the delete names it.
     held: set[str] = set()
     for key, (name, code, _kind) in LINES.items():
         if dice.random() < 0.7:
@@ -228,8 +242,8 @@ def _run(seed: int, steps: int = 34) -> int:
     for step in range(steps):
         act = dice.choice([
             "open", "open", "register", "type", "type", "type", "type", "type",
-            "type", "type", "use", "delete", "delete", "add again", "lock",
-            "unlock", "unlock", "place", "place", "switch on", "switch on",
+            "type", "type", "use", "delete", "delete", "delete", "delete",
+            "add again", "lock", "unlock", "unlock", "place", "place", "switch on", "switch on",
             "invoice", "sent again", "sent again"])
         key, day = dice.choice(list(LINES)), dice.choice(DAYS)
         name, code, kind = LINES[key]
@@ -264,15 +278,20 @@ def _run(seed: int, steps: int = 34) -> int:
                 paper.write(day, key, cents, used=act == "use")
         elif act == "delete" and key in paper.there:
             line_id = int(paper.mine[key].partition(":")[2])
+            _feed(sid, dice.random() < 0.5)
             if key in held:
-                _feed(sid, False)
-            delete_line(s, sid, paper.mine[key])
-            if key in held:
+                with pytest.raises(StoreBookError):
+                    delete_line(s, sid, paper.mine[key])
                 _feed(sid, True)
+                if dice.random() < 0.3:
+                    continue
+                _free(sid, paper.mine[key])
                 held.discard(key)
-            if key == paper.six:
-                paper.six = None
-                paper.noughts.clear()
+                if key == paper.six:
+                    paper.six = None
+                    paper.noughts.clear()
+            delete_line(s, sid, paper.mine[key])
+            _feed(sid, True)
             paper.there.discard(key)
             if key in paper.placed:
                 paper.on.add(key)
@@ -376,7 +395,7 @@ def _run(seed: int, steps: int = 34) -> int:
 def test_a_day_really_keeps_its_money_on_a_deleted_field():
     """These stores have such a day, again and again."""
     with db_session():
-        assert sum(_run(seed) for seed in (8, 24, 36, 38)) >= 12
+        assert sum(_run(seed) for seed in (6, 8, 49, 50, 57)) >= 13
 
 
 @pytest.mark.parametrize("seed", _seeds())

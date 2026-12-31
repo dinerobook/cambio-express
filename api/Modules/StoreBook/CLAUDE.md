@@ -631,12 +631,16 @@ different sets.
   name, while a new day, the lists and the pickers do not show it. The
   same name added again on that side brings it back. One a department or
   a payment type is on, or a formula names, is not deleted, and says who
-  is on it: the register would go on filling it. With `register_day_book`
-  off the tabs that would free it are not there, so the delete takes them
-  off it itself (`take_off_line`, in `accounts` and `payment_types`):
-  **nothing is ever on a deleted field**. One with something on it was
-  switched off before 2026-12-30 and is a field like any other, on its
-  card, to be freed there (`deleted_lines`).
+  is on it: the register would go on filling it. The same with
+  `register_day_book` switched off: the tabs that would free it are not
+  there, so it says that DineroBook support switches the register on. So
+  **nothing is ever on a deleted field, and no figure moves with a
+  delete** (one that took them off by itself was tried on 2026-12-30:
+  what is taken off a field goes somewhere, and the days it was on it are
+  counted again). One with something on it was switched off before
+  2026-12-30 and is a field like any other, on its card, to be freed there
+  (`deleted_lines`). A department that comes back does not bring one back
+  (`leave_deleted_lines`), nor does its new name rename one (`follow_name`).
 - **A deleted field stands in for the built-in line of its name**
   (`Services/stand_ins.py`): on a day that has money on it ("EBT", typed
   before the register filled the book) and nothing on the built-in one, it

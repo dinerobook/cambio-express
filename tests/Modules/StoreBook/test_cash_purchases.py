@@ -1055,18 +1055,15 @@ def test_a_year_of_missed_days_asks_a_few_questions_a_day(test_store_id, sheets)
 
 @pytest.mark.parametrize("locked", [False, True], ids=["open", "locked"])
 def test_the_feed_on_again_counts_a_deleted_fields_money_once(book, locked):
-    """Payment type 6 (5.00 that day) is on the store's own field, which is
-    deleted while the register does not fill the book. The feed switched on
-    again moves no figure, whoever opens the day or not, nor does another
-    invoice of that day."""
+    """The store's own field is deleted while the register does not fill
+    the book. The feed switched on again moves no figure, whoever opens the
+    day or not, nor does another invoice of that day."""
     from api.Modules.StoreBook.Services.register_day import take_register_days
-    from tests.Modules.StoreBook.test_custom_fields import _number_on
     book.register()
     book.rings(9_000)
     set_store_modules(book.store_id, REGISTER_DAY_FLAG, enabled=False)
     book.type(None)
     mine = _typed_on_its_own(book, 9_000, delete=False, back=False)
-    _number_on(book.store_id, "6", mine)
     book.invoice("90.00")
     if locked:
         book.lock()

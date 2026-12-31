@@ -28,12 +28,12 @@ from api.Modules.StoreBook.Models import (
     DepartmentPastLine, StoreBookAccount, StoreBookLine, line_id_of, line_key,
 )
 from api.Modules.StoreBook.Services.accounts import (
-    ADD, SUBTRACT, WAITING, AccountDepartmentNotFound, Target, save_changes,
-    targets_for, wait_for_person,
+    ADD, SUBTRACT, WAITING, AccountDepartmentNotFound, Target, remember_line,
+    save_changes, targets_for, wait_for_person,
 )
 from api.Modules.StoreBook.Services.lines import (
-    add_line, delete_unused_made_line, only_on_it, others_on, own_lines,
-    payments_on,
+    add_line, delete_unused_made_line, deleted_lines, only_on_it, others_on,
+    own_lines, payments_on,
 )
 from api.Modules.StoreBook.Services.payment_types import shown_built_in
 from api.Modules.StoreBook.Services.type_lines import (
@@ -142,7 +142,8 @@ def follow_name(db: Session, dept: Department, was: str) -> None:
     """``dept`` was called ``was`` until now: its line on the Daily book
     takes the new name with it, also one it was on before (its older days
     show there). Not a line somebody gave another name, nor one that
-    another department, a payment type or a whole type is on. A number
+    another department, a payment type or a whole type is on, nor one it
+    left that was deleted since: that one is known by its name. A number
     after the name is ours ("Coupons 2") only beside the line that has
     the plain name; else it is a person's ("Scratch 20")."""
     store_id = int(dept.store_id)
@@ -155,6 +156,7 @@ def follow_name(db: Session, dept: Department, was: str) -> None:
         called = str(line.name or "")
         if (
             line_key(int(line.id)) in its and not line.type_key
+            and not (line.hidden and line_key(int(line.id)) != here)
             and _is_named(called, old)
             and (called.lower() == old.lower() or old.lower() in plain)
             and not others_on(db, store_id, line, dept)
@@ -295,19 +297,23 @@ def place_departments(
             }
         _fit(db, store_id, change)
         ready.append(change)
-    made += _back_in_use(db, store_id, ready)
-    return made + save_changes(db, store_id, ready, user_id=user_id)
+    changed = save_changes(db, store_id, ready, user_id=user_id)
+    return made + _back_in_use(db, store_id, ready) + changed
 
 
 def _back_in_use(
     db: Session, store_id: int, changes: list[dict[str, Any]],
 ) -> list[str]:
     """A deleted line that a department, its discounts or its refunds are
-    put on (In or Out said again, or a page open since before it was
-    deleted) is in use again."""
+    on now (In or Out said again, a page open since before it was deleted,
+    or the department follows its type again) is in use again."""
+    moved = db.query(Department).filter(
+        Department.store_id == store_id,
+        Department.id.in_({int(change["department_id"]) for change in changes}),
+    ).all()
     named = {
-        line_id_of(str(change.get(where) or "")) for change in changes
-        for where in ("line", "discount_line", "refund_line")
+        line_id_of(key or "") for at in targets_for(db, store_id, moved).values()
+        for key in (at.line, at.discount_line, at.refund_line)
     } - {None}
     back = db.query(StoreBookLine).filter(
         StoreBookLine.store_id == store_id, StoreBookLine.id.in_(named),
@@ -316,6 +322,29 @@ def _back_in_use(
     for line in back:
         line.hidden = False
     return [f"daily book line {line.name!r}: brought back" for line in back]
+
+
+def leave_deleted_lines(db: Session, dept: Department) -> None:
+    """Before a deleted department comes back. One switched off before
+    2026-12-10 kept its place, also on a field that was deleted since: it
+    does not bring that field back with it, and waits like a new one."""
+    store_id = int(dept.store_id)
+    row = db.query(StoreBookAccount).filter_by(
+        store_id=store_id, department_id=int(dept.id),
+    ).first()
+    if row is None:
+        return
+    deleted = deleted_lines(db, store_id)
+    if not deleted & {row.line, row.discount_line, row.refund_line}:
+        return
+    remember_line(db, dept, targets_for(db, store_id, [dept])[int(dept.id)])
+    if row.line in deleted:
+        row.line = WAITING
+    if row.discount_line in deleted:
+        row.discount_line = None
+    if row.refund_line in deleted:
+        row.refund_line = None
+    db.flush()
 
 
 def _fit(db: Session, store_id: int, change: dict[str, Any]) -> None:
@@ -349,5 +378,5 @@ def leave_type_line(
 
 
 __all__ = [
-    "SIDES", "follow_name", "kind_changed", "leave_type_line", "place_departments",
+    "SIDES", "follow_name", "kind_changed", "leave_deleted_lines", "leave_type_line", "place_departments",
 ]

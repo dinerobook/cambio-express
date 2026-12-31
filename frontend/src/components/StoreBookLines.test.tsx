@@ -420,7 +420,7 @@ describe("Edit fields", () => {
     expect(dialog.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
     await userEvent.click(dialog.getAllByRole("button", { name: "Delete" })[0]);
     const asks = within(await screen.findByRole("dialog", { name: "Delete Rent paid?" }));
-    expect(asks.getByText("Nothing is on it yet, so no figure is lost.")).toBeInTheDocument();
+    expect(asks.getByText("No day has a figure on it, so nothing is lost.")).toBeInTheDocument();
     await userEvent.click(asks.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(callsTo(calls, `DELETE ${URL}/line%3A7`)).toHaveLength(1));
     expect(await screen.findByText("Rent paid deleted.")).toBeInTheDocument();
@@ -457,6 +457,8 @@ describe("Edit fields", () => {
       "Departamentos en Rent paid: Bait, Air. Primero póngalos en otro lugar"],
     ["The register still fills 'Rent paid' from a department deleted long ago: Bait. Set up its number first: Departments.",
       "La caja todavía llena Rent paid desde un departamento eliminado hace tiempo: Bait."],
+    ["The register fills 'Rent paid' from: Bait, Gift card. It is switched off for this store's Daily book now. Ask DineroBook support to switch it on, then put them somewhere else.",
+      "La caja llena Rent paid desde: Bait, Gift card. Ahora está desactivada en el libro diario de esta tienda."],
   ])("the server's no to a delete is said in Spanish too: %s", async (detail, said) => {
     setLanguage("es");
     signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });

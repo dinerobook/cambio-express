@@ -156,8 +156,7 @@ def test_a_line_off_or_deleted_leaves_the_page_but_never_hides_money():
         own = _line(sid, "Givable", "tenders")
         before = get_or_create_entry(db.session, sid, DAY - timedelta(days=1))
         update_entry(db.session, before, {own: 100})
-        assert delete_line(db.session, sid, own) == (
-            "deleted the daily book line 'Givable'")
+        assert delete_line(db.session, sid, own) == "Givable"
         db.session.commit()
 
         empty = get_or_create_entry(db.session, sid, DAY)
@@ -398,8 +397,7 @@ def test_an_unused_own_line_goes_whole_one_with_money_stays_for_its_days():
         entry = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, entry, {typo: 0})   # only ever 0.00
         db.session.commit()
-        assert delete_line(db.session, sid, typo) == (
-            "deleted the daily book line 'Clb Citgo'")
+        assert delete_line(db.session, sid, typo) == "Clb Citgo"
         db.session.commit()
         assert db.session.query(StoreDailyLineValue).count() == 0
 
@@ -411,8 +409,7 @@ def test_an_unused_own_line_goes_whole_one_with_money_stays_for_its_days():
             delete_line(db.session, sid, mapped)
         with pytest.raises(LineNotFound):
             delete_line(db.session, sid, "cards")
-        assert delete_line(db.session, sid, money) == (
-            "deleted the daily book line 'With money'")
+        assert delete_line(db.session, sid, money) == "With money"
         with pytest.raises(LineNotFound):
             delete_line(db.session, sid, money)
         rows = {r["key"]: r for r in lines_overview(db.session, sid)}
@@ -440,8 +437,7 @@ def test_a_type_line_with_departments_of_its_type_is_not_deleted():
         db.session.get(StoreBookLine, int(lotto.partition(":")[2])).updated_by = 1
         delete_department(db.session, sid, _dept_id(sid, "Lotto Paid In"))
         db.session.commit()
-        assert delete_line(db.session, sid, lotto) == (
-            "deleted the daily book line 'Lotto Sales'")
+        assert delete_line(db.session, sid, lotto) == "Lotto Sales"
 
 
 # ── Routes ──────────────────────────────────────────────────

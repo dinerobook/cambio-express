@@ -13,8 +13,8 @@ import pytest
 from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Services import delete_department, update_department
 from api.Modules.PosImport.Models import (
-    PosMerchandiseCodeMovement as Mcm, PosMiscSummaryMovement as Msm,
-    PosTaxLevelMovement as Tlm,
+    PosMerchandiseCodeMovement as Mcm, PosMerchandiseMap,
+    PosMiscSummaryMovement as Msm, PosTaxLevelMovement as Tlm,
 )
 from api.Modules.RetailPL.Services.day_sales import book_sales_by_day
 from api.Modules.StoreBook.Models import DepartmentPastLine, StoreDailyEntry
@@ -94,11 +94,10 @@ def _two_on_a_line(slug):
     return sid, a, b
 
 
-@pytest.mark.parametrize("change", [
-    "delete", "again", "renumber", "move", "refunds", "the field deleted"])
+@pytest.mark.parametrize("change", ["delete", "again", "renumber", "move", "refunds"])
 def test_a_change_leaves_the_days_before_it(change):
     with db_session():
-        sid, a, b = _two_on_a_line(f"past-{change}")
+        sid, a, _b = _two_on_a_line(f"past-{change}")
         if change in ("delete", "again"):
             delete_department(db.session, sid, a.id)
             db.session.commit()
@@ -111,12 +110,30 @@ def test_a_change_leaves_the_days_before_it(change):
         elif change == "refunds":
             back = _line(sid, "Given back", column="tenders", category="liability")
             _put(sid, a, _where(sid, a), refund_line=back)
-        elif change == "the field deleted":
-            # The register's day close is off: both leave the line with it.
-            delete_line(db.session, sid, _where(sid, a))
-            assert {_where(sid, a), _where(sid, b)} == {"none"}
         db.session.commit()
         assert _october(sid) == {LOT: 5_000, OTHER: 2_000}
+
+
+def test_an_old_department_added_again_leaves_its_deleted_field_its_commission():
+    """Switched off before 2026-12-10: it kept its place, but its number is
+    another one's now. The field is deleted, then it is added again."""
+    with db_session():
+        sid, a, b = _two_on_a_line("past-old-one")
+        field, code = _where(sid, a), "3"
+        _put(sid, b, "none")
+        a.is_active = False
+        db.session.query(PosMerchandiseMap).filter_by(department_id=a.id).delete()
+        db.session.commit()
+        _dept(sid, "Tickets", "lottery_sell", 0.5, codes=[code])
+        was = _october(sid)
+        delete_line(db.session, sid, field)
+        db.session.commit()
+        assert _october(sid) == was
+        _dept(sid, "Scratch", "lottery_sell", 0.3, line="none")
+        db.session.commit()
+        assert _october(sid) == was
+        assert db.session.query(DepartmentPastLine).filter_by(
+            department_id=a.id, line=field).count() == 1
 
 
 @pytest.mark.parametrize("line", ["none", "in"])

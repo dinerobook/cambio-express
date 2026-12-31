@@ -600,6 +600,10 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       another name: "House account" typed by hand, then renamed, is other
       money on the days before the rename too, so a day sent again fills
       the built-in line beside it.
+- [ ] Two departments made the same day on one field with money typed that
+      day, both moved off it in one save: the last one alone keeps the
+      commission of that money (`remember_line` writes them down one by
+      one, `api/Modules/StoreBook/Services/accounts.py`).
 - [x] Chart of accounts (owner, 2026-11-28): a store says which
       daily book line each register department goes to, added or
       subtracted (`/account/chart-of-accounts`, same flag). The default is
