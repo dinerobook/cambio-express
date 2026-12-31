@@ -632,18 +632,19 @@ different sets.
   same name added again on that side brings it back. One a department or
   a payment type is on, or a formula names, is not deleted, and says who
   is on it: the register would go on filling it (`_filled`; with
-  `register_day_book` off nothing fills it, and it goes). One switched off
-  before 2026-12-30 that the register still fills is a field like any
-  other (`deleted_lines`).
+  `register_day_book` off nothing fills it, and it goes). One deleted that
+  way, or switched off before 2026-12-30, that the register fills is on its
+  card like any other, to be freed there (`deleted_lines`).
 - **A deleted field stands in for the built-in line of its name**
-  (`Services/stand_ins.py`): on a day that has money a person typed on it
-  ("EBT", before the register filled the book) and nothing on the
-  built-in one, it **is** that line. What the register or a vendor's cash
-  invoice says for the line stands under its box, with Use, never in it,
-  and the built-in line is not on that day. Emptied, the day has the
-  built-in line again. Worked out on read, nothing is stored about it.
-  Whatever fills or shows a built-in line asks `stand_ins`; never a rule
-  of its own beside it.
+  (`Services/stand_ins.py`): on a day that has money on it ("EBT", typed
+  before the register filled the book) and nothing on the built-in one, it
+  **is** that line. What the register or a vendor's cash invoice says for
+  the line stands under its box, with Use, never in it, and the built-in
+  line is not on that day. Emptied, the day has the built-in line again.
+  Worked out on read, nothing is stored about it, and it never asks a
+  switch of today: a day reads the same with the feed on and off. What
+  fills a built-in line's box asks `stand_ins`; never a rule of its own
+  beside it.
 - Every money path takes both kinds of key: `update_entry`,
   `apply_import`, `restore_original`, `column_totals` (so the month
   page and over/short count them). The Retail P&L reads them by their

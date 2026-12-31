@@ -76,8 +76,8 @@ from api.Modules.StoreBook.Services.starter_lines import (
 )
 from api.Modules.StoreBook.Services.register_day import (
     RegisterDay, RegisterDayBeforeStart, RegisterDayNotReady, RegisterItem,
-    before_register_start, fill_for_person, is_pending, pull_register_day, register_day,
-    register_day_enabled, register_day_open, register_from_date,
+    before_register_start, figures_shown, fill_for_person, is_pending,
+    pull_register_day, register_day_enabled, register_from_date,
     register_lines, register_report_days,
 )
 
@@ -173,13 +173,7 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
     # never stored, worked out on every read (``formulas``).
     worked = worked_day(db, store_id, entry)
     totals = column_totals(entry, worked.totals)
-    # None for a store without the register feed, and for a day before
-    # it was switched on: no register figure is shown (P16 part 2),
-    # whatever an earlier pull left.
-    figures = (
-        register_day(db, store_id, entry.entry_date)
-        if register_day_open(db, store_id, entry.entry_date) else None
-    )
+    figures = figures_shown(db, entry)
     here = stand_ins(db, entry)
     return StoreBookDayResponse(
         entry_date=entry.entry_date.isoformat(),

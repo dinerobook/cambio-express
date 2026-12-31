@@ -1,7 +1,8 @@
 """Money typed on a field of the store's own called like a built-in line
 ("EBT", "Cash purchases"...) is on a day once, whatever is deleted, added
 again, placed, sent again, emptied, taken with Use, locked and opened, in
-any order: random stores through the real services against a hand count.
+any order, also deleted while the register's feed is off with a department
+still on it: random stores through the real services against a hand count.
 
 The hand count is one sentence: a day's money for a line is what a person
 typed on the store's own field, while that holds something that day; else
@@ -18,9 +19,11 @@ from datetime import date, timedelta
 
 import pytest
 
+from api.Modules.Billing.Models import StoreFeatureOverride
 from api.Modules.Catalog.Models import PurchaseInvoice, Vendor
+from api.Modules.DayClose.Models import Department
 from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
-from api.Modules.StoreBook.Models import StoreBookLine
+from api.Modules.StoreBook.Models import StoreBookAccount, StoreBookLine
 from api.Modules.StoreBook.Services import (
     get_cents, get_or_create_entry, restore_original, set_lock, update_entry,
 )
@@ -34,8 +37,10 @@ from api.Modules.StoreBook.Services.payment_types import (
     check_line_name, save_payment_types,
 )
 from api.Modules.StoreBook.Services.register_day import (
-    is_pending, pull_register_day, register_day, take_register_days,
+    REGISTER_DAY_FLAG, is_pending, pull_register_day, register_day,
+    take_register_days,
 )
+from api.Modules.StoreBook.Services.stand_ins import stand_ins
 from api.Modules.Tenancy.Models import Store
 from tests._app import db, db_session
 from tests.Modules.Catalog.test_verify_random import _seeds
@@ -125,6 +130,24 @@ def _sent(sid: int, day: date, key: str, cents: int, n: int) -> None:
         summary_sub_code_modifier=code, summary_amount_cents=cents))
 
 
+def _feed(sid: int, on: bool) -> None:
+    """Whether the register fills this store's book."""
+    db.session.query(StoreFeatureOverride).filter_by(
+        store_id=sid, flag_key=REGISTER_DAY_FLAG).update({"enabled": on})
+    db.session.flush()
+
+
+def _put_a_department_on(sid: int, line: str) -> None:
+    """One that sold nothing: the register has 0.00 for the line."""
+    dept = Department(
+        store_id=sid, name=f"On {line}", department_type="service", is_active=True)
+    db.session.add(dept)
+    db.session.flush()
+    db.session.add(StoreBookAccount(
+        store_id=sid, department_id=dept.id, line=line, effect=1))
+    db.session.flush()
+
+
 def _open(paper: Paper, sid: int, day: date) -> None:
     """A person opens the day: it takes what the register has for it."""
     entry = get_or_create_entry(db.session, sid, day)
@@ -149,6 +172,9 @@ def _run(seed: int, steps: int = 34) -> int:
             _sent(sid, day, key, paper.rung[day, key], n)
     vendor = Vendor(store_id=sid, name="Frio")
     s.add(vendor)
+    # With a department on the store's own field: the register names it, so
+    # it is deleted only while the feed is off.
+    held: set[str] = set()
     for key, (name, code, _kind) in LINES.items():
         if dice.random() < 0.7:
             if key == CASH:
@@ -159,6 +185,9 @@ def _run(seed: int, steps: int = 34) -> int:
             paper.mine[key] = f"line:{line.id}"
             paper.there.add(key)
             paper.on.discard(key)
+            if dice.random() < 0.3:
+                _put_a_department_on(sid, paper.mine[key])
+                held.add(key)
     s.commit()
     done: list[tuple[str, str, int]] = []
 
@@ -201,7 +230,11 @@ def _run(seed: int, steps: int = 34) -> int:
                 paper.write(day, key, cents, used=act == "use")
         elif act == "delete" and key in paper.there:
             line_id = int(paper.mine[key].partition(":")[2])
+            if key in held:
+                _feed(sid, False)
             delete_line(s, sid, paper.mine[key])
+            if key in held:
+                _feed(sid, True)
             paper.there.discard(key)
             if key in paper.placed:
                 paper.on.add(key)
@@ -209,7 +242,7 @@ def _run(seed: int, steps: int = 34) -> int:
                 assert not any(paper.typed.get((d, key)) for d in DAYS)
                 del paper.mine[key]
         elif act == "add again" and key in paper.mine and (
-            key not in paper.there | paper.on
+            key not in paper.there | paper.on | held
         ):
             check_line_name(s, sid, name, column="tenders")
             assert bring_back(s, sid, name=name, column="tenders", user_id=1)
@@ -255,8 +288,18 @@ def _run(seed: int, steps: int = 34) -> int:
         # Also on a day that is locked, or that nobody opened since.
         for at, cash in cash_days(s, sid, DAYS[0], DAYS[-1]).items():
             assert not (paper.typed.get((at, CASH)) and cash.counts), (seed, at.day, done)
+            entry = get_or_create_entry(s, sid, at)
+            assert not any(
+                get_cents(entry, key) and get_cents(entry, own)
+                for key, own in paper.mine.items()), (seed, at.day, done)
 
     kept = 0
+    # A day reads the same whether the feed is on or not.
+    there = [stand_ins(s, get_or_create_entry(s, sid, day)) for day in DAYS]
+    _feed(sid, False)
+    assert there == [
+        stand_ins(s, get_or_create_entry(s, sid, day)) for day in DAYS], (seed, done)
+    _feed(sid, True)
     for day in DAYS:
         set_lock(s, get_or_create_entry(s, sid, day), locked=False, user_id=1)
         _open(paper, sid, day)
@@ -295,7 +338,7 @@ def _run(seed: int, steps: int = 34) -> int:
 def test_a_day_really_keeps_its_money_on_a_deleted_field():
     """These stores have such a day, again and again."""
     with db_session():
-        assert sum(_run(seed) for seed in (4, 8, 20, 36)) >= 9
+        assert sum(_run(seed) for seed in (7, 8, 35, 38)) >= 9
 
 
 @pytest.mark.parametrize("seed", _seeds())

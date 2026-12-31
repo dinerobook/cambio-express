@@ -387,7 +387,7 @@ def apply_import(
     filled keeps their money and their original.
 
     A line a deleted field stands in for on this day (``stand_ins``) is
-    not in ``values`` and gets nothing here.
+    not in the register's ``values``: its figure goes nowhere here.
     """
     from api.Modules.StoreBook.Services import cash_purchases
     invoices = cash_purchases.cash_on(
@@ -462,14 +462,15 @@ def restore_original(
     """Take the register's number back for one field — the refresh
     control next to an overridden value."""
     from api.Modules.StoreBook.Services import cash_purchases
-    from api.Modules.StoreBook.Services.register_day import figure_beside
+    from api.Modules.StoreBook.Services.register_day import figures_shown
     from api.Modules.StoreBook.Services.stand_ins import give_back
     _assert_writable(entry)
     if not is_money_key(db, int(entry.store_id), field_key):
         raise StoreBookError(f"Unknown field {field_key!r}.")
-    cents = figure_beside(db, entry, field_key)
-    if cents is None:
-        cents = original_cents(entry, field_key)
+    figures = figures_shown(db, entry)
+    cents = original_cents(entry, field_key)
+    if figures is not None:
+        cents = figures.beside.get(field_key, cents)
     if cents is None:
         raise StoreBookError(
             "That field has no imported value to restore.",

@@ -1053,6 +1053,148 @@ def test_a_year_of_missed_days_asks_a_few_questions_a_day(test_store_id, sheets)
         assert len(asked) <= 20 + len(days) * (2 if sheets else 10), len(asked)
 
 
+@pytest.mark.parametrize("locked", [False, True], ids=["open", "locked"])
+def test_the_feed_on_again_counts_a_deleted_fields_money_once(book, locked):
+    """A department is on the store's own field, which is deleted while the
+    register does not fill the book. The feed switched on again moves no
+    figure, nor does another invoice of that day."""
+    from tests.Modules.StoreBook.test_custom_fields import _departments
+    mine = _typed_on_its_own(book, 9_000, delete=False, back=False)
+    _departments(book.store_id, "Vendor payout", line=mine)
+    book.invoice("90.00")
+    if locked:
+        book.lock()
+    book.call("delete", f"/storebook/lines/{mine}")
+    book.switch_line(off=False)
+    set_store_modules(book.store_id, REGISTER_DAY_FLAG)
+    book.invoice("10.00")
+    sheet = book.sheet()
+    assert (sheet["values"][LINE], sheet["values"][mine]) == (0, 9_000)
+    assert sheet["cash_invoices"] == {"cents": 10_000, "count": 2, "line": mine}
+    assert _on_the_pl(book) == 9_000
+
+
+@pytest.mark.parametrize("state", ["open", "locked", "feed off"])
+def test_the_registers_own_figure_on_a_deleted_field_and_its_invoice(book, state):
+    """Payment number 6 filled the store's own field (5.00), and the
+    vendor's invoice is that money. The number goes elsewhere, the field
+    is deleted, the line switched on: 5.00 at every moment."""
+    from api.Modules.StoreBook.Models import StorePaymentType
+    book.register()
+    book.rings(0)
+    book.switch_line(off=True)
+    book.type(None)
+    mine = _typed_on_its_own(book, None, delete=False, back=False)
+    with db_session():
+        number = db.session.query(StorePaymentType).filter_by(
+            store_id=book.store_id, code="6")
+        number.delete()
+        db.session.add(StorePaymentType(
+            store_id=book.store_id, code="6", place="own", name="Six", line=mine))
+        db.session.commit()
+    book.take()
+    book.invoice("5.00")
+    if state == "locked":
+        book.lock()
+    if state == "feed off":
+        set_store_modules(book.store_id, REGISTER_DAY_FLAG, enabled=False)
+    was = book.sheet()
+    assert (was["values"][LINE], was["values"][mine], _on_the_pl(book)) == (0, 500, 500)
+    with db_session():
+        db.session.query(StorePaymentType).filter_by(
+            store_id=book.store_id, code="6").delete()
+        db.session.commit()
+    book.call("delete", f"/storebook/lines/{mine}")
+    book.switch_line(off=False)
+    now = book.sheet()
+    assert (now["values"][LINE], now["values"][mine], _on_the_pl(book)) == (0, 500, 500)
+    assert now["totals"] == was["totals"]
+    if state == "open":
+        # The next take: the register says it of no line any more, so the
+        # built-in one has the day, with the invoice, at once.
+        now = book.take()
+        assert (now["values"][LINE], now["values"][mine], _on_the_pl(book)) == (500, 0, 500)
+        assert now["totals"] == was["totals"]
+        assert not now["register_day"]["pending"]
+
+
+def test_a_deleted_field_the_register_still_fills_and_an_invoice(book):
+    """Payment number 6 (5.00) goes on filling the store's own field; the
+    register paid nothing out, and the invoice is that money. The 5.00 is
+    there once, with the register's own 5.00 and the invoice under it."""
+    from api.Modules.StoreBook.Models import StoreBookLine, StorePaymentType
+    book.register()
+    book.rings(0)
+    book.switch_line(off=True)
+    book.type(None)
+    mine = _typed_on_its_own(book, None, delete=False, back=False)
+    with db_session():
+        db.session.query(StorePaymentType).filter_by(
+            store_id=book.store_id, code="6").delete()
+        db.session.add(StorePaymentType(
+            store_id=book.store_id, code="6", place="own", name="Six", line=mine))
+        db.session.commit()
+    book.take()
+    with db_session():
+        db.session.get(StoreBookLine, int(mine.partition(":")[2])).hidden = True
+        db.session.commit()
+    book.switch_line(off=False)
+    book.invoice("5.00")
+    for sheet in (book.sheet(), book.take()):
+        assert (sheet["values"][LINE], sheet["values"][mine]) == (0, 500)
+        assert sheet["originals"][mine] == 500
+        assert sheet["cash_invoices"]["line"] == mine
+        assert not sheet["register_day"]["pending"]
+    assert _on_the_pl(book) == 500
+
+
+def test_a_day_with_money_on_both_loses_the_built_in_one_once_it_is_0(book):
+    """40.00 on the store's own and an invoice of 90.00 on the built-in
+    one, from when both were on. The invoice is taken back: the day has
+    one Cash purchases from then on, and the invoice, paid again, stands
+    under it."""
+    from api.Modules.StoreBook.Models import StoreBookLine
+    with db_session():
+        line = StoreBookLine(
+            store_id=book.store_id, name="Cash purchases", column="tenders",
+            category="expense", code="CP", source="entry", in_total=True,
+            sort_order=1)
+        db.session.add(line)
+        db.session.commit()
+        mine = f"line:{line.id}"
+    give_admin_boxes(
+        book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
+    book.call("patch", f"/storebook/{ISO}", values={mine: 4_000})
+    bill = book.invoice("90.00")
+    book.call("delete", f"/storebook/lines/{mine}")
+    assert (book.box(), _on_the_pl(book)) == (9_000, 13_000)
+    book.unpay(bill)
+    assert (book.box(), _on_the_pl(book)) == (0, 4_000)
+    book.pay(bill)
+    assert (book.box(), _on_the_pl(book)) == (0, 4_000)
+    assert book.sheet()["cash_invoices"]["line"] == mine
+
+
+def test_typed_on_a_deleted_field_from_a_page_open_before_is_in_sight(book):
+    """One computer emptied the field, so the line has the day; another
+    still showed the field and types on it. Both are on the day, each to
+    be emptied."""
+    book.register()
+    book.rings(9_000)
+    book.switch_line(off=True)
+    book.type(None)
+    mine = _typed_on_its_own(book, 7_000)
+    book.call("patch", f"/storebook/{ISO}", values={mine: None})
+    assert book.box() == 9_000
+    sheet = book.call("patch", f"/storebook/{ISO}", values={mine: 8_000})
+    shown = {
+        box["key"] for column in sheet["layout"]
+        for section in column["sections"] for box in section["fields"]}
+    assert {LINE, mine} <= shown
+    sheet = book.call("patch", f"/storebook/{ISO}", values={mine: None})
+    assert (sheet["values"][LINE], sheet["values"][mine]) == (9_000, 0)
+
+
 def test_many_days_on_a_deleted_field_are_read_at_once(book):
     """The Retail P&L of a year asks for them once, not for each day."""
     from api.Modules.StoreBook.Services import get_or_create_entry, set_cents

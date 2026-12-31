@@ -208,9 +208,10 @@ class RegisterDay:
     # new day (it is in ``unplaced`` too), kept on a day that has it
     # while the register still says the same (``_kept``).
     switched_off: dict[str, int] = field(default_factory=dict)
-    # The figure of a built-in line a deleted field is on this day
-    # (``stand_ins``), by the key of that field: shown under its box,
-    # never put in it.
+    # Built-in line -> the deleted field that is that line on this day
+    # (``stand_ins``), and the line's figure by the key of that field:
+    # shown under its box, never put in it.
+    stands_in: dict[str, str] = field(default_factory=dict)
     beside: dict[str, int] = field(default_factory=dict)
     # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
     # merchandise departments add up, by their setup's ``is_taxable``.
@@ -577,12 +578,19 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     for line, cents in extras.items():
         values[line] = values.get(line, 0) + cents
 
-    # Nor one a deleted field is on this day: the figure is beside that.
-    out.beside = {
-        mine: values.pop(line) for line, mine in
-        stand_ins_by_day(db, store_id, day, day).get(day, {}).items()
-        if line in values
-    }
+    # Nor one a deleted field is on this day: the figure is beside that,
+    # where the register has none of its own for it (a department is still
+    # on it). With a figure for each, it says itself that they are two.
+    for line, mine in stand_ins_by_day(
+        db, store_id, day, day,
+    ).get(day, {}).items():
+        its_own = values.get(mine)
+        if its_own and values.get(line):
+            continue
+        out.stands_in[line] = mine
+        cents = values.pop(line, None)
+        if cents is not None and not its_own:
+            out.beside[mine] = cents
     # A line the store switched off is never filled; its money is named.
     out.switched_off = {k: v for k, v in values.items() if k in off}
     out.unplaced += [
@@ -670,6 +678,7 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
         row.source == IMPORT_SOURCE
         and row.amount_cents and row.field_key not in figures.values
         and row.field_key not in kept
+        and row.field_key not in figures.stands_in
         for row in money_originals(entry)
     )
 
@@ -688,7 +697,7 @@ def _kept(entry: StoreDailyEntry, figures: RegisterDay) -> set[str]:
     }
 
 
-def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
+def pull_register_day(db: Session, entry: StoreDailyEntry) -> None:
     """Take the register's figures onto the sheet.
 
     A person asked for this (opening the day, or the Refresh
@@ -711,25 +720,30 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
             "The register's day close for this day is not ready to use.",
         )
     _take(db, entry, figures)
-    return figures
 
 
 def _take(db: Session, entry: StoreDailyEntry, figures: RegisterDay) -> None:
+    """A deleted field that held the register's own figure lets go of it
+    here, and the day has the built-in line again: that one takes its
+    figure at once."""
     apply_import(
         db, entry, figures.values, source=IMPORT_SOURCE,
         complete=True, keep=_kept(entry, figures),
     )
+    if not all(get_cents(entry, mine) for mine in figures.stands_in.values()):
+        _take(
+            db, entry,
+            register_day(db, int(entry.store_id), entry.entry_date))
 
 
-def figure_beside(
-    db: Session, entry: StoreDailyEntry, key: str,
-) -> int | None:
-    """What the register says for the line the deleted field ``key`` is on
-    this day; None when it is none, or the register says nothing."""
+def figures_shown(db: Session, entry: StoreDailyEntry) -> RegisterDay | None:
+    """The register's day beside the sheet. None for a store without the
+    register feed, and for a day before it was switched on: no register
+    figure is shown (P16 part 2), whatever an earlier pull left."""
     store_id, day = int(entry.store_id), entry.entry_date
     if not register_day_open(db, store_id, day):
         return None
-    return register_day(db, store_id, day).beside.get(key)
+    return register_day(db, store_id, day)
 
 
 # How far back an answer given today (a department number, In or Out, a
@@ -841,7 +855,7 @@ __all__ = [
     "RegisterDay", "RegisterDayBeforeStart", "RegisterDayNotReady",
     "RegisterItem", "register_report_days",
     "fill_for_person", "filled_words", "take_register_days",
-    "before_register_start", "figure_beside", "is_pending",
+    "before_register_start", "figures_shown", "is_pending",
     "pull_register_day", "record_register_start", "register_day",
     "register_day_enabled", "register_day_open", "register_from_date",
 ]

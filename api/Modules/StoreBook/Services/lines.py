@@ -118,7 +118,7 @@ def _starts_off(db: Session, store_id: int) -> set[str]:
     hand before the register filled the book) stays off until that one
     is deleted or has another name, or the same money would be typed there
     and filled here; until then the day names it. The days it was typed on
-    keep it (``stand_ins``)."""
+    keep it once that one is deleted (``stand_ins``)."""
     from api.Modules.StoreBook.Services.payment_types import (
         payment_places, placed_lines,
     )
@@ -306,9 +306,11 @@ def _filled(db: Session, store_id: int) -> set[str]:
 
 
 def deleted_lines(db: Session, store_id: int) -> set[str]:
-    """The store's own lines that were deleted, by key. One switched off
-    while the store's own had a switch (until 2026-12-30), that the
-    register still fills, is a field like any other."""
+    """The store's own lines that were deleted, by key. One the register
+    fills all the same is on its card like any other, to be freed there: it
+    was switched off while the store's own had a switch (until
+    2026-12-30), or deleted while the feed was off. On the days with money
+    on it ``stand_ins`` does not ask this."""
     hidden = {
         line_key(int(line.id)) for line in own_lines(db, store_id) if line.hidden
     }
