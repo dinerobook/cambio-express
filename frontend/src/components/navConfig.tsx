@@ -155,9 +155,10 @@ export const NAV: NavGroup[] = [
   },
   {
     // Retail — the convenience store / gas station back office:
-    // register closes, tickets, the price book and vendor
+    // register closes, transactions, the price book and vendor
     // invoices, and the store reports. Every item rides a retail
     // module switch, so a pure money-services store never sees it.
+    // The order is the owner's (2026-12-31), without headings.
     title: "Retail",
     icon: iconRegister(),
     items: [
@@ -173,6 +174,16 @@ export const NAV: NavGroup[] = [
         desc: "Money in, money out, and the day's over/short.",
       },
       {
+        // Every sale the register sent, line by line. Same flag + read
+        // right as the store daily book it belongs beside — a
+        // cashier looking up a customer's receipt needs no more.
+        to: "/transactions", label: "Transactions",
+        roles: STORE_LOGIN_ROLES,
+        flag: "module_day_close",
+        icon: iconReceipt(),
+        desc: "Every register transaction, item by item.",
+      },
+      {
         // Gallons by grade: sold (the register), delivered and the
         // closing stick (typed), the book inventory and over / short.
         // Someone with only another of its boxes lands on that tab.
@@ -184,14 +195,11 @@ export const NAV: NavGroup[] = [
         desc: "Gallons sold, delivered and in the tanks.",
       },
       {
-        // Ticket-level detail from the register. Same flag + read
-        // right as the store daily book it belongs beside — a
-        // cashier looking up a customer's ticket needs no more.
-        to: "/transactions", label: "Transactions",
+        to: "/purchase-invoices", label: "Purchases",
         roles: STORE_LOGIN_ROLES,
-        flag: "module_day_close",
-        icon: iconReceipt(),
-        desc: "Every register ticket, item by item.",
+        flag: "module_price_book",
+        icon: iconInvoice(),
+        desc: "Vendor invoices and costs.",
       },
       {
         to: "/price-book", label: "Price book",
@@ -199,13 +207,6 @@ export const NAV: NavGroup[] = [
         flag: "module_price_book",
         icon: iconPriceBook(),
         desc: "Items, prices, and vendors.",
-      },
-      {
-        to: "/purchase-invoices", label: "Purchases",
-        roles: STORE_LOGIN_ROLES,
-        flag: "module_price_book",
-        icon: iconInvoice(),
-        desc: "Vendor invoices and costs.",
       },
       {
         // The store's profit and loss for any dates, fuel and store

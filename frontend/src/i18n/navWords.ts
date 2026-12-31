@@ -102,7 +102,7 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "Dinero que entra, dinero que sale y el sobrante / faltante del día.",
   "Gallons sold, delivered and in the tanks.":
     "Galones vendidos, entregados y en los tanques.",
-  "Every register ticket, item by item.":
+  "Every register transaction, item by item.":
     "Cada recibo de la caja, artículo por artículo.",
   "Items, prices, and vendors.":
     "Artículos, precios y proveedores.",

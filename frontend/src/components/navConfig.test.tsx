@@ -257,6 +257,23 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(groups.map((g) => g.title)).not.toContain("Money services");
   });
 
+  it("the Retail pages stand in the owner's order", () => {
+    // Owner, 2026-12-31: no headings among the seven, Transactions
+    // beside the Daily book and Purchases before the Price book.
+    const boxes = ["day_close.read", "fuel.read", "purchases.read", "catalog.read", "retail_pl.read", "reports.read"];
+    const retail = (perms: string[], features: string[]) => filterNavForRole("admin", perms, features)
+      .find((g) => g.title === "Retail")?.items.map((i) => i.label);
+    const shop = ["module_day_close", "module_price_book"];
+    expect(retail(boxes, [...shop, "fuel_book"])).toEqual([
+      "Daily book", "Transactions", "Fuel", "Purchases", "Price book", "Retail P&L", "Store reports",
+    ]);
+    // Without pumps, and for a cashier, the rest keeps its order.
+    expect(retail(boxes, shop)).toEqual([
+      "Daily book", "Transactions", "Purchases", "Price book", "Retail P&L", "Store reports",
+    ]);
+    expect(retail(["day_close.read"], [...shop, "fuel_book"])?.slice(0, 2)).toEqual(["Daily book", "Transactions"]);
+  });
+
   // Owner, 2026-12-30: money services and Retail are two modules; the
   // switch takes every page of its business with it, and brings them back.
   const EVERY_BOX = [

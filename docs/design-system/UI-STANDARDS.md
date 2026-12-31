@@ -1460,7 +1460,7 @@ This is enforced by the kit, not by per-page checks:
   | Group | Store (admin, employee) | Platform (superadmin, staff) |
   |---|---|---|
   | **Dashboard** | a direct link | a direct link |
-  | The work | **MSB**, **Retail** | **Customers**: Users (store logins), Stores |
+  | The work | **MSB**, **Retail** (Daily book, Transactions, Fuel, Purchases, Price book, Retail P&L, Store reports: this order, no headings among them; owner, 2026-12-31) | **Customers**: Users (store logins), Stores |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | — |
   | **Money** | Bank accounts, Reconcile, Bank rules | Billing |
   | **Reports** | Monthly P&L (with Money services), Data export, Audit log; each business's own reports are in MSB and Retail | — |
