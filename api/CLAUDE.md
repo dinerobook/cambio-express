@@ -51,6 +51,12 @@ superadmin + one trial store. Features smoke-tested in chat must
 graduate into committed tests (tracked in `BACKLOG.md`). Every change
 carries grant / deny / success / failure tests.
 
+**The repo is public: no real store's name, figures or register files**
+in a test, a comment, a doc or PR text, here or in the SPA. Invent
+figures in the real shape and say they are invented; what a rule was
+checked on is written as a count ("three days", "103,954 sales"), never
+as the money, the name, or a date beside an amount.
+
 ## Every JSON answer documents its shape
 A route answers with a Pydantic model: `response_model=X`, or — for a
 route that still builds a plain dict — `response_model=None,
