@@ -521,8 +521,8 @@ def test_two_of_one_name_are_never_on_together(client, platform):
     mine = _add(client, platform, name="safe DROP", column="tenders")
     r = _switch(client, platform, "safe_drop")
     assert r.status_code == 422 and r.json()["detail"] == (
-        "Your store has added a field named 'Safe drop'. Delete it or give "
-        "it another name first: Chart of accounts, Custom fields."), r.text
+        "Your store has added a field named 'Safe drop'. Delete it first: "
+        "Chart of accounts, Custom fields."), r.text
     _type(client, platform, mine, 300)
     _delete(client, platform, mine)
     # Theirs deleted: the built-in one goes on, and theirs stays deleted.
@@ -637,19 +637,156 @@ def test_money_typed_on_a_deleted_field_is_not_filled_beside_it(
         assert sheet["values"][key] == 0
         out, register = _shown(sheet, "tenders"), sheet["register_day"]
         assert mine in out and key not in out
-        assert key not in register["lines"]
-        assert not register["pending"]
+        assert mine in register["lines"] and key not in register["lines"]
         # Nothing is said to be missing: it is on the sheet.
         assert not [x for x in register["unplaced"]
                     if x["code"] == key or (place and x["code"] == "6")]
+    # What the register says for the line stands under it.
+    assert sheet["originals"][mine] == (rung or 700)
+    assert key not in sheet["originals"] and not sheet["register_day"]["pending"]
     # Any other day has the built-in one.
     assert key in _shown(_day(client, platform, OLD_DAY), "tenders")
-    # The money taken off the deleted one: the register's goes on its own.
-    _type(client, platform, mine, 0)
-    assert key in _shown(_day(client, platform), "tenders")
-    after = take()
-    assert after["values"][key] == (rung or 700)
-    assert after["totals"] == before["totals"]
+
+
+def _house_account_typed(client, h, sid, cents, *, on=True):
+    """5.00 of house account from the register (number 6), and ``cents``
+    typed on a field of the store's own of that name, deleted since. The
+    day has taken the register's figures. ``on``: the built-in line is."""
+    _ready_store(sid)
+    set_store_modules(sid, REGISTER_DAY_FLAG)
+    mine = _add(client, h, name="House account", column="tenders", category="tender")
+    _type(client, h, mine, cents)
+    r = client.put(f"{BOOK}/accounts", headers=h, json={
+        "payment_types": [{"code": "6", "place": "house", "name": "Six"}]})
+    assert r.status_code == 200, r.text
+    if not on:
+        assert _switch(client, h, "house_account", hidden=True).status_code == 200
+        _add_built_in_row(sid, "house_account", hidden=True)
+    _delete(client, h, mine)
+    return mine, _take(client, h)
+
+
+def _add_built_in_row(sid, key, *, hidden):
+    """The store's own word on a built-in line, whatever its default."""
+    with db_session():
+        row = db.session.query(StoreBookLine).filter_by(
+            store_id=sid, builtin_key=key).first()
+        if row is None:
+            row = StoreBookLine(store_id=sid, builtin_key=key)
+            db.session.add(row)
+        row.hidden = hidden
+        db.session.commit()
+
+
+def _take(client, h):
+    r = client.post(f"{BOOK}/{DAY_ISO}/register", headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_another_amount_shows_under_the_deleted_field(client, test_store_id, platform):
+    """1.00 typed, 5.00 rung: as under any box, with Use."""
+    mine, sheet = _house_account_typed(client, platform, test_store_id, 100)
+    assert (sheet["values"][mine], sheet["originals"][mine]) == (100, 500)
+    assert mine in sheet["register_day"]["lines"]
+    assert not sheet["register_day"]["pending"]
+    r = client.post(f"{BOOK}/{DAY_ISO}/restore", headers=platform, json={"field_key": mine})
+    assert r.status_code == 200, r.text
+    assert (r.json()["values"][mine], r.json()["values"]["house_account"]) == (500, 0)
+
+
+@pytest.mark.parametrize("said,stays", [(None, 500), (0, 0)], ids=["emptied", "0 typed"])
+def test_the_money_taken_off_a_deleted_field_is_the_built_in_ones(
+    client, test_store_id, platform, said, stays,
+):
+    mine, _ = _house_account_typed(client, platform, test_store_id, 700)
+    for sheet in (_type(client, platform, mine, said), _take(client, platform)):
+        out = _shown(sheet, "tenders")
+        assert "house_account" in out and mine not in out
+        assert (sheet["values"]["house_account"], sheet["values"][mine]) == (stays, 0)
+        assert sheet["originals"]["house_account"] == 500 and mine not in sheet["originals"]
+        assert sheet["typed_zeros"] == ([] if said is None else ["house_account"])
+        assert not sheet["register_day"]["pending"]
+
+
+def test_the_registers_0_used_on_a_deleted_field_gives_the_day_back(
+    client, test_store_id, platform,
+):
+    from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
+    mine, _ = _house_account_typed(client, platform, test_store_id, 700)
+    with db_session():
+        db.session.query(Msm).filter_by(
+            store_id=test_store_id, summary_sub_code="MOP", summary_sub_code_modifier="6",
+        ).update({"summary_amount_cents": 0})
+        db.session.commit()
+    assert _take(client, platform)["originals"][mine] == 0
+    r = client.post(f"{BOOK}/{DAY_ISO}/restore", headers=platform, json={"field_key": mine})
+    assert r.status_code == 200, r.text
+    sheet = r.json()
+    assert (sheet["values"]["house_account"], sheet["values"][mine]) == (0, 0)
+    assert "house_account" in _shown(sheet, "tenders") and sheet["typed_zeros"] == []
+
+
+@pytest.mark.parametrize("emptied", ["the built-in one", "the deleted one"])
+def test_a_day_with_money_on_both_keeps_both_until_one_is_emptied(
+    client, test_store_id, platform, emptied,
+):
+    """The register filled the built-in one; it was switched off, the
+    same money typed on a field of the store's own, that one deleted."""
+    _ready_store(test_store_id)
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    r = client.put(f"{BOOK}/accounts", headers=platform, json={
+        "payment_types": [{"code": "6", "place": "house", "name": "Six"}]})
+    assert r.status_code == 200, r.text
+    assert _take(client, platform)["values"]["house_account"] == 500
+    assert _switch(client, platform, "house_account", hidden=True).status_code == 200
+    mine = _add(client, platform, name="House account", column="tenders", category="tender")
+    _type(client, platform, mine, 500)
+    before = _day(client, platform)["totals"]
+    _delete(client, platform, mine)
+    assert _switch(client, platform, "house_account").status_code == 200
+    for sheet in (_day(client, platform), _take(client, platform)):
+        assert (sheet["values"]["house_account"], sheet["values"][mine]) == (500, 500)
+        assert sheet["totals"] == before
+    gone, stays = "house_account", mine
+    if emptied == "the deleted one":
+        gone, stays = stays, gone
+    for sheet in (_type(client, platform, gone, None), _take(client, platform)):
+        assert (sheet["values"][gone], sheet["values"][stays]) == (0, 500)
+        out = _shown(sheet, "tenders")
+        assert stays in out and gone not in out
+        assert sheet["originals"][stays] == 500 and gone not in sheet["originals"]
+
+
+def test_a_deleted_field_stands_in_for_a_line_that_is_off_too(
+    client, test_store_id, platform,
+):
+    mine, sheet = _house_account_typed(client, platform, test_store_id, 700, on=False)
+    named = [x["code"] for x in sheet["register_day"]["unplaced"]]
+    assert "house_account" not in named and sheet["originals"][mine] == 500
+    # Emptied: the line is off, so the money is on none, and the day says so.
+    for sheet in (_type(client, platform, mine, None), _take(client, platform)):
+        assert "house_account" in [x["code"] for x in sheet["register_day"]["unplaced"]]
+        assert (sheet["values"]["house_account"], sheet["values"][mine]) == (0, 0)
+        assert not {"house_account", mine} & {*_shown(sheet, "tenders"), *sheet["originals"]}
+
+
+def test_a_deleted_field_that_is_only_shown_holds_other_money(
+    client, test_store_id, platform,
+):
+    """Not in the total of Out: nothing there counts it, so the built-in
+    line has to."""
+    _ready_store(test_store_id)
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    mine = _add(client, platform, name="House account", column="tenders",
+                category="tender", in_total=False)
+    _type(client, platform, mine, 500)
+    _delete(client, platform, mine)
+    r = client.put(f"{BOOK}/accounts", headers=platform, json={
+        "payment_types": [{"code": "6", "place": "house", "name": "Six"}]})
+    assert r.status_code == 200, r.text
+    sheet = _take(client, platform)
+    assert (sheet["values"]["house_account"], sheet["values"][mine]) == (500, 500)
 
 
 def test_a_deleted_field_of_the_other_side_holds_other_money(client, test_store_id, platform):

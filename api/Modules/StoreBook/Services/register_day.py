@@ -139,7 +139,8 @@ from api.Modules.StoreBook.Services.accounts import (
     department_amounts, mcm_reports_net, splits_by_tax_report,
     target_columns, targets_for, totalizer_sales_cents, type_places,
 )
-from api.Modules.StoreBook.Services.lines import off_lines, typed_on_deleted
+from api.Modules.StoreBook.Services.lines import off_lines
+from api.Modules.StoreBook.Services.stand_ins import stand_ins_by_day
 from api.Modules.StoreBook.Services.payment_types import (
     line_of, payment_places, place_of, placed_lines,
 )
@@ -207,9 +208,10 @@ class RegisterDay:
     # new day (it is in ``unplaced`` too), kept on a day that has it
     # while the register still says the same (``_kept``).
     switched_off: dict[str, int] = field(default_factory=dict)
-    # Built-in lines whose money a person typed that day on a field
-    # deleted since (``lines.typed_on_deleted``): off for this day.
-    typed_elsewhere: set[str] = field(default_factory=set)
+    # The figure of a built-in line a deleted field is on this day
+    # (``stand_ins``), by the key of that field: shown under its box,
+    # never put in it.
+    beside: dict[str, int] = field(default_factory=dict)
     # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
     # merchandise departments add up, by their setup's ``is_taxable``.
     # The sheet keeps the tax report's split; the day page shows these
@@ -575,17 +577,20 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     for line, cents in extras.items():
         values[line] = values.get(line, 0) + cents
 
+    # Nor one a deleted field is on this day: the figure is beside that.
+    out.beside = {
+        mine: values.pop(line) for line, mine in
+        stand_ins_by_day(db, store_id, day, day).get(day, {}).items()
+        if line in values
+    }
     # A line the store switched off is never filled; its money is named.
-    # Nor one whose money is there already, on a field deleted since.
-    there = typed_on_deleted(db, store_id, day, day).get(day, set())
-    out.typed_elsewhere = there
-    out.switched_off = {k: v for k, v in values.items() if k in off | there}
+    out.switched_off = {k: v for k, v in values.items() if k in off}
     out.unplaced += [
         RegisterItem(
             kind="line", code=line, name=LINE_LABELS[line],
             amount_cents=cents,
         )
-        for line, cents in out.switched_off.items() if cents and line in off
+        for line, cents in out.switched_off.items() if cents
     ]
     out.values = {
         k: v for k, v in values.items() if k not in out.switched_off
@@ -716,6 +721,17 @@ def _take(db: Session, entry: StoreDailyEntry, figures: RegisterDay) -> None:
     )
 
 
+def figure_beside(
+    db: Session, entry: StoreDailyEntry, key: str,
+) -> int | None:
+    """What the register says for the line the deleted field ``key`` is on
+    this day; None when it is none, or the register says nothing."""
+    store_id, day = int(entry.store_id), entry.entry_date
+    if not register_day_open(db, store_id, day):
+        return None
+    return register_day(db, store_id, day).beside.get(key)
+
+
 # How far back an answer given today (a department number, In or Out, a
 # payment type) fills the days that waited for it. Older ones fill when
 # they are opened.
@@ -825,7 +841,7 @@ __all__ = [
     "RegisterDay", "RegisterDayBeforeStart", "RegisterDayNotReady",
     "RegisterItem", "register_report_days",
     "fill_for_person", "filled_words", "take_register_days",
-    "before_register_start", "is_pending", "pull_register_day",
-    "record_register_start", "register_day", "register_day_enabled",
-    "register_day_open", "register_from_date",
+    "before_register_start", "figure_beside", "is_pending",
+    "pull_register_day", "record_register_start", "register_day",
+    "register_day_enabled", "register_day_open", "register_from_date",
 ]

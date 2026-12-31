@@ -54,7 +54,9 @@ from api.Modules.StoreBook.Services import (
 from api.Modules.StoreBook.Services.accounts import (
     AccountDepartmentNotFound, overview, waiting_departments,
 )
-from api.Modules.StoreBook.Services.cash_purchases import cash_invoices
+from api.Modules.StoreBook.Services.cash_purchases import (
+    LINE as CASH_PURCHASES, cash_invoices,
+)
 from api.Modules.StoreBook.Services.department_line import place_departments
 from api.Modules.StoreBook.Services.formulas import previous_entry, worked_day
 from api.Modules.StoreBook.Services.payment_types import (
@@ -68,11 +70,12 @@ from api.Modules.StoreBook.Services.lines import (
 from api.Modules.StoreBook.Services.day_transactions import (
     card_brands, chevron_rewards_cents, sales_checks,
 )
+from api.Modules.StoreBook.Services.stand_ins import stand_ins
 from api.Modules.StoreBook.Services.starter_lines import (
     ready_for_store, starter_fields,
 )
 from api.Modules.StoreBook.Services.register_day import (
-    RegisterDayBeforeStart, RegisterDayNotReady, RegisterItem,
+    RegisterDay, RegisterDayBeforeStart, RegisterDayNotReady, RegisterItem,
     before_register_start, fill_for_person, is_pending, pull_register_day, register_day,
     register_day_enabled, register_day_open, register_from_date,
     register_lines, register_report_days,
@@ -131,15 +134,11 @@ def _card_brands(
 
 
 def _register_payload(
-    db: Session, entry: StoreDailyEntry,
-) -> StoreBookRegisterDay | None:
-    """The register's day close beside the sheet, or None for a store
-    without the register feed and for a day before it was switched on
-    (P16 part 2). Reads only."""
+    db: Session, entry: StoreDailyEntry, figures: RegisterDay,
+) -> StoreBookRegisterDay:
+    """The register's day close beside the sheet. Reads only."""
     store_id = int(entry.store_id)
-    if not register_day_open(db, store_id, entry.entry_date):
-        return None
-    figures = register_day(db, store_id, entry.entry_date)
+    here = stand_ins(db, entry)
     return StoreBookRegisterDay(
         has_data=figures.has_data,
         ready=figures.ready,
@@ -153,8 +152,7 @@ def _register_payload(
         unmapped=_register_items(figures.unmapped),
         unplaced=_register_items(figures.unplaced),
         lines=[
-            line for line in register_lines(db, store_id)
-            if line not in figures.typed_elsewhere
+            here.get(line, line) for line in register_lines(db, store_id)
         ],
         department_split=figures.department_split,
         period_count=figures.period_count,
@@ -175,6 +173,14 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
     # never stored, worked out on every read (``formulas``).
     worked = worked_day(db, store_id, entry)
     totals = column_totals(entry, worked.totals)
+    # None for a store without the register feed, and for a day before
+    # it was switched on: no register figure is shown (P16 part 2),
+    # whatever an earlier pull left.
+    figures = (
+        register_day(db, store_id, entry.entry_date)
+        if register_day_open(db, store_id, entry.entry_date) else None
+    )
+    here = stand_ins(db, entry)
     return StoreBookDayResponse(
         entry_date=entry.entry_date.isoformat(),
         store_id=store_id,
@@ -190,13 +196,10 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
             **own_values(db, store_id, entry),
             **worked.values,
         },
-        # A day before the register Daily book was switched on, or a
-        # store with it switched off, shows no register figure (P16 part
-        # 2), whatever an earlier pull left.
-        originals=(
-            {} if not register_day_open(db, store_id, entry.entry_date)
-            else originals_for(entry)
-        ),
+        originals={} if figures is None else {
+            **{k: v for k, v in originals_for(entry).items() if k not in here},
+            **figures.beside,
+        },
         typed_zeros=sorted(typed_zeros(entry)),
         totals=StoreBookTotals(
             sales_cents=totals["sales"],
@@ -212,7 +215,9 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
         # The store's sheet: hidden lines left out unless this day
         # holds something on them, its own lines added.
         layout=layout_for(db, store_id, entry),  # type: ignore[arg-type]
-        register_day=_register_payload(db, entry),
+        register_day=(
+            None if figures is None else _register_payload(db, entry, figures)
+        ),
         previous_closing=_previous_closing(db, entry),
         cash_invoices=_cash_invoices(db, entry),
     )
@@ -225,7 +230,12 @@ def _cash_invoices(
     cents, count = cash_invoices(
         db, int(entry.store_id), day, day,
     ).get(day, (0, 0))
-    return StoreBookCashInvoices(cents=cents, count=count) if count else None
+    if not count:
+        return None
+    return StoreBookCashInvoices(
+        cents=cents, count=count,
+        line=stand_ins(db, entry).get(CASH_PURCHASES, CASH_PURCHASES),
+    )
 
 
 def _previous_closing(

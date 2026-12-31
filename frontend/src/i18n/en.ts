@@ -3692,7 +3692,7 @@ export const en = {
   "srv.posTaken": "POS dept no {code} already belongs to '{name}'.",
   "srv.lineTaken": "There is already a field named '{name}'.",
   "srv.lineOnAlready": "A field named '{name}' is on already. Switch that one off first: Chart of accounts, Custom fields.",
-  "srv.lineOwnThere": "Your store has added a field named '{name}'. Delete it or give it another name first: Chart of accounts, Custom fields.",
+  "srv.lineOwnThere": "Your store has added a field named '{name}'. Delete it first: Chart of accounts, Custom fields.",
   "srv.lineDeletedName": "A deleted field is named '{name}'. To have it back, add it again with Add field.",
   "srv.lineDepartments": "Departments on '{name}': {names}. Put them somewhere else first: Chart of accounts, Departments.",
   "srv.lineOldDepartments": "The register still fills '{name}' from a department deleted long ago: {names}. Set up its number first: Departments.",

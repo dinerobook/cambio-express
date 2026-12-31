@@ -197,7 +197,7 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "POS dept no {code} already belongs to '{name}'.": "srv.posTaken",
   "There is already a field named '{name}'.": "srv.lineTaken",
   "A field named '{name}' is on already. Switch that one off first: Chart of accounts, Custom fields.": "srv.lineOnAlready",
-  "Your store has added a field named '{name}'. Delete it or give it another name first: Chart of accounts, Custom fields.": "srv.lineOwnThere",
+  "Your store has added a field named '{name}'. Delete it first: Chart of accounts, Custom fields.": "srv.lineOwnThere",
   "A deleted field is named '{name}'. To have it back, add it again with Add field.": "srv.lineDeletedName",
   "Departments on '{name}': {names}. Put them somewhere else first: Chart of accounts, Departments.": "srv.lineDepartments",
   "The register still fills '{name}' from a department deleted long ago: {names}. Set up its number first: Departments.": "srv.lineOldDepartments",

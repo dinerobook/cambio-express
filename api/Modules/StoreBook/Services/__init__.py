@@ -169,7 +169,8 @@ def note_typed(entry: StoreDailyEntry, key: str, typed: bool) -> None:
         entry.typed_zeros = ",".join(sorted(keys ^ {key})) or None
 
 
-def _original(entry: StoreDailyEntry, key: str) -> int | None:
+def original_cents(entry: StoreDailyEntry, key: str) -> int | None:
+    """The register's figure on record for the box; None: none."""
     return next(
         (int(r.amount_cents or 0) for r in entry.originals if r.field_key == key),
         None,
@@ -284,12 +285,18 @@ def _type_money(
     db: Session, entry: StoreDailyEntry, key: str, raw: Any, fed: bool,
 ) -> None:
     from api.Modules.StoreBook.Services import cash_purchases
+    from api.Modules.StoreBook.Services.stand_ins import (
+        give_back, left_to_deleted,
+    )
+    if not raw:
+        key = give_back(db, entry, key)
     if key == cash_purchases.LINE:
         cash_purchases.put_typed(db, entry, None if raw is None else int(raw))
         return
     if raw is None:
-        raw = _original(entry, key) if fed else 0
-        note_typed(entry, key, False)
+        if left_to_deleted(db, entry, key):
+            return
+        raw = original_cents(entry, key) if fed else 0
     else:
         note_typed(entry, key, not int(raw))
     set_cents(entry, key, int(raw or 0))
@@ -378,6 +385,9 @@ def apply_import(
     recorded original goes either way. ``keep`` names lines that are
     missing only because the store switched them off: a day already
     filled keeps their money and their original.
+
+    A line a deleted field stands in for on this day (``stand_ins``) is
+    not in ``values`` and gets nothing here.
     """
     from api.Modules.StoreBook.Services import cash_purchases
     invoices = cash_purchases.cash_on(
@@ -433,11 +443,14 @@ def apply_import(
         for key, prior in existing.items():
             if key in values or prior.source != source or key in kept:
                 continue
-            if is_money_key(
+            if key != cash_purchases.LINE and is_money_key(
                 db, int(entry.store_id), key,
             ) and not a_persons(key, int(prior.amount_cents or 0)):
-                set_cents(entry, key, filled(key, 0))
+                set_cents(entry, key, 0)
             entry.originals.remove(prior)
+        # Without the register's figure it is the invoices', where the
+        # line is on this day.
+        cash_purchases.take_missed(db, entry)
     entry.updated_at = utc_now()
     db.flush()
     return entry
@@ -449,17 +462,22 @@ def restore_original(
     """Take the register's number back for one field — the refresh
     control next to an overridden value."""
     from api.Modules.StoreBook.Services import cash_purchases
+    from api.Modules.StoreBook.Services.register_day import figure_beside
+    from api.Modules.StoreBook.Services.stand_ins import give_back
     _assert_writable(entry)
     if not is_money_key(db, int(entry.store_id), field_key):
         raise StoreBookError(f"Unknown field {field_key!r}.")
-    original = next(
-        (r for r in entry.originals if r.field_key == field_key), None,
-    )
-    if original is None:
+    cents = figure_beside(db, entry, field_key)
+    if cents is None:
+        cents = original_cents(entry, field_key)
+    if cents is None:
         raise StoreBookError(
             "That field has no imported value to restore.",
         )
-    cents = int(original.amount_cents or 0)
+    if not cents:
+        line = give_back(db, entry, field_key)
+        if line != field_key:
+            return restore_original(db, entry, line)
     if field_key == cash_purchases.LINE:
         # The larger of two figures is there by itself: the register's
         # own, when it is the smaller, is the person's choice.
@@ -515,6 +533,6 @@ __all__ = [
     "get_or_create_entry", "is_locked", "is_money_key",
     "set_cents", "store_line_ids", "worked_line_ids",
     "money_originals", "month_summary", "originals_for", "over_short_cents",
-    "note_typed", "restore_original", "set_lock", "typed_boxes",
+    "note_typed", "original_cents", "restore_original", "set_lock", "typed_boxes",
     "typed_zeros", "update_entry",
 ]

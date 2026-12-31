@@ -166,11 +166,14 @@ class StoreBookPreviousClosing(BaseModel):
 
 
 class StoreBookCashInvoices(BaseModel):
-    """The vendor invoices paid from the register's cash that day."""
+    """The vendor invoices paid from the register's cash that day, and
+    the box they stand under: Cash purchases, or the deleted field that
+    is that line on this day."""
     model_config = ConfigDict(extra="forbid")
 
     cents: int
     count: int
+    line: str
 
 
 class StoreBookDayResponse(BaseModel):

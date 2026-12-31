@@ -326,8 +326,8 @@ _ON_ALREADY = (
 )
 # The store's own is the one in the way: it has no switch.
 _OWN_THERE = (
-    "Your store has added a field named {name!r}. Delete it or give it "
-    "another name first: Chart of accounts, Custom fields."
+    "Your store has added a field named {name!r}. Delete it first: Chart "
+    "of accounts, Custom fields."
 )
 
 

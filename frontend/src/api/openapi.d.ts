@@ -20803,13 +20803,17 @@ export interface components {
         };
         /**
          * StoreBookCashInvoices
-         * @description The vendor invoices paid from the register's cash that day.
+         * @description The vendor invoices paid from the register's cash that day, and
+         *     the box they stand under: Cash purchases, or the deleted field that
+         *     is that line on this day.
          */
         StoreBookCashInvoices: {
             /** Cents */
             cents: number;
             /** Count */
             count: number;
+            /** Line */
+            line: string;
         };
         /** StoreBookColumnSpec */
         StoreBookColumnSpec: {

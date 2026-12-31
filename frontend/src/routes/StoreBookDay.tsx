@@ -298,6 +298,9 @@ export default function StoreBookDay() {
       register && !register.problem && !register.pending ? register.lines : []),
     [register],
   );
+  // The box the invoices paid in cash stand under: a deleted field that
+  // holds the day's cash purchases is that line on this day.
+  const cashLine = data?.cash_invoices?.line ?? CASH_PURCHASES;
   const deptSplit: Record<string, number> = register?.department_split ?? {};
   const hasDeptSums = Object.keys(deptSplit).length > 0;
   const brandsByLine = useMemo(() => {
@@ -415,10 +418,10 @@ export default function StoreBookDay() {
    *  that is there by itself anyway leaves the box empty: it follows
    *  whatever arrives later. */
   function takeCashInvoices(cents: number) {
-    const register = data?.originals[CASH_PURCHASES] ?? 0;
-    typeMoney(CASH_PURCHASES, centsToDollars(cents));
-    typeZero(CASH_PURCHASES, cents === 0 && cashPurchases(register, cents) !== 0);
-    void save([CASH_PURCHASES]);
+    const register = data?.originals[cashLine] ?? 0;
+    typeMoney(cashLine, centsToDollars(cents));
+    typeZero(cashLine, cents === 0 && cashPurchases(register, cents) !== 0);
+    void save([cashLine]);
   }
 
   /** Take the register's day close onto the sheet. `quiet` is the
@@ -549,7 +552,7 @@ export default function StoreBookDay() {
     ? Object.entries(data.originals).filter(([k, cents]) => {
       const box = dollarsToCents(money[k] ?? 0);
       return cents !== box && !(
-        k === CASH_PURCHASES
+        k === cashLine
         && box === cashPurchases(cents, data.cash_invoices?.cents ?? 0)
       );
     }).length
@@ -718,7 +721,7 @@ export default function StoreBookDay() {
                             }
                             onUsePrevious={takePreviousClosing}
                             invoices={
-                              f.key === CASH_PURCHASES
+                              f.key === cashLine
                                 ? data.cash_invoices ?? undefined : undefined
                             }
                             onUseInvoices={takeCashInvoices}
@@ -731,7 +734,7 @@ export default function StoreBookDay() {
                             // of the register's or the invoices', which
                             // may come later.
                             onZeroTyped={
-                              f.key === CASH_PURCHASES
+                              f.key === cashLine
                                 || register?.lines.includes(f.key)
                                 || data.originals[f.key] != null
                                 ? (z) => typeZero(f.key, z) : undefined

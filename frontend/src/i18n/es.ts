@@ -3696,7 +3696,7 @@ export const es: Record<MessageKey, string> = {
   "srv.posTaken": "El N.º POS {code} ya es de {name}.",
   "srv.lineTaken": "Ya hay un campo llamado {name}.",
   "srv.lineOnAlready": "Ya hay un campo llamado {name} en el libro diario. Apague ese primero: Catálogo de cuentas, Campos propios.",
-  "srv.lineOwnThere": "Su tienda agregó un campo llamado {name}. Elimínelo o póngale otro nombre primero: Catálogo de cuentas, Campos propios.",
+  "srv.lineOwnThere": "Su tienda agregó un campo llamado {name}. Elimínelo primero: Catálogo de cuentas, Campos propios.",
   "srv.lineDeletedName": "Un campo eliminado se llama {name}. Para recuperarlo, agréguelo otra vez con Agregar campo.",
   "srv.lineDepartments": "Departamentos en {name}: {names}. Primero póngalos en otro lugar: Catálogo de cuentas, Departamentos.",
   "srv.lineOldDepartments": "La caja todavía llena {name} desde un departamento eliminado hace tiempo: {names}. Primero configure su número: Departamentos.",

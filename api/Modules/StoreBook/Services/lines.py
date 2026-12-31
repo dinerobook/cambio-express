@@ -27,8 +27,8 @@ stores show different sets). So, per store:
   and the pickers do not, and the same name added again on that side
   brings it back (``bring_back``). One the register fills (a
   department or a payment type is on it) is not deleted: it would go on
-  filling it. What a person typed on one called like a built-in line is
-  not put on that line as well (``typed_on_deleted``).
+  filling it. On its days one called like a built-in line is that line
+  (``stand_ins``).
 
 No row = a built-in line's default. Rows live in ``StoreBookLine``
 (``Models``); a line made for a department type is ``type_lines``.
@@ -45,7 +45,6 @@ have its code changed.
 from __future__ import annotations
 
 import copy
-from datetime import date
 from typing import Any
 
 from sqlalchemy import func, or_
@@ -67,6 +66,7 @@ from api.Modules.StoreBook.Services.formulas import (
     Account, FormulaError, account_of, check_chart, clean_code, free_code,
     mentions, store_accounts,
 )
+from api.Modules.StoreBook.Services.stand_ins import stand_ins
 from api.Modules.StoreBook.Services.type_lines import (
     line_category, split_type_key, store_codes, type_categories,
 )
@@ -117,7 +117,8 @@ def _starts_off(db: Session, store_id: int) -> set[str]:
     One the store already has a line of its own for ("EBT", typed by
     hand before the register filled the book) stays off until that one
     is deleted or has another name, or the same money would be typed there
-    and filled here; until then the day names it."""
+    and filled here; until then the day names it. The days it was typed on
+    keep it (``stand_ins``)."""
     from api.Modules.StoreBook.Services.payment_types import (
         payment_places, placed_lines,
     )
@@ -157,54 +158,6 @@ def _holds_something(entry: StoreDailyEntry | None, key: str) -> bool:
     return any(o.field_key == key and o.amount_cents for o in entry.originals)
 
 
-def typed_on_deleted(
-    db: Session, store_id: int, start: date, end: date,
-) -> dict[date, set[str]]:
-    """Day -> the built-in lines whose money a person typed that day on a
-    field of the store's own called the same, deleted since ("EBT", typed
-    by hand before the register filled it). It is the same money and that
-    day keeps it there, so nothing puts it on the built-in line too: not
-    the register, not a vendor's cash invoice."""
-    called = {
-        (column, LINE_LABELS[key].lower()): key
-        for key, column in FIELD_COLUMN.items()
-    }
-    same = {
-        int(line.id): called[at] for line in own_lines(db, store_id)
-        if line.hidden
-        and (at := (str(line.column), str(line.name or "").lower())) in called
-    }
-    out: dict[date, set[str]] = {}
-    if not same:
-        return out
-    typed = db.query(
-        StoreDailyEntry.id, StoreDailyEntry.entry_date,
-        StoreDailyLineValue.line_id, StoreDailyLineValue.amount_cents,
-    ).join(
-        StoreDailyEntry, StoreDailyEntry.id == StoreDailyLineValue.entry_id,
-    ).filter(
-        StoreDailyEntry.store_id == store_id,
-        StoreDailyEntry.entry_date >= start, StoreDailyEntry.entry_date <= end,
-        StoreDailyLineValue.line_id.in_(same),
-        StoreDailyLineValue.amount_cents != 0,
-    ).all()
-    # The register's own figure there is not a person's: it leaves with
-    # the register's next take.
-    register = {
-        (int(entry), str(key)): int(cents or 0) for entry, key, cents in db.query(
-            StoreDailyEntryOriginal.entry_id, StoreDailyEntryOriginal.field_key,
-            StoreDailyEntryOriginal.amount_cents,
-        ).filter(
-            StoreDailyEntryOriginal.entry_id.in_([x[0] for x in typed]),
-            StoreDailyEntryOriginal.field_key.in_([line_key(i) for i in same]),
-        )
-    } if typed else {}
-    for entry_id, day, line_id, cents in typed:
-        if register.get((int(entry_id), line_key(int(line_id)))) != int(cents):
-            out.setdefault(day, set()).add(same[int(line_id)])
-    return out
-
-
 def layout_for(
     db: Session, store_id: int, entry: StoreDailyEntry | None = None, *,
     include_hidden: bool = False,
@@ -213,12 +166,10 @@ def layout_for(
     not hidden, then its own lines at the end of their column. A line
     that is off or deleted is kept for a day that holds something on it,
     and always with ``include_hidden`` (the setup page names every line).
+    Where a deleted one is a built-in line on this day, the built-in one
+    is not on it (``stand_ins``).
     """
-    hidden = off_lines(db, store_id)
-    if entry is not None:
-        hidden |= typed_on_deleted(
-            db, store_id, entry.entry_date, entry.entry_date,
-        ).get(entry.entry_date, set())
+    hidden = off_lines(db, store_id) | set(stand_ins(db, entry))
     own = own_lines(db, store_id)
     layout: list[dict[str, Any]] = []
     for column in FIELD_GROUPS:

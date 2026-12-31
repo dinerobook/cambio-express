@@ -28454,7 +28454,7 @@
       },
       "StoreBookCashInvoices": {
         "additionalProperties": false,
-        "description": "The vendor invoices paid from the register's cash that day.",
+        "description": "The vendor invoices paid from the register's cash that day, and\nthe box they stand under: Cash purchases, or the deleted field that\nis that line on this day.",
         "properties": {
           "cents": {
             "title": "Cents",
@@ -28463,11 +28463,16 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
           }
         },
         "required": [
           "cents",
-          "count"
+          "count",
+          "line"
         ],
         "title": "StoreBookCashInvoices",
         "type": "object"

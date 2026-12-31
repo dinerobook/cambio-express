@@ -264,7 +264,7 @@ describe("Store daily book: Cash purchases", () => {
   ) => sheet({
     layout, values: { ...ZERO, paid_out_expenses: 0, [LINE]: box },
     originals: register == null ? {} : { [LINE]: register },
-    cash_invoices: invoices == null ? null : { cents: invoices, count: 2 },
+    cash_invoices: invoices == null ? null : { cents: invoices, count: 2, line: LINE },
     register_day: { ...REGISTER, lines: register == null ? [] : [LINE] },
     ...over,
   });
@@ -281,6 +281,29 @@ describe("Store daily book: Cash purchases", () => {
     expect(screen.getByText("2 cash invoices $1,151.00")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "The same." })).toBeInTheDocument();
     expect(uses()).toEqual([]);
+  });
+
+  it("a deleted field that holds the cash purchases shows the invoices", async () => {
+    // The built-in line is not on this day: the field is that line.
+    const data = day(0, null, 115_100);
+    const theirs = "line:9";
+    await show({
+      ...data,
+      layout: [{ ...layout[0], sections: [{
+        key: "store_lines", label: "Your lines",
+        fields: [{ key: theirs, label: "Cash purchases" }],
+      }] }],
+      values: { ...data.values, [theirs]: 40_000 },
+      originals: { [theirs]: 20_000 },
+      cash_invoices: { cents: 115_100, count: 2, line: theirs },
+      register_day: { ...REGISTER, lines: [theirs] },
+    });
+    expect(uses()).toEqual(["Use: Register $200.00", "Use: 2 cash invoices $1,151.00"]);
+    expect(screen.getByText("1 changed by hand")).toBeInTheDocument();
+    updateStoreBookDay.mockResolvedValue(data);
+    await userEvent.click(screen.getByRole("button", { name: /^Use: 2 cash invoices/ }));
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
+      DAY, { values: { [theirs]: 115_100 } }));
   });
 
   it("the larger of the two is there by itself: the other is no change of a person's", async () => {

@@ -143,11 +143,142 @@ def test_typed_on_a_field_of_its_name_deleted_since_it_is_not_put_here_too(
     with db_session():
         pl = retail_pl(db.session, book.store_id, DAY, DAY + timedelta(days=1))
         assert sum(x.amount_cents for x in [*pl.cost, *pl.expenses]) == 13_000
-    # Taken off the deleted one, it is this line's.
-    book.call("patch", f"/storebook/{ISO}", values={mine: 0})
+
+
+def _typed_on_its_own(book, cents, day=ISO, *, delete=True, back=True):
+    """Cash purchases typed on a field of the store's own of that name,
+    which is deleted since and the built-in line switched on again."""
+    give_admin_boxes(
+        book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
+    book.switch_line(off=True)
+    lines = book.call("post", "/storebook/lines", name="Cash purchases",
+                      column="tenders", category="expense")["lines"]
+    mine = next(
+        x["key"] for x in lines if x["custom"] and x["name"] == "Cash purchases")
+    book.call("patch", f"/storebook/{day}", values={mine: cents})
+    if delete:
+        book.call("delete", f"/storebook/lines/{mine}")
+    if back:
+        book.switch_line(off=False)
+    return mine
+
+
+def _on_the_pl(book):
+    from api.Modules.RetailPL.Services import retail_pl
+    with db_session():
+        pl = retail_pl(db.session, book.store_id, DAY, DAY)
+        return sum(x.amount_cents for x in [*pl.cost, *pl.expenses])
+
+
+def _sends_again(book, paid_out, *, cards=0):
+    """The register sends its day again; nobody presses anything."""
+    from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
+    with db_session():
+        db.session.query(Msm).filter_by(
+            store_id=book.store_id, summary_code="payouts",
+        ).update({"summary_amount_cents": -paid_out})
+        db.session.query(Msm).filter_by(
+            store_id=book.store_id, summary_sub_code="MOP", summary_sub_code_modifier="3",
+        ).update({"summary_amount_cents": Msm.summary_amount_cents + cards})
+        db.session.commit()
+
+
+@pytest.mark.parametrize("feed", [False, True])
+def test_emptied_the_invoice_goes_on_the_line_at_once(book, feed):
+    if feed:
+        book.register()
+        book.rings(0)
+    mine = _typed_on_its_own(book, 7_000)
+    book.invoice("90.00")
+    sheet = book.call("patch", f"/storebook/{ISO}", values={mine: None})
+    assert (sheet["values"][LINE], sheet["values"][mine]) == (9_000, 0)
+    assert sheet["cash_invoices"] == {"cents": 9_000, "count": 1, "line": LINE}
+    # And follows them from now on, as if it had always been there.
+    book.invoice("10.00")
+    assert book.box() == 10_000 and _on_the_pl(book) == 10_000
+
+
+def test_invoices_of_another_amount_show_under_the_deleted_field(book):
+    mine = _typed_on_its_own(book, 4_000)
+    book.invoice("90.00")
+    sheet = book.sheet()
+    assert sheet["cash_invoices"] == {"cents": 9_000, "count": 1, "line": mine}
+    assert (sheet["values"][LINE], sheet["values"][mine]) == (0, 4_000)
+    keys = [f["key"] for c in sheet["layout"] for s in c["sections"] for f in s["fields"]]
+    assert mine in keys and LINE not in keys
+    assert _on_the_pl(book) == 4_000
+
+
+@pytest.mark.parametrize("by", ["a person", "itself"])
+@pytest.mark.parametrize("rung,again,cards", [
+    (0, 9_000, 0), (0, 9_000, 100), (0, 0, 100), (9_000, 9_500, 0), (9_000, 0, 0),
+])
+def test_a_day_sent_again_does_not_fill_the_line_beside_a_deleted_field(
+    book, rung, again, cards, by,
+):
+    """The register's day comes a second time, with an invoice of the
+    same money on it: opened, taken by itself, and with Refresh."""
+    from api.Modules.StoreBook.Services.register_day import take_register_days
+    book.register()
+    book.rings(rung)
+    book.switch_line(off=True)
+    book.type(None)
+    mine = _typed_on_its_own(book, 9_000)
+    book.invoice("90.00")
+    if by == "a person":
+        book.take()
+    _sends_again(book, again, cards=cards)
+    if by == "a person":
+        book.take()
+    else:
+        with db_session():
+            take_register_days(db.session, book.store_id, [DAY])
+            db.session.commit()
+    for sheet in (book.sheet(), book.take()):
+        assert (sheet["values"][LINE], sheet["values"][mine]) == (0, 9_000)
+        assert not sheet["register_day"]["pending"]
+        assert sheet["originals"].get(mine, 0) == again and LINE not in sheet["originals"]
+    assert _on_the_pl(book) == 9_000
+
+
+def test_a_locked_day_with_a_deleted_field_and_a_later_invoice(book):
+    mine = _typed_on_its_own(book, 4_000, delete=False, back=False)
+    before = book.lock()
+    book.call("delete", f"/storebook/lines/{mine}")
+    book.switch_line(off=False)
+    book.invoice("90.00")
+    for sheet in (book.sheet(), book.lock(False)):
+        assert (sheet["values"], sheet["totals"]) == (before["values"], before["totals"])
+        assert sheet["cash_invoices"]["line"] == mine
+        assert _on_the_pl(book) == 4_000
+
+
+def test_two_on_together_from_before_are_one_line_once_one_is_deleted(book):
+    """Since 2026-12-29 the two are never on together. In a store that
+    had both, a cash invoice for a locked day was counted beside the
+    money typed on its own field."""
+    from api.Modules.StoreBook.Models import StoreBookLine
+    give_admin_boxes(
+        book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
+    with db_session():
+        line = StoreBookLine(
+            store_id=book.store_id, name="Cash purchases", column="tenders",
+            category="expense", code="CP", source="entry", in_total=True, sort_order=1)
+        db.session.add(line)
+        db.session.commit()
+        mine = f"line:{line.id}"
+    book.call("patch", f"/storebook/{ISO}", values={mine: 4_000})
+    book.call("patch", f"/storebook/{NEXT}", values={mine: 4_000})
+    book.invoice("90.00", NEXT)
     book.lock()
-    book.lock(False)
-    assert book.box() == 9_000
+    book.invoice("90.00")
+    assert _on_the_pl(book) == 13_000
+    book.call("delete", f"/storebook/lines/{mine}")
+    assert _on_the_pl(book) == 4_000
+    # The next day has money on both: both stay.
+    sheet = book.sheet(NEXT)
+    assert (sheet["values"][LINE], sheet["values"][mine]) == (9_000, 4_000)
+    assert sheet["cash_invoices"]["line"] == LINE
 
 
 def test_emptied_beside_the_same_money_on_a_deleted_field_it_stays_empty(book):
@@ -201,7 +332,7 @@ def test_an_invoice_paid_from_the_register_fills_the_day_it_was_paid(book):
     book.invoice(1151, BEFORE, paid_on=ISO)
     sheet = book.sheet()
     assert sheet["values"][LINE] == 115_100
-    assert sheet["cash_invoices"] == {"cents": 115_100, "count": 1}
+    assert sheet["cash_invoices"] == {"cents": 115_100, "count": 1, "line": LINE}
     assert sheet["totals"]["tenders_cents"] == 115_100
     # A figure of nobody's typing, and no figure of the register's.
     assert (sheet["typed_zeros"], sheet["originals"]) == ([], {})
@@ -232,7 +363,7 @@ def test_verified_or_not_the_cash_left_the_drawer(book):
 def test_several_on_one_day_add_up(book):
     book.invoice(100)
     book.invoice(51.25)
-    assert book.sheet()["cash_invoices"] == {"cents": 15_125, "count": 2}
+    assert book.sheet()["cash_invoices"] == {"cents": 15_125, "count": 2, "line": LINE}
     assert book.box() == 15_125
 
 
@@ -277,7 +408,7 @@ def test_several_paid_at_once_and_undone(book):
                           paid_on=None) for n in (40, 60)]
     assert book.box() == 0
     book.pay(*bills)
-    assert book.sheet()["cash_invoices"] == {"cents": 10_000, "count": 2}
+    assert book.sheet()["cash_invoices"] == {"cents": 10_000, "count": 2, "line": LINE}
     assert book.box() == 10_000
     book.unpay(*bills)
     assert book.box() == 0
@@ -499,7 +630,7 @@ def test_a_locked_day_does_not_move(book):
     sheet = book.sheet()
     # It says what the invoices are, and stays as it was closed.
     assert sheet["values"][LINE] == 10_000
-    assert sheet["cash_invoices"] == {"cents": 15_000, "count": 2}
+    assert sheet["cash_invoices"] == {"cents": 15_000, "count": 2, "line": LINE}
     # Unlocked, it takes what it missed: nobody typed the 100.00.
     assert book.lock(False)["values"][LINE] == 15_000
     book.invoice(1)
@@ -822,7 +953,7 @@ def test_another_stores_invoice_is_not_in_this_book(book, test_store_id):
         ))
         db.session.commit()
     book.invoice(100)
-    assert book.sheet()["cash_invoices"] == {"cents": 10_000, "count": 1}
+    assert book.sheet()["cash_invoices"] == {"cents": 10_000, "count": 1, "line": LINE}
     assert book.box() == 10_000
 
 
@@ -846,7 +977,7 @@ def test_the_day_answers_one_dated_as_the_invoice_when_no_paid_day_was_kept(book
     with db_session():
         db.session.get(PurchaseInvoice, one["id"]).paid_on = None
         db.session.commit()
-    assert book.sheet(BEFORE)["cash_invoices"] == {"cents": 10_000, "count": 1}
+    assert book.sheet(BEFORE)["cash_invoices"] == {"cents": 10_000, "count": 1, "line": LINE}
 
 
 def test_the_line_is_called_cash_purchases():
