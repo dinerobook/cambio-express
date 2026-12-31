@@ -42,7 +42,9 @@ A later wave (``LATER_WAVES``) runs the same copy with its own marker:
   Edit of the Fuel page; Edit -> Add and Edit of the fuel invoices and
   payments. The Daily book's View alone does not carry the invoices
   over, as for Purchases: they are what the fuel cost.
-
+- Cashed checks (2026-12-30) came from Check cashing: any of its boxes
+  -> View (the list opened with it). Correcting and deleting a cashed
+  check are new, so nobody but the Admin starts with them.
 - The Retail P&L, the Daily book's Expenses tab and their names
   (2026-12-30) came from the Monthly P&L: View -> View of the first two,
   Edit -> the rest of what a person could do there but Delete.
@@ -119,6 +121,12 @@ LATER_WAVES: tuple[tuple[str, Splits], ...] = (
         }),
         "fuel_invoices": ("day_close", {
             "update": ("create", "update"),
+        }),
+    }),
+    # The checks list (2026-12-30) opened with Check cashing's View.
+    ("casbin_split:check_cashing_checks", {
+        "check_cashing_checks": ("check_cashing", {
+            "read": ("read",), "create": ("read",), "update": ("read",),
         }),
     }),
     # The Retail side leaves the Monthly P&L's box (2026-12-30).

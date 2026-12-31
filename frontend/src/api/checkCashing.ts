@@ -327,6 +327,26 @@ export function voidCheck(id: number, reason: string): Promise<CashedCheckRespon
   );
 }
 
+type OkResponse = components["schemas"]["OkResponse"];
+export type EditCheckBody = components["schemas"]["EditCheckBody"];
+
+/** Correct a check that was typed wrong. */
+export function updateCheck(id: number, body: EditCheckBody): Promise<CashedCheckResponse> {
+  return api<CashedCheckResponse>(`${BASE}/checks/${id}`, { method: "PUT", json: body });
+}
+
+/** For good: the check, its pictures and its bad check. */
+export function deleteCheck(id: number): Promise<OkResponse> {
+  return api<OkResponse>(`${BASE}/checks/${id}`, { method: "DELETE" });
+}
+
+/** A customer or a company nobody has a check for. */
+export function deleteCheckParty(
+  kind: "customers" | "companies", id: number,
+): Promise<OkResponse> {
+  return api<OkResponse>(`${BASE}/${kind}/${id}`, { method: "DELETE" });
+}
+
 /** Totals and the latest checks of a customer or a company. */
 export function useCheckActivity(kind: "customers" | "companies", id: number | undefined) {
   const identity = getCurrentIdentity();
@@ -399,13 +419,16 @@ export function useChecks(query: CheckListQuery = {}) {
 
 /** Totals for a period: the Checks page's summary and the back office
  *  report (any device). */
-export function useCheckReport(query: { from?: string; to?: string; storeId?: string }) {
+export function useCheckReport(
+  query: { from?: string; to?: string; storeId?: string }, enabled = true,
+) {
   const identity = getCurrentIdentity();
   const qs = new URLSearchParams();
   if (query.from) qs.set("from", query.from);
   if (query.to) qs.set("to", query.to);
   if (query.storeId) qs.set("store_id", query.storeId);
   return useQuery<CheckReport>({
+    enabled,
     queryKey: ["check-cashing", "report", identity?.store_id, qs.toString()],
     queryFn: () => api<CheckReport>(`${BASE}/report?${qs}`),
     placeholderData: (prev) => prev,
@@ -495,6 +518,24 @@ export function reportBadCheck(checkId: number, body: ReportBadCheckBody): Promi
   return api<BadCheckDetail>(
     `${BASE}/checks/${checkId}/bad-check`, { method: "POST", json: body },
   );
+}
+
+export function updateBadCheck(id: number, body: ReportBadCheckBody): Promise<BadCheckDetail> {
+  return api<BadCheckDetail>(`${BASE}/bad-checks/${id}`, { method: "PUT", json: body });
+}
+
+export function deleteBadCheck(id: number): Promise<OkResponse> {
+  return api<OkResponse>(`${BASE}/bad-checks/${id}`, { method: "DELETE" });
+}
+
+export function deleteBadCheckPayment(id: number, paymentId: number): Promise<BadCheckDetail> {
+  return api<BadCheckDetail>(
+    `${BASE}/bad-checks/${id}/payments/${paymentId}`, { method: "DELETE" },
+  );
+}
+
+export function undoBadCheckWriteOff(id: number): Promise<BadCheckDetail> {
+  return api<BadCheckDetail>(`${BASE}/bad-checks/${id}/undo-write-off`, { method: "POST" });
 }
 
 export function addBadCheckPayment(
@@ -604,6 +645,13 @@ export function useCtr(id: number | null) {
 
 export function fileCtr(id: number, body: { bsa_id: string; filed_on: string }): Promise<CtrResponse> {
   return api<CtrResponse>(`${BASE}/ctrs/${id}/file`, { method: "POST", json: body });
+}
+
+/** A filed report whose BSA ID or date was typed wrong. */
+export function correctCtrFiling(
+  id: number, body: { bsa_id: string; filed_on: string },
+): Promise<CtrResponse> {
+  return api<CtrResponse>(`${BASE}/ctrs/${id}/filing`, { method: "PUT", json: body });
 }
 
 export function saveCtrDetails(customerId: number, body: CtrDetailsBody): Promise<CustomerResponse> {

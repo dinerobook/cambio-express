@@ -254,6 +254,11 @@
   margin: 0;
 }
 
+/* One label and value of a factList, when they come from a list. */
+.fact {
+  display: contents;
+}
+
 .factList dt {
   color: var(--db-text-muted);
 }

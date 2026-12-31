@@ -242,22 +242,27 @@ class TestOptIn:
 class TestRights:
     def test_defaults(self):
         from api.Core.Permissions import RBAC_DEFAULTS, actions_for
-        assert actions_for("check_cashing") == ["create", "read", "update"]
+        assert actions_for("check_cashing") == ["create", "read", "update", "delete"]
+        assert actions_for("check_cashing_checks") == ["read", "update", "delete"]
         assert actions_for("check_cashing_manage") == ["update"]
         for perm in ("check_cashing.create", "check_cashing.read",
-                     "check_cashing.update", "check_cashing_manage.update"):
+                     "check_cashing.update", "check_cashing.delete",
+                     "check_cashing_checks.read", "check_cashing_checks.update",
+                     "check_cashing_checks.delete", "check_cashing_manage.update"):
             assert perm in RBAC_DEFAULTS["admin"]
         for perm in ("check_cashing.create", "check_cashing.read",
-                     "check_cashing.update"):
+                     "check_cashing.update", "check_cashing_checks.read"):
             assert perm in RBAC_DEFAULTS["employee"]
-        assert "check_cashing_manage.update" not in RBAC_DEFAULTS["employee"]
+        for perm in ("check_cashing.delete", "check_cashing_checks.update",
+                     "check_cashing_checks.delete", "check_cashing_manage.update"):
+            assert perm not in RBAC_DEFAULTS["employee"]
         assert "owner" not in RBAC_DEFAULTS
-        assert "check_cashing.delete" not in RBAC_DEFAULTS["admin"]
 
     def test_seeded_once_for_existing_databases(self):
         from api.Core.Boot import LATER_RESOURCES
         assert "check_cashing" in LATER_RESOURCES
         assert "check_cashing_manage" in LATER_RESOURCES
+        assert "check_cashing_checks" in LATER_RESOURCES
 
     def test_no_rights_no_access(self, client, on):
         nobody, _ = _employee(client, on, "cc_none",

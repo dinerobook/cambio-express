@@ -65,7 +65,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     // Owner, 2026-11-19: MSB reports sit in MSB, Store reports in
     // Retail (sidebar option 2).
     const groups = filterNavForRole(
-      "admin", ["reports.read", "check_cashing.read", "dashboard_overview.read"],
+      "admin", ["reports.read", "check_cashing.read", "check_cashing_checks.read", "dashboard_overview.read"],
       ["module_day_close", "module_money_services", CHECK_DESK_FLAG],
     );
     const items = (title: string) =>

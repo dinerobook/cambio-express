@@ -302,7 +302,10 @@ Admin only by default; `month_close` → `["update"]`, "Close and reopen
 a month" of the P&L — Admin only by default; `check_cashing_manage` → `["update"]`, "Manage
 check cashing" (store fee settings, a customer's or company's
 status and own fee) — Admin only by default; the cashier's area
-`check_cashing` is `create/read/update`, no delete). `actions_for`
+`check_cashing` is customers, companies and cashing, and
+`check_cashing_checks` → `["read", "update", "delete"]`, "Cashed
+checks", the lists of checks and correcting or deleting one: employees
+get View only, 2026-12-30). `actions_for`
 is the one lookup: the writer, the implied-read rule, the rank
 ceiling (`matrix_grants`) and saved roles all ignore an action a
 resource does not have, so a switch never grows a phantom View row.

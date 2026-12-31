@@ -117,14 +117,14 @@ export const ROUTE_ACCESS: RouteAccess[] = [
 
   // ── Check cashing (its own app; navConfig "Workspaces") ────
   { path: "/check-cashing", perm: "check_cashing.read" },
-  { path: "/check-cashing/checks", perm: "check_cashing.read" },
+  { path: "/check-cashing/checks", perm: "check_cashing_checks.read" },
   { path: "/check-cashing/customers", perm: "check_cashing.read" },
   { path: "/check-cashing/customers/new", perm: "check_cashing.create" },
   { path: "/check-cashing/customers/:id", perm: "check_cashing.read" },
   { path: "/check-cashing/companies", perm: "check_cashing.read" },
   { path: "/check-cashing/companies/new", perm: "check_cashing.create" },
   { path: "/check-cashing/companies/:id", perm: "check_cashing.read" },
-  { path: "/check-cashing/bad-checks", perm: "check_cashing.read" },
+  { path: "/check-cashing/bad-checks", perm: "check_cashing_checks.read" },
   { path: "/check-cashing/compliance", perm: "check_cashing_manage.update" },
   { path: "/check-cashing/settings", perm: "check_cashing_manage.update" },
   { path: "/check-cashing/settings/devices", perm: "check_cashing.read" },
@@ -181,8 +181,8 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/retail-pl", perm: "retail_pl.read" },
 
   // ── Reports ────────────────────────────────────────────────
-  // A report: Reports AND check cashing View, as the server asks.
-  { path: "/reports/check-cashing", perm: "reports.read", anyPerm: ["check_cashing.read"] },
+  // A report: Reports AND the cashed checks' View, as the server asks.
+  { path: "/reports/check-cashing", perm: "reports.read", anyPerm: ["check_cashing_checks.read"] },
   { path: "/reports", perm: "reports.read" },
   { path: "/reports/*", perm: "reports.read" },
   { path: "/store-reports", perm: "reports.read" },

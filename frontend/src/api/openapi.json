@@ -2721,6 +2721,16 @@
           "bad_check": {
             "$ref": "#/components/schemas/BadCheckRow"
           },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "default": false,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
           "can_pay": {
             "title": "Can Pay",
             "type": "boolean"
@@ -2820,6 +2830,11 @@
           "amount": {
             "title": "Amount",
             "type": "number"
+          },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -5238,6 +5253,16 @@
                 "type": "null"
               }
             ]
+          },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "can_edit": {
+            "default": false,
+            "title": "Can Edit",
+            "type": "boolean"
           },
           "can_report_bad": {
             "default": false,
@@ -12043,6 +12068,60 @@
           }
         },
         "title": "DismissResponse",
+        "type": "object"
+      },
+      "EditCheckBody": {
+        "additionalProperties": false,
+        "description": "Correct a check brought to the counter.",
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "check_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Date"
+          },
+          "check_number": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Check Number",
+            "type": "string"
+          },
+          "company_id": {
+            "minimum": 1.0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "customer_id": {
+            "minimum": 1.0,
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "fee": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Fee",
+            "type": "number"
+          }
+        },
+        "required": [
+          "customer_id",
+          "company_id",
+          "amount"
+        ],
+        "title": "EditCheckBody",
         "type": "object"
       },
       "EmployeeActivityResponse": {
@@ -50691,6 +50770,80 @@
       }
     },
     "/check-cashing/bad-checks/{bad_check_id}": {
+      "delete": {
+        "description": "The check itself stays, cashed.",
+        "operationId": "delete_bad_check_route_check_cashing_bad_checks__bad_check_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bad_check_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Bad Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Bad Check Route",
+        "tags": [
+          "check-cashing"
+        ]
+      },
       "get": {
         "operationId": "get_bad_check_route_check_cashing_bad_checks__bad_check_id__get",
         "parameters": [
@@ -50760,6 +50913,89 @@
           }
         },
         "summary": "Get Bad Check Route",
+        "tags": [
+          "check-cashing"
+        ]
+      },
+      "put": {
+        "operationId": "update_bad_check_route_check_cashing_bad_checks__bad_check_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bad_check_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Bad Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportBadCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadCheckDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Bad Check Route",
         "tags": [
           "check-cashing"
         ]
@@ -50845,6 +51081,166 @@
           }
         },
         "summary": "Add Bad Check Payment Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
+    "/check-cashing/bad-checks/{bad_check_id}/payments/{payment_id}": {
+      "delete": {
+        "operationId": "delete_bad_check_payment_route_check_cashing_bad_checks__bad_check_id__payments__payment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bad_check_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Bad Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Payment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadCheckDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Bad Check Payment Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
+    "/check-cashing/bad-checks/{bad_check_id}/undo-write-off": {
+      "post": {
+        "operationId": "undo_write_off_route_check_cashing_bad_checks__bad_check_id__undo_write_off_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bad_check_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Bad Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadCheckDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Write Off Route",
         "tags": [
           "check-cashing"
         ]
@@ -51291,6 +51687,164 @@
         ]
       }
     },
+    "/check-cashing/checks/{check_id}": {
+      "delete": {
+        "operationId": "delete_check_route_check_cashing_checks__check_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Check Route",
+        "tags": [
+          "check-cashing"
+        ]
+      },
+      "put": {
+        "operationId": "update_check_route_check_cashing_checks__check_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashedCheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Check Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
     "/check-cashing/checks/{check_id}/bad-check": {
       "post": {
         "operationId": "report_bad_check_route_check_cashing_checks__check_id__bad_check_post",
@@ -51672,6 +52226,79 @@
       }
     },
     "/check-cashing/companies/{company_id}": {
+      "delete": {
+        "operationId": "delete_company_route_check_cashing_companies__company_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Company Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Company Route",
+        "tags": [
+          "check-cashing"
+        ]
+      },
       "get": {
         "operationId": "get_company_route_check_cashing_companies__company_id__get",
         "parameters": [
@@ -52341,6 +52968,91 @@
         ]
       }
     },
+    "/check-cashing/ctrs/{ctr_id}/filing": {
+      "put": {
+        "operationId": "correct_ctr_filing_route_check_cashing_ctrs__ctr_id__filing_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ctr_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Ctr Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckCtrFileBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckCtrResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Ctr Filing Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
     "/check-cashing/customers": {
       "get": {
         "operationId": "list_customers_route_check_cashing_customers_get",
@@ -52552,6 +53264,79 @@
       }
     },
     "/check-cashing/customers/{customer_id}": {
+      "delete": {
+        "operationId": "delete_customer_route_check_cashing_customers__customer_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Customer Route",
+        "tags": [
+          "check-cashing"
+        ]
+      },
       "get": {
         "operationId": "get_customer_route_check_cashing_customers__customer_id__get",
         "parameters": [
