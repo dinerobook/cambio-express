@@ -21,6 +21,7 @@ import { formatDate } from "../lib/datetime";
 import styles from "./AdminTimeClockCredentials.module.css";
 import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { tNodes, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -94,10 +95,9 @@ export default function AdminTimeClockCredentials() {
 
   if (!canView) {
     return (
-      <PageShell maxWidth="56rem">
-        <PageHeader title={navWord("Punch credentials")} />
+      <PageState maxWidth="56rem" title={navWord("Punch credentials")}>
         <EmptyState title={t("payroll.adminOnly")} />
-      </PageShell>
+      </PageState>
     );
   }
 

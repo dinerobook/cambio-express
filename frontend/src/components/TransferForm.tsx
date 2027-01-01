@@ -22,6 +22,7 @@ import {
   transferWording,
 } from "../lib/transferKinds";
 import { transferSchema, type TransferFormValues } from "../lib/transferForm";
+import { leftAt } from "../lib/places";
 import { tIfKey, useT } from "../i18n";
 import styles from "./TransferForm.module.css";
 
@@ -411,7 +412,7 @@ export default function TransferForm({
           <Button
             type="button"
             tone="secondary"
-            onClick={() => guard.confirmLeave(() => navigate(cancelTo))}
+            onClick={() => guard.confirmLeave(() => navigate(leftAt(cancelTo)))}
             disabled={isSubmitting}
           >
             {t("common.cancel")}

@@ -78,7 +78,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 80ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease);
 }
 
 .db-calendar .rdp-button_previous:hover,

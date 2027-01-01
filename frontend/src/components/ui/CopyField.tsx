@@ -100,8 +100,19 @@ export function CopyButton({
     >
       {/* aria-live so a screen reader hears the confirmation that a
           sighted person sees as the label change. */}
-      <span aria-live="polite">{copied ? t("common.copied") : (label ?? t("common.copy"))}</span>
+      <span aria-live="polite">
+        {copied ? <span className="ds-copied"><Tick />{t("common.copied")}</span> : (label ?? t("common.copy"))}
+      </span>
     </Button>
+  );
+}
+
+function Tick() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path className="ds-tick" pathLength={1} d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
   );
 }
 

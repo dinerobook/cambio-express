@@ -421,13 +421,13 @@ const guard = useUnsavedGuard(dirty && !busy, {
 });
 …
 <FormActions guard={guard}>
-  <Button tone="secondary" onClick={() => guard.confirmLeave(() => navigate("/batches"))}>
+  <Button tone="secondary" onClick={() => guard.confirmLeave(() => navigate(leftAt("/batches")))}>
     Cancel
   </Button>
   <Button type="submit" busy={busy}>Save</Button>
 </FormActions>
 // after a successful save:
-guard.proceed(() => navigate("/batches"));
+guard.proceed(() => navigate(leftAt("/batches"), { replace: true }));
 ```
 
 What the person gets, the same on every form:
@@ -589,7 +589,7 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
 2026-11-22.
 
 - `<DayToolbar>`: sticky; the trail on the left, the kit
-  `PeriodStepper` (`variant="chevrons"`, `arrowKeys`, `onCalendar` back
+  `PeriodStepper` (`arrowKeys`, `onCalendar` back
   to the month) with a `<DayStepLabel>` dead centre, and on the right
   `<OverShortReadout>`, one pill (Locked · when, else Saved · when) and
   `<LockButton>`. It stays on screen while a day loads.
@@ -743,9 +743,8 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
     its one panel.
   - **Done** keeps the category and the row's one answer ("What it
     is"); a row opens to undo it.
-  - **Search and the account stay on top**; every other filter sits
-    in a kit `<Disclosure>` "More filters", open by itself when one is
-    on. **Sync leads the header**; the rarer tools (check again,
+  - Search and filters are the table's own (§7 "Filters are built into
+    the table"). **Sync leads the header**; the rarer tools (check again,
     possibly counted twice, dismiss before a date, bank rules,
     accounts) sit behind its "⋯" (`<RowActions>`). Money that may be
     counted twice also says so in one line over Needs you and on
@@ -872,6 +871,78 @@ the same (owner, 2026-12-13; the owner picked the caret's side):
   normal text, a border) and words that say what a click does now.
   The muted line stays for rarely used controls.
 
+### Motion — small controls that settle
+
+Owner, 2027-01-01, after trying them on a page: the switch, the New
+button and the search move with a soft spring. Our own CSS, no library.
+
+- **One set of speeds** (owner, 2027-01-01: "snappy, but also smooth",
+  and the same across the board), all in `ui.css`: what opens takes
+  `--ds-dur-slow` (220 ms), what closes `--ds-dur-base` (150 ms), a hover
+  `--ds-dur-fast` (100 ms), all on `--ds-ease`, off at once and soft to
+  stop. Only a small control that travels (switch, tabs) rides
+  `--ds-spring` for `--ds-dur-spring` (320 ms). Never type a speed or a
+  curve of your own; `consistencyGuards.test.ts` fails on one.
+- **What opens also closes.** Nothing that opened may simply vanish: a
+  Radix panel or menu has the class `ds-popover` (it unfolds from its
+  button and folds back into it); a popup, a sheet and the page search
+  have `ds-scrim` with `ref={leaves}` around `ds-rise` (`ds-sheet` from
+  the bottom). The real thing is gone at once and a picture of it
+  closes, so a save never waits for it and its words never change on
+  the way out.
+- **Solid, never see-through, while it unfolds or slides**: its words
+  and the page's run into each other. Clip it or move it; only a popup in
+  the middle of the screen fades.
+- **A press beside an open menu or panel only closes it**; it does not
+  also open the row under it (a menu does this itself; a popover over a
+  page gets `<PressCatcher>`, never Radix `modal`, which puts a
+  message's Undo out of reach).
+- **The click counts at once.** Nothing waits for a picture to finish,
+  and closing is quicker than opening.
+- A colour never rides the spring (it runs past the end, into another
+  colour); give it `--ds-ease`.
+- Nothing on the page moves to make room: what opens lies over the page.
+- The global `prefers-reduced-motion` rule switches all of it off.
+- `<Switch>`: the thumb stretches as it crosses. It is painted from the
+  input's own state, never from a prop.
+- **Try it with a finger, not only a mouse.** A tap sends its click after
+  the finger is up, to whatever lies there by then: what opens over its
+  own button opens on the click for a finger (`<AddMenu>`). The browser
+  tests (`tests/smoke/`) have a phone page for it.
+- `<AddMenu items>` lies over its button, wherever the page put it: the
+  button's place in the menu is measured, so it opens out of the button
+  and closes back into it.
+- `<AddMenu items>`: "+ New" that opens into its menu, for a page with
+  MORE THAN ONE thing to add (the Dashboard). One thing stays a plain
+  "+ Add ..." button, and `AddMenu` turns into it when a person may add
+  only one. Never put a daily action only behind it: today's transfers
+  keep their own "+ New transfer".
+- Search grows out of its icon on a phone's top bar. A list's search box
+  is always open.
+- **Already in the kit, so a page does nothing for them** (owner,
+  2027-01-01, "make more where necessary"): the green box of `<TabsBar>`
+  slides to the open tab; `<Checkbox>` draws its tick; a `busy`
+  `<Button>` shows a turning ring in place of its words, at the same
+  size, after the first 200 ms; "Copied" and a saved message draw their
+  tick; `<Modal>` grows out of the button that opened it (a phone keeps
+  the sheet from the bottom); `<Accordion>` and `<Disclosure>` unfold;
+  the bell rings ONCE when something new arrives; the sun turns into the
+  moon.
+- The same again for five more (owner, 2027-01-01, "Build them too"):
+  the Filters panel unfolds from its button; a row deleted from a
+  `<DataTable>` slides out and the ones below close the gap (give
+  `rowKey` the record's id, never its place in the list); the period
+  of a `<PeriodStepper>` comes in from the side of the arrow pressed;
+  the box of a `<SegmentedControl>` slides like the tabs'; a `<Field>`
+  that turns out missing on Save gives one nudge, never under the
+  cursor.
+- **Money does not move.** A total is simply the new total: on a books
+  page a figure must be readable at once.
+- This is the whole set. A new movement needs a reason a person would
+  notice; if everything moves, nothing is seen.
+- What is open or ticked when the page comes does not move. Only a press,
+  or something new, does.
+
 ## 6. Reuse before you build — MANDATORY
 
 **Before writing any component, hook, helper or CSS block, check
@@ -912,7 +983,7 @@ Known shared components, and what they own:
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
 | `useStoreSelection` | a hand-rolled "Select all / N of M selected" store picker |
 | `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports is one page |
-| `AuditFilterFields` (`components/AuditFilterFields.tsx`) | your own Target / Action selects above an `AuditTable` |
+| `auditFilters()` (`components/auditFilters.ts`) | your own Target / Action filters for an `AuditTable` |
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyPicker` (`components/CheckPartyPicker.tsx`) | your own search-as-you-type to pick a check cashing customer or company |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
@@ -935,7 +1006,9 @@ Known shared components, and what they own:
 | `ConfirmDialog` | `window.confirm` |
 | `ConfirmDelete` | a page's own "Delete this …?" dialog, its busy flag, toast and error. `item` is the row waiting for a yes; a refusal ("2 packs are still in the store") shows inside the dialog, where the person is looking (owner's rule, one Delete everywhere, 2026-12-25) |
 | `ModalActions` | a `.modalActions` CSS class or an inline right-aligned button row inside a popup |
-| `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail |
+| `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail, or a page's own Back link |
+| `SearchInput` (`components/ui/SearchInput.tsx`; `FilterBar` draws it) | an `<Input type="search">` of a page or popup: the magnifier, the name for a screen reader and Enter that sends nothing |
+| `FilterBar` (`components/ui/FilterBar.tsx`; a `<DataTable>` draws it from its own props) | a page's own row of search and filters |
 | `tn("key", n, fmtNumber)` (`i18n`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
 | `useUnsavedGuard` / `useDirtyBaseline` + `<FormActions guard>` | your own `beforeunload`, "Unsaved changes" label, leave-confirm dialog, baseline-vs-draft compare, or save bar — see "Unsaved changes" in §2 |
 | `CrossIcon` (kit) | a page's own ✕ drawing (the bell's list, the calendar's popup and an invoice line had three) |
@@ -945,6 +1018,7 @@ Known shared components, and what they own:
 | `useApiErrorToast` | `toast({ message: err instanceof ApiError ? … , tone: "error" })` |
 | `*_STATUS_TONES` in `api/` (`BATCH_`, `TRANSFER_`, `RETURN_CHECK_`, `TICKET_`) | a per-route status → tone map |
 | `fmtMoney2` / `formatDate` / `formatTimestamp` | `toFixed(2)`, `.slice(0, 10)`, `toLocaleDateString()` |
+| `AddMenu` | a page's own menu behind an add button, or a row of add buttons beside a title |
 | `Modal`, `Tooltip`, `Switch`, `Checkbox`, `Pill` | hand-rolled equivalents (a page's own rounded `.statusPill` / `.chip` / `.tag` class) |
 | `.ds-table-scroll` (`ui.css`), kit `<Table>` | a page's `tableWrap` / `scroll` class, an inline `overflowX: "auto"` div, a global `table { display: block }` |
 | `Accordion` (kit) | a page's own `<details>` + `<summary>` card with its caret, hover and open animation (the Reports center categories, the superadmin store page's modules, roles and people). Its header holds only text and pills: a button inside `<summary>` would toggle it too, so actions go at the top of the body |
@@ -991,6 +1065,20 @@ needed if the kit had been checked first.
   literal, a fallback, an undeclared variable, a colour token with
   no light value, or a stylesheet under `static/` that no page
   links.
+- **Text can be read** (owner, 2027-01-01). Every accent and state
+  colour is 4.5:1 or better as text, on the page, on a card and on its
+  own tint, in both themes; `tests/test_theme_tokens.py` measures the
+  tokens, so a new colour goes in its list. No text is under `0.7rem`.
+  Buttons, fields and `<code>` take our fonts from `styles.css`.
+- **One height in a row.** A control beside a field is the default
+  button size (2.5rem); beside small buttons a `<Select>` takes
+  `className="ds-input--sm"`. Everything in the top bar is 2.25rem tall.
+  A small control gets a finger-sized area on a touch screen without
+  growing on the page (`ui.css`, `pointer: coarse`).
+- **One space between a page's blocks**, from `PageShell`; a page does
+  not pass `gap`. Only the two day books, where the whole day should
+  fit, are tighter. On a phone the buttons of a `PageHeader` start
+  under the title, at its left edge, on every page.
 - Tables: kit `<Table>`; the permission matrix uses the shared
   matrix component, not a per-route copy. **A table always fills its
   card**: it stays a real table at `width: 100%` and, when it is wider
@@ -1138,13 +1226,13 @@ needed if the kit had been checked first.
     `components/ReportDrilldown.tsx` on the kit `<DataTable>`: the
     title and trail, Print (and the BI page's Chart / Table / Both
     `SegmentedControl`) in the header, the KPI tiles, then the table
-    with From / To, the row count and Export CSV in its `toolbar`
-    row. A report page hands `ReportDrilldown` its keys; the BI page
+    with the dates (`<DateRangePicker>` in `tools`), the row count
+    and Export CSV in its own filter row. A report page hands `ReportDrilldown` its keys; the BI page
     fills `ReportDrilldownFrame` from its own endpoint; both share the
     period through `useReportPeriod` (`from` / `to` in the URL). The
     CSV stays the server's file (`/api/v2/…/<slug>.csv` with the same
     period and stores), downloaded by a kit `Button` in
-    `ds-filter-bar__end` — `exportCsv` writes the table's own columns
+    `actions` — `exportCsv` writes the table's own columns
     and is not used here. Never a second drilldown, a raw `<table>`
     or a page-local filter row for a report (owner, 2026-12-03).
     A row that adds up lines (a day of Check deposits or Daily
@@ -1153,32 +1241,40 @@ needed if the kit had been checked first.
     an `<InfoList>` (`ReportDayEntries`, amounts as `InfoRow money`)
     in the table's full-width panel, on a phone card too. The CSV
     then lists each row followed by its lines (owner, 2026-12-12).
-  - **Filter bar — one row of list tools.** A list's search,
-    filters and the table's own actions sit on ONE row, the way
-    premium dashboards do it (researched live, 2026-11-20: Vuexy's
-    user list, shadcn-admin's tasks): search first, then the
-    filters, then the actions on the right. The kit class is
-    `ds-filter-bar` (`components/ui/ui.css`): flex, wraps only when
-    the window is too narrow, the search takes the spare room up to
-    a readable 26rem, every other control keeps a compact 10rem (a
-    date range is as wide as its two dates),
-    `ds-filter-bar__end` sits on the right (a count, Export CSV) and
-    `ds-filter-bar__note` is a short status ("Updating…"), a tick
-    (`<Checkbox>`) is as wide as its words, on one line; on a
-    phone the search takes the row and the filters pair up. A list
-    with a `<DataTable>` passes its controls as `toolbar` — the
-    table renders them in that row beside Export CSV and keeps them
-    while the list loads or comes back empty, so a search that
-    matched nothing can be changed. A bar that scopes KPIs above
-    the table (Transactions, Item movement) stays a plain
-    `<div className="ds-filter-bar">` over them, and a list without
-    a table uses the div or `<Card className="ds-filter-bar">`.
-    Never a page's own toolbar CSS, a fixed-column grid, an inline
-    width on the search box, or filters up in the page header. The
-    page header keeps its actions on the title's row: the title
-    takes the spare room and a long subtitle wraps inside it. A
-    page's own buttons ("Add team member", "+ New transfer") go in
-    `PageHeader actions`, never in a row of their own under it.
+  - **Filters are built into the table** (owner, 2026-12-30: they took
+    "an insane amount of space"). A list hands its `<DataTable>` its
+    `controls` (`useUrlFilterState`, or `useLocalFilters` in a popup or
+    a tab), `search` (the box's placeholder), `filters` and `actions`;
+    the table draws ONE row on its own head: search, one **Filters**
+    button, then `tools` (a date range every reader changes, on a
+    report), the count and Export CSV on the right. The button opens a
+    panel with every filter; each applies at once. A filter that is on
+    shows under the row as a tag ("Status: Sent") that takes it off,
+    and more than one adds "Clear all". A filter is a pick (`any` names
+    "all"), an on / off tick (`type: "tick"`) or a from / to
+    (`type: "dates"`). Nothing on = one row, nothing more. The row
+    stays while the list loads or is empty. A list with no table, or a
+    bar over KPI tiles (Transactions, Item movement), draws the same
+    `<FilterBar>` itself. Never a page's own filter row, a visible
+    label over a filter, "More filters", a Clear button of its own or
+    filters in the page header. Tests use `openFilters()` /
+    `pickFilter()` (`src/test/filters.ts`).
+  - **The page header** keeps its actions on the title's row: the title
+    takes the spare room and a long subtitle wraps inside it. A page's
+    own buttons ("Add team member", "+ New transfer") go in
+    `PageHeader actions`, never in a row of their own under it, all in
+    the one default size (never `size="sm"`; a `<RowActions>` there is
+    `size="md"`), and a button that adds
+    starts with a plus ("+ Add bank").
+  - **A day or a moment** in a list is `kind: "date"` on its column,
+    with `render: (r) => formatDate(r.day)`: one look and one line in
+    every list, never a page's own styled span.
+  - **An empty list's title** has no full stop; the sentence under it
+    has one.
+  - **Every box counts its padding in its width** (`border-box` for
+    everything, `styles.css`): never `box-sizing: content-box`, and no
+    rule needs to say `border-box` again. Tabs over a card's content
+    keep the kit's space under them (`.ds-tabs`), never a page's margin.
   - **Import.** A file from another system (a Modisoft price book
     or department list) takes two steps: a **check** that writes
     nothing and shows what would happen (new, updated, already up
@@ -1229,7 +1325,7 @@ needed if the kit had been checked first.
     that finds nothing (404) says the transaction was re-read and leads
     back to the list (`isGone`), never a Retry; the page's "Back to
     transactions" returns to the list as it was left
-    (`useBackToTransactions`). A transaction is listed the moment the
+    (§7b "Going back"). A transaction is listed the moment the
     register sends it, under its own date and time, whatever the day
     close does; while the range reaches today the list asks again every
     30 seconds by itself (`comesIn`, `api/posimport.ts`).
@@ -1325,7 +1421,29 @@ fails on each rule below.
   - a page the sidebar does not list: `<PageCrumbs under="/transfers"
     via={[{ label: "Transfer #12", to: "/transfers/12" }]} current="Edit" />`.
 
-  The trail replaces "← Back to …" links at the top of a page.
+  Never a page's own "← Back to …" link: `PageCrumbs` draws it.
+- **Going back lands where the person left** (owner, 2026-12-30). A
+  page opened from another starts its trail with "← Back to
+  Transfers": the page they came from, with its search, filters, sort
+  and page number, scrolled to the row they opened, which is marked for
+  a moment. The trail's links do the same. It is all in
+  `lib/places.ts` (kept per person, store and browser tab), fed by
+  `<PlacesHost>`; a page adds nothing. Three things a page must do:
+  a Cancel, or a delete, that returns to a list goes to
+  `leftAt("/transfers")`, never the plain path; a page many places open
+  returns with `cameFrom(…)`; a list keeps its state in the URL
+  (`useUrlFilterState`), or there is nothing to come back to. The
+  sidebar always starts fresh, tabs of one page are not steps (a tab with
+  its own address says `<PageCrumbs tab …>`: no Back to its own page), and a
+  form that made a record is skipped. A day book has its own way back
+  to the calendar (`back={false}`).
+- **Loading and failing.** A page that loads, could not load, or that
+  this login or link cannot open is `<PageState title=… current=…>`
+  (`components/PageState.tsx`): the page's own trail, way back, title
+  and width, over a grey outline or the kit's `<ErrorState>` /
+  `<EmptyState>`. Nothing jumps when the page arrives and nobody is
+  left on a red box with no way out (owner, 2027-01-01). Never a bare
+  `<PageShell>` around a `<Loading />`. The MSB daily book keeps its own.
 - **One name per role.** A built-in role is named by `roleLabel()`
   (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee",
   "Accountant", "Superadmin", "Staff"; there is no support role (those
@@ -1362,7 +1480,7 @@ Departments and Chart of accounts) does the same thing in the same way;
 | Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title |
 | Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand; where only some tabs have one, the others pass `tip=""`, so the strip stays the same one and the cursor on it |
 | Width | `<PageShell>` with no `maxWidth` |
-| Day by day, month by month | `<PeriodStepper variant="chevrons">`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
+| Day by day, month by month | `<PeriodStepper>`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
 | A list's tools | one row (§7 "Filter bar"): "Search" over the box, its hint says what it looks through ("UPC or name"), with no "Search ..." and no dots; each filter has its label and starts with "All" |
 | Tab counts | `<TabsButton count>`, `todo` when they wait for the person; never "(3)" typed into the name |
 | Empty lists | a title with no full stop, one sentence of what to do, the button. A list that never had anything shows no search or filters over it |

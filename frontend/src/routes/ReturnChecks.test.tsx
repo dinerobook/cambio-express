@@ -8,6 +8,7 @@ import ReturnChecks from "./ReturnChecks";
 import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
+import { pickFilter } from "../test/filters";
 
 // Returned-checks list: the four views are tabs (each its own URL),
 // search and status live in the URL (shareable), each row shows its
@@ -84,12 +85,10 @@ describe("ReturnChecks list", () => {
   it("filters by status through the status picker and the URL", async () => {
     renderPage();
     expect(useReturnChecks).toHaveBeenLastCalledWith(expect.objectContaining({ status: "" }));
-    const picker = screen.getByLabelText("Status");
-    expect(picker).toHaveValue("");
-    await userEvent.selectOptions(picker, "fraud");
+    await pickFilter("Status", "fraud");
     expect(useReturnChecks).toHaveBeenLastCalledWith(expect.objectContaining({ status: "fraud" }));
     expect(screen.getByTestId("search")).toHaveTextContent("?status=fraud");
-    await userEvent.selectOptions(picker, "");
+    await userEvent.click(screen.getByRole("button", { name: "Remove filter: Status: Fraud" }));
     expect(useReturnChecks).toHaveBeenLastCalledWith(expect.objectContaining({ status: "" }));
     expect(screen.getByTestId("search")).toHaveTextContent(/^$/);
   });
@@ -103,15 +102,16 @@ describe("ReturnChecks list", () => {
     await waitFor(() => expect(screen.getByTestId("search")).toHaveTextContent("q=ac"));
   });
 
-  it("shows the company a tracking row opened, and Show all clears it", async () => {
+  it("shows the company a tracking row opened, and its tag clears it", async () => {
     renderPage("/return-checks?company=acme%20llc");
     expect(useReturnChecks).toHaveBeenLastCalledWith(
       expect.objectContaining({ company: "acme llc" }),
     );
-    expect(screen.getByText("Checks from company: Acme LLC")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Show all checks" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove filter: Company name: Acme LLC" }),
+    );
     expect(useReturnChecks).toHaveBeenLastCalledWith(expect.objectContaining({ company: "" }));
-    expect(screen.queryByText(/Checks from company/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Remove filter/ })).not.toBeInTheDocument();
   });
 
   it("offers the four views and both ways to add", () => {

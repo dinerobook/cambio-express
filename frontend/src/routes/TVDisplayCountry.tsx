@@ -8,14 +8,16 @@ import {
 } from "../api/tvDisplay";
 import {
   Button, ButtonLink, Card, Checkbox, ErrorState, Field,
-  FormActions, Input, Loading, PageHeader, PageShell, Table, tdStyle,
+  FormActions, Input, PageHeader, PageShell, Table, tdStyle,
   thStyle, useToast, SectionTitle,
 } from "../components/ui";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
+import { leftAt } from "../lib/places";
 import styles from "./TVDisplayCountry.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { tn, useT } from "../i18n";
 
 // /app/tv-display/countries/:id — country editor for the rate
@@ -83,19 +85,17 @@ export default function TVDisplayCountry() {
 
   if (isLoading) {
     return (
-      <PageShell>
-        <Loading label={t("tvCountry.loading")} />
-      </PageShell>
+      <PageState current={t("tvCountry.country")} title={t("tvCountry.country")} />
     );
   }
   if (isError || !data) {
     return (
-      <PageShell>
+      <PageState current={t("tvCountry.country")} title={t("tvCountry.country")}>
         <ErrorState
           message={t("tvCountry.loadFailed", { error: apiErrorMessage(error, t("tvCountry.unknownError")) })}
           onRetry={() => { void refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -138,7 +138,7 @@ export default function TVDisplayCountry() {
       return;
     }
     toast({ message: t("tvCountry.saved"), tone: "success" });
-    guard.proceed(() => navigate("/tv-display"));
+    guard.proceed(() => navigate(leftAt("/tv-display")));
   }
 
   function setRate(bankId: number, idx: number, value: string) {

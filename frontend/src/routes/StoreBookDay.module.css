@@ -155,7 +155,7 @@
   font: inherit;
   font-size: 0.85rem;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color var(--ds-dur-base) var(--ds-ease);
 }
 
 .groupAction:hover { background: var(--db-surface-2); }

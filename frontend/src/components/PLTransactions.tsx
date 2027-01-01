@@ -7,8 +7,8 @@ import {
   type PLTransactionFilters, type PLTransactionRow,
 } from "../api/monthly";
 import {
-  AppLink, Button, DataTable, Input, Pill, Select, useToast,
-  type DataColumn, type PillTone,
+  AppLink, Button, DataTable, Pill, Select, useToast, type DataColumn,
+  type PillTone,
 } from "./ui";
 import { apiErrorMessage } from "../lib/api";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
@@ -249,17 +249,7 @@ export function PLTransactions({
       )}
 
       <DataTable
-        toolbar={(
-          <div className={styles.toolbar}>
-            <Input
-              type="search"
-              aria-label={tr("plTx.search")}
-              placeholder={tr("plTx.search")}
-              value={url.draft.q ?? params.q}
-              onChange={(e) => url.debounced("q", e.target.value)}
-            />
-          </div>
-        )}
+        controls={url} search={tr("plTx.search")} searchLabel={tr("plTx.search")}
         columns={columns}
         rows={data?.rows}
         rowKey={(r) => r.key}

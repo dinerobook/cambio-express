@@ -564,7 +564,7 @@ export default function StoreBookDay() {
           on screen while a day loads, so stepping through days never
           takes the arrows from under the cursor. */}
       <DayToolbar
-        lead={<PageCrumbs current={formatDayLabel(day)} />}
+        lead={<PageCrumbs back={false} current={formatDayLabel(day)} />}
         trail={
           <>
             <OverShortReadout
@@ -605,7 +605,6 @@ export default function StoreBookDay() {
       >
         <PeriodStepper
           unit="day"
-          variant="chevrons"
           arrowKeys
           onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
           onNext={() => { void goToDay(addDaysIso(day, 1)); }}

@@ -15,7 +15,7 @@
   background: var(--db-tone-warning-bg);
   color: var(--db-text);
   font-size: 0.88rem;
-  animation: db-banner-in 180ms ease-out;
+  animation: db-banner-in var(--ds-dur-slow) var(--ds-ease);
 }
 
 .eyebrow {

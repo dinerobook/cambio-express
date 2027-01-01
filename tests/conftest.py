@@ -462,7 +462,7 @@ def make_employee_client(store_id, *, username_suffix="emp",
     before sign-in, for the deny half of a grant / deny test."""
     from api.Modules.Tenancy.Models import User
     with db_session():
-        username = f"{username_suffix}_{store_id}_{os.urandom(2).hex()}@test.com"
+        username = f"{username_suffix}_{store_id}_{os.urandom(8).hex()}@test.com"
         emp = User(
             store_id=store_id, username=username,
             full_name="Test Employee", role="employee",

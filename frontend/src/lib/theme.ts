@@ -14,6 +14,8 @@
 // profile payload, we apply the server's preference (it wins) AND
 // rewrite the local cache so the next reload uses it.
 
+import { useSyncExternalStore } from "react";
+
 export type Theme = "dark" | "light";
 
 const STORAGE_KEY = "dinerobook.theme";
@@ -36,6 +38,17 @@ export const THEME_CHROME_COLOR: Record<Theme, string> = {
   light: "#fafafa",
 };
 
+const watching = new Set<() => void>();
+
+/** The theme on screen now, whoever changed it: the top bar, the
+ *  Settings page, or the person's choice on another device. */
+export function useTheme(): Theme {
+  return useSyncExternalStore((changed) => {
+    watching.add(changed);
+    return () => { watching.delete(changed); };
+  }, getCurrentTheme);
+}
+
 export function applyTheme(theme: Theme): void {
   document.documentElement.setAttribute("data-theme", theme);
   document
@@ -47,6 +60,7 @@ export function applyTheme(theme: Theme): void {
     /* localStorage blocked / quota — toggle still works for the
        current page, it just won't survive a reload. */
   }
+  watching.forEach((changed) => { changed(); });
 }
 
 // Called after a profile fetch lands. If the server says something

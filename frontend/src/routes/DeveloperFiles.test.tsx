@@ -7,6 +7,7 @@ import { callsTo, mockFetch, type MockRequest } from "../test/fetchMock";
 import { renderRoute } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { openFilters, pickFilter } from "../test/filters";
 
 // The store's Developer tab: only while a superadmin is signed in as
 // the store. It starts on all the files, newest first, the filters
@@ -61,7 +62,8 @@ describe("Developer tab — the store's files", () => {
     renderRoute(<DeveloperFiles />, { path: "/developer/files" });
     const row = (await screen.findByText(broken.filename)).closest("tr")!;
     expect(screen.getByText(sale.filename).closest("tr")!).toHaveTextContent("Imported");
-    expect(screen.getByLabelText("Status")).toHaveDisplayValue("All files");
+    // No filter is on.
+    expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
     expect(row).toHaveTextContent("Not imported");
     expect(row).toHaveTextContent("Not well-formed XML.");
     expect(row).toHaveTextContent("Unreadable");
@@ -120,7 +122,6 @@ describe("Developer tab — the store's files", () => {
         }),
       },
     });
-    const user = userEvent.setup();
     renderRoute(<DeveloperFiles />, { path: "/developer/files" });
     const row = (await screen.findByText("PJR-again.xml")).closest("tr")!;
     expect(within(row).getByText("Same transaction, different content")).toBeInTheDocument();
@@ -128,7 +129,7 @@ describe("Developer tab — the store's files", () => {
     expect(link).toHaveAttribute("href", expect.stringContaining("/developer/files/8"));
     expect(screen.getAllByText("Same transaction, different content").length).toBeGreaterThanOrEqual(2);
 
-    await user.selectOptions(screen.getByLabelText("Status"), "different");
+    await pickFilter("Status", "different");
     await waitFor(() => {
       const sent = calls.filter((c) => c.url.pathname === "/api/v2/developer/files").at(-1)!;
       expect(sent.url.searchParams.get("status")).toBe("different");
@@ -145,11 +146,11 @@ describe("Developer tab — the store's files", () => {
     await screen.findByText(sale.filename);
     const last = () => calls.filter((c) => c.url.pathname === "/api/v2/developer/files").at(-1)!;
 
-    await user.selectOptions(screen.getByLabelText("Status"), "not_imported");
+    await pickFilter("Status", "not_imported");
     await waitFor(() => expect(last().url.searchParams.get("status")).toBe("not_imported"));
-    await user.selectOptions(screen.getByLabelText("Status"), "all");
+    await user.click(screen.getByRole("button", { name: /^Remove filter: Status/ }));
     await waitFor(() => expect(last().url.searchParams.get("status")).toBeNull());
-    await user.selectOptions(screen.getByLabelText("Type"), "movement");
+    await pickFilter("Type", "movement");
     await waitFor(() => expect(last().url.searchParams.get("kind")).toBe("movement"));
     await user.type(screen.getByLabelText("Search files"), "well-formed");
     await waitFor(() => expect(last().url.searchParams.get("q")).toBe("well-formed"));
@@ -190,11 +191,12 @@ describe("Developer tab — the store's files", () => {
     renderRoute(<DeveloperFiles />, { path: "/developer/files" });
     await screen.findByText(broken.filename);
     expect(screen.getByRole("heading", { name: /Desarrollador/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("Estado")).toHaveDisplayValue("Todos los archivos");
     // A sortable heading carries its arrow (↕ ▲ ▼); compare the words.
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent?.replace(/[↕▲▼]/g, "")))
       .toEqual(expect.arrayContaining(["Archivo", "Tipo", "Día de negocio", "Recibido"]));
     expect(screen.getByText(sale.filename).closest("tr")!).toHaveTextContent("Venta");
+    expect(within(await openFilters()).getByLabelText("Estado"))
+      .toHaveDisplayValue("Todos los archivos");
     expect(englishLeftovers(document.body, ["dev."])).toEqual([]);
   });
 

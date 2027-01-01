@@ -16,20 +16,6 @@
   font-size: 0.875rem;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.toolbar > * {
-  width: auto;
-  min-width: 10rem;
-  max-width: 100%;
-  flex: 1 1 12rem;
-}
-
 .day {
   font-family: var(--db-font-mono);
   white-space: nowrap;

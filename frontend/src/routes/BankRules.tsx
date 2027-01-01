@@ -14,6 +14,7 @@ import {
   type BankRuleRow,
 } from "../api/bankSync";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
+import { useLocalFilters } from "../lib/useLocalFilters";
 import { canAccess, canDo } from "../lib/access";
 import { formatDate } from "../lib/datetime";
 import { BankRuleForm } from "../components/BankRuleForm";
@@ -26,10 +27,9 @@ import {
   describeAppliedRule, formValuesFromRule, ruleSentence,
 } from "../lib/bankRules";
 import {
-  AppLink, Button, ButtonLink, Card, ConfirmDialog, DataTable, IconButton, Input,
+  AppLink, Button, ButtonLink, Card, ConfirmDialog, DataTable, IconButton,
   Modal, PageHeader, PageShell, Pill, RowActions, SectionTitle, Switch, Table,
-  thStyle, tdStyle, useToast,
-  type DataColumn,
+  tdStyle, thStyle, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./BankRules.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -56,7 +56,8 @@ export default function BankRules() {
   const features = useSessionStatus().data?.features ?? [];
   const labels = useMemo(() => categoryLabels(categories.data), [categories.data]);
 
-  const [q, setQ] = useState("");
+  const filters = useLocalFilters({ q: "" });
+  const { q } = filters.params;
   const refreshBank = useRefreshBank();
   const [editing, setEditing] = useState<
     BankRuleRow | "new" | null
@@ -209,7 +210,7 @@ export default function BankRules() {
   }
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs />
 
       <PageHeader
@@ -243,19 +244,10 @@ export default function BankRules() {
       <Card>
         <SectionTitle>{t("rules.yourRules")}</SectionTitle>
         <DataTable
-          toolbar={(
-            <>
-              <span className={styles.count}>
-                {tn("rules.count", rows.length, fmtNumber)}
-              </span>
-              <Input
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={t("rules.searchPh")}
-                aria-label={t("rules.searchAria")}
-              />
-            </>
+          controls={filters}
+          search={t("rules.searchPh")} searchLabel={t("rules.searchAria")}
+          actions={(
+            <span className="ds-muted">{tn("rules.count", rows.length, fmtNumber)}</span>
           )}
           columns={ruleColumns()}
           rows={rules.isLoading || rules.isError ? undefined : shown}

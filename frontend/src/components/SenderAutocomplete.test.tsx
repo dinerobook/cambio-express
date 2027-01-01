@@ -131,6 +131,14 @@ describe("SenderAutocomplete", () => {
     expect(await screen.findByText("Searching…")).toBeInTheDocument();
   });
 
+  it("keeps the matches in place while it looks again", async () => {
+    search.mockReturnValue({ data: { matches: [maria], suggestions: [] }, isFetching: true });
+    render(<Form />);
+    await userEvent.type(screen.getByLabelText("Full name"), "mar");
+    expect(await screen.findByRole("option", { name: /Maria Lopez/ })).toBeInTheDocument();
+    expect(screen.queryByText("Searching…")).not.toBeInTheDocument();
+  });
+
   it("clears the picked customer when the name is typed again", async () => {
     const onClear = vi.fn();
     render(<Form onClear={onClear} />);

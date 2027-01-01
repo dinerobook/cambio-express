@@ -95,7 +95,7 @@ describe("SuperadminStaff", () => {
   it("adds a staff login, checking each field before sending", async () => {
     createStaff.mockResolvedValue({ staff: [ALI] });
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Add team member" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add team member" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Add team member" }));
     // The same five fields as every new login (owner, 2026-12-06).
@@ -127,7 +127,7 @@ describe("SuperadminStaff", () => {
     signInAs({ role: "staff", store_id: null, permissions: ["sa_staff.read", "sa_staff.create", "sa_tickets.read"] });
     fetchAreas.mockResolvedValue({ groups: [], mine: ["sa_staff.read", "sa_staff.create", "sa_tickets.read"], is_superadmin: false });
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Add team member" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add team member" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByRole("option", { name: "Support" })).not.toBeDisabled();
     expect(dialog.getByRole("option", { name: "Billing (has permissions you don't have)" })).toBeDisabled();
@@ -166,7 +166,7 @@ describe("SuperadminStaff", () => {
 
   it("asks for the role right after the name and email", async () => {
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Add team member" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add team member" }));
     const dialog = await screen.findByRole("dialog");
     const order = [/^Full name/, /^Email/, /^Role/, /^Password/]
       .map((label) => within(dialog).getByLabelText(label));
@@ -194,7 +194,7 @@ describe("SuperadminStaff", () => {
     expect(await screen.findByText("Every team member needs a role. Make one first.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Make a role" }))
       .toHaveAttribute("href", "/superadmin/staff/roles/new");
-    expect(screen.queryByRole("button", { name: "Add team member" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add team member" })).not.toBeInTheDocument();
   });
 
   it("a login above the viewer's role is shown, never opened or deleted", async () => {

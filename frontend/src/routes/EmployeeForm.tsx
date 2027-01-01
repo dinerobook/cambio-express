@@ -25,7 +25,7 @@ import { accountTypeLabel } from "../lib/permissions";
 import {
   InfoTip,
   Alert, Button, Card, ConfirmDialog, ErrorState, Field,
-  FormActions, PageHeader, PageShell, PageSkeleton, PasswordInput,
+  FormActions, PageHeader, PageShell, PasswordInput,
   Pill, Section, Select, TabsBar, TabsButton, useToast,
 } from "../components/ui";
 import {
@@ -36,11 +36,13 @@ import {
 } from "../lib/employeeDraft";
 import type { AddressKey } from "../lib/address";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { leftAt } from "../lib/places";
 import {
   resolveEmployeeTab, visibleEmployeeTabs, type EmployeeTabKey,
 } from "./employeeFormTabs";
 import styles from "./EmployeeForm.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { useT } from "../i18n";
 
 // /app/employees/:id/edit — the person's own page in the unified
@@ -240,7 +242,7 @@ export default function EmployeeForm() {
       }
       toast({ message: t("employee.updated"), tone: "success" });
       refreshPeople(qc);
-      guard.proceed(() => navigate("/employees"));
+      guard.proceed(() => navigate(leftAt("/employees")));
     } catch (err) {
       const reason = apiErrorMessage(err, t("employee.saveFailed"));
       const badMail = serverFieldErrors(err)?.email;
@@ -337,23 +339,21 @@ export default function EmployeeForm() {
     }
   }
 
+  const page = { maxWidth: "44rem", current: t("employee.editTitle"), title: t("employee.editTitle") };
+
   if (list.isLoading) {
     return (
-      <PageShell maxWidth="44rem">
-        <PageHeader title={t("employee.editTitle")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState {...page} />
     );
   }
   if (list.isError || (list.data && !existing)) {
     return (
-      <PageShell maxWidth="44rem">
-        <PageHeader title={t("employee.editTitle")} />
+      <PageState {...page}>
         <ErrorState
           message={t("employee.loadFailed")}
           onRetry={() => { void list.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -586,7 +586,7 @@ export default function EmployeeForm() {
         >
           <Button
             type="button" tone="secondary"
-            onClick={() => guard.confirmLeave(() => navigate("/employees"))}
+            onClick={() => guard.confirmLeave(() => navigate(leftAt("/employees")))}
             disabled={busy}
           >
             {above ? t("common.back") : t("common.cancel")}
@@ -612,7 +612,7 @@ export default function EmployeeForm() {
         job={memberJob}
         onClose={() => setMemberJob(null)}
         onDone={(job) => {
-          if (job.kind === "remove") guard.proceed(() => navigate("/employees"));
+          if (job.kind === "remove") guard.proceed(() => navigate(leftAt("/employees")));
         }}
       />
       <ConfirmDialog

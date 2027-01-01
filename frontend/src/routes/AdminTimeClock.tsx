@@ -12,20 +12,23 @@ import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { fmtHours } from "../lib/formatters";
 import {
-  daysAgoIso, formatDate, formatTimestamp, utcToZonedInput, zonedInputToUtcIso,
+  addDaysIso, daysAgoIso, formatDate, formatTimestamp, utcToZonedInput,
+  zonedInputToUtcIso,
 } from "../lib/datetime";
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
-  Field, InfoTip, Input, KpiCard, KpiGrid,
-  Loading, Modal, PageHeader, PageShell, Pill, RowActions, Select,
+  Alert, Button, Card, ConfirmDialog, DataTable, DateRangePicker, Empty,
+  EmptyState, ErrorState, Field, FilterBar, InfoTip, Input, KpiCard, KpiGrid,
+  Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions, Select,
   TableSkeleton, Textarea, useToast, type DataColumn,
-  Empty,
-  ModalActions,
 } from "../components/ui";
 import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { canDo } from "../lib/access";
+import { LONG_LIST_PRESETS } from "../lib/dateRanges";
+import { idOptions } from "../lib/filterOptions";
+import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./AdminTimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { roleLabel } from "../api/roles";
 import { useT, type Translate } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -56,11 +59,11 @@ export default function AdminTimeClock() {
   const roster        = useTimeClockRoster();
   const { data: storeInfo } = useStoreInfo();
 
-  // Default window: today and the prior 13 days (a typical
-  // biweekly pay period). ``to`` is half-open per the API.
-  const [from, setFrom] = useState(() => daysAgoIso(13));
-  const [to,   setTo]   = useState(() => daysAgoIso(-1));   // tomorrow
-  const [empFilter, setEmpFilter] = useState<number | "">("");
+  // Opens on today and the 13 days before it (a typical biweekly pay
+  // period).
+  const [defaults] = useState(() => ({ start: daysAgoIso(13), end: daysAgoIso(0) }));
+  const filters = useUrlFilterState({ ...defaults, employee: "" });
+  const { start, end, employee } = filters.params;
 
   const [modal, setModal] = useState<ModalState>({ kind: "closed" });
   // Pending entry-id staged for delete via the kit ConfirmDialog.
@@ -70,11 +73,14 @@ export default function AdminTimeClock() {
   const t = useT();
 
   const data = useAdminTimeClock(
-    from, to, empFilter === "" ? undefined : Number(empFilter),
+    // The API's end is the day after the last one it reads.
+    start, addDaysIso(end, 1), employee ? Number(employee) : undefined,
   );
 
   // Payroll & shifts is its own box (owner, 2026-12-02).
   const canView = canDo("payroll.update");
+
+  const showOne = (id: number) => filters.setParam("employee", String(id));
 
   function refresh() {
     queryClient.invalidateQueries({ queryKey: ["timeclock"] });
@@ -99,10 +105,9 @@ export default function AdminTimeClock() {
 
   if (!canView) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Payroll")} />
+      <PageState title={navWord("Payroll")}>
         <EmptyState title={t("payroll.adminOnly")} />
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -115,7 +120,7 @@ export default function AdminTimeClock() {
         title={navWord("Payroll")}
         tip={t("payroll.subtitle")}
         actions={(
-          <Button size="sm" onClick={() => setModal({ kind: "create" })}>
+          <Button onClick={() => setModal({ kind: "create" })}>
             {t("payroll.newEntry")}
           </Button>
         )}
@@ -123,36 +128,20 @@ export default function AdminTimeClock() {
 
       <KpiRow data={data.data} />
 
-      <Card>
-        <div className="ds-filter-bar">
-          <Field label={t("payroll.from")}>
-            <DateInput
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-          </Field>
-          <Field label={t("payroll.toExclusive")}>
-            <DateInput
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </Field>
-          <Field label={t("payroll.employee")}>
-            <Select
-              value={empFilter === "" ? "" : String(empFilter)}
-              onChange={(e) => {
-                const v = e.target.value;
-                setEmpFilter(v === "" ? "" : Number(v));
-              }}
-            >
-              <option value="">{t("payroll.everyone")}</option>
-              {(roster.data?.employees ?? []).map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-      </Card>
+      <FilterBar
+        controls={filters}
+        filters={[{
+          key: "employee", label: t("payroll.employee"), any: t("payroll.everyone"),
+          options: idOptions(roster.data?.employees),
+        }]}
+        tools={(
+          <DateRangePicker
+            value={{ from: start, to: end }} presets={LONG_LIST_PRESETS}
+            onChange={(r) => filters.setParams({ start: r.from, end: r.to })}
+            aria-label={t("posTx.dates")}
+          />
+        )}
+      />
 
       <LateThresholdSetting
         key={storeInfo?.store?.timeclock_late_minutes_threshold ?? 5}
@@ -180,15 +169,15 @@ export default function AdminTimeClock() {
           <EmployeeGroupHeader
             storeEmployeeId={g.storeEmployeeId}
             employeeName={g.employeeName}
-            from={from} to={to}
-            onOverview={() => setEmpFilter(g.storeEmployeeId)}
-            isFiltered={empFilter === g.storeEmployeeId}
+            from={start} to={end}
+            onOverview={() => showOne(g.storeEmployeeId)}
+            isFiltered={employee === String(g.storeEmployeeId)}
           />
           <DataTable
             columns={entryColumns({
               t,
               lateThreshold: data.data?.late_threshold_minutes ?? 5,
-              onOverview: (r) => setEmpFilter(r.store_employee_id),
+              onOverview: (r) => showOne(r.store_employee_id),
               onDelete: (r) => setPendingDelete(r.id),
             })}
             rows={g.rows}
@@ -269,7 +258,7 @@ function entryColumns({
   return [
     {
       key: "in", header: t("payroll.timeIn"),
-      render: (r) => <span className={styles.mono}>{formatTimestamp(r.clock_in_at)}</span>,
+      kind: "date", render: (r) => formatTimestamp(r.clock_in_at),
     },
     {
       key: "out", header: t("payroll.timeOut"),
@@ -369,7 +358,8 @@ function EmployeeGroupHeader({
           size="sm" tone="secondary"
           onClick={() => {
             const url = `/app/admin/timeclock/paystub/${storeEmployeeId}`
-              + `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+              // The paystub ends the day before `to`, like the list's API.
+              + `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(addDaysIso(to, 1))}`;
             window.open(url, "_blank", "noopener");
           }}
         >
@@ -450,17 +440,15 @@ function LateThresholdSetting({ current }: { current: number }) {
       <div className={styles.lateRuleRow}>
         <Field
           label={<>{t("payroll.lateLabel")}<InfoTip text={t("payroll.lateTip")} /></>}
-          hint="0–240"
         >
           <Input
             type="number" min="0" max="240" step="1"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            style={{ maxWidth: "8rem" }}
           />
         </Field>
         <Button
-          tone="secondary" size="sm" busy={busy}
+          tone="secondary" busy={busy}
           disabled={busy || !dirty}
           onClick={() => { void save(); }}
         >

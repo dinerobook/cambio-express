@@ -37,7 +37,7 @@ function columns(
   return [
     {
       key: "date", header: t("fuel.inv.date"),
-      render: (r) => <span className="ds-mono">{formatDate(r.invoice_date)}</span>,
+      kind: "date", render: (r) => formatDate(r.invoice_date),
       csv: (r) => csvDate(r.invoice_date),
     },
     { key: "payee", header: t("fuel.inv.payee"), render: (r) => r.payee || "—", csv: (r) => r.payee },
@@ -128,7 +128,7 @@ export default function FuelInvoices() {
 
   return (
     <PageShell>
-      <PageCrumbs under="/fuel" current={t("fuel.tab.invoices")} />
+      <PageCrumbs tab under="/fuel" current={t("fuel.tab.invoices")} />
       <PageHeader
         title={navWord("Fuel")} tip={t("fuel.inv.tip")} actions={add}
       />
@@ -158,16 +158,7 @@ export default function FuelInvoices() {
       ) : (
       <Card>
         <DataTable
-          toolbar={(
-            <Field label={t("transfer.search")}>
-              <Input
-                type="search"
-                value={filters.draft.q ?? filters.params.q}
-                onChange={(e) => filters.debounced("q", e.target.value)}
-                placeholder={t("fuel.inv.searchPlaceholder")}
-              />
-            </Field>
-          )}
+          controls={filters} search={t("fuel.inv.searchPlaceholder")}
           columns={columns(t, (r) => setDeleting(r))}
           rows={data?.rows}
           rowKey={(r) => r.id}

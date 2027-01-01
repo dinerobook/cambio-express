@@ -1,6 +1,6 @@
 import {
-  Fragment, useEffect, useRef, useState,
-  type KeyboardEvent, type MouseEvent, type ReactNode,
+  Fragment, useCallback, useEffect, useRef, useState,
+  type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode,
 } from "react";
 
 import { canDo } from "../../lib/access";
@@ -11,14 +11,17 @@ import {
 import { cardLabel, exportTable } from "./dataTableCsv";
 import { apiErrorMessage } from "../../lib/api";
 import { fmtNumber } from "../../lib/formatters";
+import { rowOpened, takeOpenedRow } from "../../lib/places";
 import { useT } from "../../i18n";
 import { Button } from "./Button";
 import { Caret } from "./Caret";
+import { FilterBar, type FilterBarProps } from "./FilterBar";
 import { Pager } from "./Pager";
 import { Table } from "./Table";
 import { TableStates } from "./TableStates";
 import { useToast } from "./Toast";
 import { tdStyle, thStyle } from "./tokens";
+import { moves, useLeavingRow } from "./useLeavingRow";
 import styles from "./DataTable.module.css";
 
 /** One column of a ``<DataTable>``. ``render`` draws the cell;
@@ -30,6 +33,9 @@ export interface DataColumn<T> {
   header: ReactNode;
   render: (row: T) => ReactNode;
   align?: "left" | "right";
+  /** A day or a moment: one muted, one-line look in every list, so
+   *  ``render`` is only ``formatDate(...)``, never a styled span. */
+  kind?: "date";
   sortKey?: string;
   /** Direction a first click sorts this column in (dates and money
    *  read best newest / largest first). Defaults to "asc". */
@@ -136,7 +142,7 @@ export interface DataTablePage {
  * Small tables inside forms (daily-book boxes, receipts, the
  * permission grid) keep the bare ``<Table>``; this is for lists.
  */
-export interface DataTableProps<T> {
+interface TableProps<T> {
   columns: DataColumn<T>[];
   rows: T[] | undefined;
   /** Stable key per row; the index is there for feeds with no id. */
@@ -166,29 +172,52 @@ export interface DataTableProps<T> {
   expandable?: DataTableExpand<T>;
   /** Optional ``<tfoot>`` content (totals rows). */
   footer?: ReactNode;
-  /** Adds the "Export CSV" button above the table. */
+  /** Adds the "Export CSV" button at the top of the table, on the
+   *  right of the search and filters (`controls`, `search`, `filters`,
+   *  `tools`, `actions`: the kit <FilterBar>, drawn as the table's own
+   *  top; UI-STANDARDS §7). They stay put while the list loads or comes
+   *  back empty, so a search that matched nothing can be changed. */
   exportCsv?: DataTableExport<T>;
-  /** The list's search and filters (Fields, controls). They share ONE
-   *  row with Export CSV (`ds-filter-bar`, UI-STANDARDS §7) and stay
-   *  put while the list loads or comes back empty, so a search that
-   *  matched nothing can still be changed. */
-  toolbar?: ReactNode;
 }
 
-export function DataTable<T>({
+export type DataTableProps<T, K extends string = string> =
+  TableProps<T> & Omit<FilterBarProps<K>, "className">;
+
+export function DataTable<T, K extends string = string>({
   columns, rows, rowKey, onRowClick, rowOpens, rowLabel, rowClassName,
   isLoading = false, isError = false, error, onRetry,
   errorMessage, emptyTitle, emptyBody, emptyCta, page, sort, expandable, footer,
-  exportCsv, toolbar,
-}: DataTableProps<T>) {
+  exportCsv, controls, search, searchLabel, filters, tools, actions,
+}: DataTableProps<T, K>) {
   const t = useT();
-  const list = rows ?? [];
+  const list = rows ?? NO_ROWS as T[];
+  const { shown, gap, leavingRow } = useLeavingRow(list, rowKey);
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string | number>>(() => new Set());
-  const toggleKey = (k: string | number) => setOpenKeys((cur) => {
-    const next = new Set(cur);
-    if (next.has(k)) next.delete(k); else next.add(k);
-    return next;
-  });
+  // The panel just closed: drawn until it has folded away.
+  const [folds, setFolds] = useState<string | number | null>(null);
+  const toggleKey = (k: string | number) => {
+    setFolds(openKeys.has(k) && moves() ? k : null);
+    setOpenKeys((cur) => {
+      const next = new Set(cur);
+      if (next.has(k)) next.delete(k); else next.add(k);
+      return next;
+    });
+  };
+  // Back from a record: its row is brought into view and marked for a
+  // moment (lib/places.ts), once, when the rows are first here.
+  const [marked, setMarked] = useState<string | null>(null);
+  const looked = useRef(false);
+  const table = columns.map((c) => c.key).join();
+  const rowId = (row: T, index: number) => `${table}:${rowKey(row, index)}`;
+  useEffect(() => {
+    if (looked.current || !onRowClick || !rows?.length) return;
+    looked.current = true;
+    setMarked(takeOpenedRow((id) => rows.some((r, i) => rowId(r, i) === id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the rows first arrive
+  }, [rows]);
+  const markedRow = useCallback((tr: HTMLTableRowElement | null) => {
+    tr?.scrollIntoView?.({ block: "center" });
+  }, []);
   // Its last row was deleted, paid or verified, or an old link names a
   // page there is not any more: back to the last page there is, never
   // "nothing here" over a list that has rows. Asked once: until that page
@@ -206,15 +235,21 @@ export function DataTable<T>({
   const canExport = Boolean(exportCsv && canDo(exportCsv.perm ?? EXPORT_PERM)) && !showStates;
   // The bar is always the first child, so the search box inside it is
   // never remounted (no lost focus) when the list swaps for a state.
-  const bar = (toolbar || canExport) ? (
-    <div className={`ds-filter-bar ${styles.toolbar}`}>
-      {toolbar}
-      {canExport && exportCsv && (
-        <div className="ds-filter-bar__end">
-          <ExportButton spec={exportCsv} columns={columns} rowKey={rowKey} />
-        </div>
+  const hasSearch = controls != null && (search != null || (filters?.length ?? 0) > 0);
+  const bar = (hasSearch || tools || actions || canExport) ? (
+    <FilterBar
+      className={styles.toolbar}
+      controls={controls} search={search} searchLabel={searchLabel}
+      filters={filters} tools={tools}
+      actions={(actions || canExport) && (
+        <>
+          {actions}
+          {canExport && exportCsv && (
+            <ExportButton spec={exportCsv} columns={columns} rowKey={rowKey} />
+          )}
+        </>
       )}
-    </div>
+    />
   ) : null;
   if (showStates) {
     return (
@@ -253,16 +288,19 @@ export function DataTable<T>({
             ))}
           </tr>
         </thead>
-        <tbody>
-          {list.map((row, index) => {
+        <tbody style={gap ? { "--gap": `${gap}px` } as CSSProperties : undefined}>
+          {shown.map(({ row, key, index, leaves, closes }) => {
             const extra = rowClassName?.(row);
-            const key = rowKey(row, index);
-            const isOpen = expandable != null && openKeys.has(key);
+            const isOpen = expandable != null && !leaves && openKeys.has(key);
             // A row with its own job (open a record) keeps it; a row
             // that only opens toggles from anywhere on it.
             const clickable = Boolean(onRowClick) && (rowOpens?.(row) ?? true);
             const togglesOnClick = expandable != null && !clickable;
-            const open = () => onRowClick?.(row);
+            const back = marked === rowId(row, index);
+            const open = () => {
+              rowOpened(rowId(row, index));
+              onRowClick?.(row);
+            };
             const onClick = (e: MouseEvent<HTMLTableRowElement>) => {
               // A button, link or field inside the row does its own
               // job; only a click on the row itself opens it.
@@ -276,15 +314,21 @@ export function DataTable<T>({
                 open();
               }
             };
-            const panel = isOpen ? expandable.render(row) : null;
+            const folding = expandable != null && !leaves && !isOpen && folds === key;
+            const panel = isOpen || folding ? expandable.render(row) : null;
             const rowClasses = [
               clickable || togglesOnClick ? styles.clickable : "",
               isOpen ? styles.openRow : "",
+              back ? styles.leftHere : "",
+              leaves ? styles.leaves : closes ? styles.closes : "",
               extra ?? "",
             ].join(" ").trim() || undefined;
             return (
               <Fragment key={key}>
               <tr
+                ref={leaves ? leavingRow : back ? markedRow : undefined}
+                inert={leaves || undefined}
+                aria-hidden={leaves || undefined}
                 className={rowClasses}
                 {...(clickable ? {
                   role: "button",
@@ -319,16 +363,29 @@ export function DataTable<T>({
                   <td
                     key={c.key}
                     data-label={cardLabel(c)}
-                    className={c.align === "right" ? styles.right : undefined}
+                    className={c.align === "right" ? styles.right : c.kind === "date" ? styles.date : undefined}
                     style={c.align === "right" ? { ...tdStyle, textAlign: "right" } : tdStyle}
                   >
                     {c.render(row)}
                   </td>
                 ))}
               </tr>
-              {isOpen && (
-                <tr className={styles.panelRow}>
-                  <td colSpan={columns.length + 1} className={styles.panel}>{panel}</td>
+              {(isOpen || folding) && (
+                <tr
+                  className={closes ? `${styles.panelRow} ${styles.closes}` : styles.panelRow}
+                  inert={folding || undefined}
+                  aria-hidden={folding || undefined}
+                >
+                  <td colSpan={columns.length + 1} className={styles.panel}>
+                    <div
+                      className={folding ? `${styles.panelBody} ${styles.folds}` : styles.panelBody}
+                      onAnimationEnd={folding ? (e) => {
+                        if (e.target === e.currentTarget) setFolds(null);
+                      } : undefined}
+                    >
+                      {panel}
+                    </div>
+                  </td>
                 </tr>
               )}
               </Fragment>
@@ -354,6 +411,7 @@ export function DataTable<T>({
   );
 }
 
+const NO_ROWS: unknown[] = [];
 const EXPORT_PERM = "reports.read";
 
 function ExportButton<T>({

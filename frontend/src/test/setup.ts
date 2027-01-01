@@ -27,6 +27,8 @@ afterEach(() => {
   // leave the next file reading Spanish. English is the default.
   setLanguage("en");
   try { window.localStorage.removeItem("dinerobook.language"); } catch { /* */ }
+  // Where the last test "came from" (lib/places.ts).
+  try { window.sessionStorage.clear(); } catch { /* */ }
 });
 
 // Every link, tab, button and row action hides itself when the

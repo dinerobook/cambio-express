@@ -7,9 +7,8 @@ import {
 } from "../api/posimport";
 import { csvMoney } from "../lib/csv";
 import {
-  Card, DataTable, Field,
-  Input, KpiCard, KpiGrid, PageShell, Pill,
-  TabsBar, TabsButton, tokens, type DataColumn,
+  Card, DataTable, FilterBar, KpiCard, KpiGrid, PageShell, Pill, TabsBar,
+  TabsButton, tokens, type DataColumn,
 } from "../components/ui";
 import { ReceiptSplit } from "../components/ReceiptPanel";
 import { RegisterRangeField } from "../components/RegisterRangeField";
@@ -151,23 +150,17 @@ export default function Transactions() {
     <PageShell>
       <TransactionsHeader start={filters.params.start} end={filters.params.end} />
 
-      {/* The kit filter bar: search first, then the range, on one row. */}
-      <div className="ds-filter-bar">
-        <Field label={t("posTx.search")}>
-          <Input
-            type="search"
-            placeholder={t("posTx.searchPlaceholder")}
-            value={filters.draft.q ?? filters.params.q}
-            onChange={(e) => filters.debounced("q", e.target.value)}
+      <FilterBar
+        controls={filters} search={t("posTx.searchPlaceholder")}
+        tools={(
+          <RegisterRangeField
+            start={filters.params.start} end={filters.params.end}
+            onChange={(start, end) => filters.setParams({ start, end })}
+            error={rangeError}
+            presets={DAY_LIST_PRESETS} maxDays={TRANSACTIONS_MAX_DAYS}
           />
-        </Field>
-        <RegisterRangeField
-          start={filters.params.start} end={filters.params.end}
-          onChange={(start, end) => filters.setParams({ start, end })}
-          error={rangeError}
-          presets={DAY_LIST_PRESETS} maxDays={TRANSACTIONS_MAX_DAYS}
-        />
-      </div>
+        )}
+      />
 
       {data && (
         <KpiGrid>

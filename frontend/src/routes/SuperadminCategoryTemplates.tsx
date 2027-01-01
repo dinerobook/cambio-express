@@ -6,9 +6,9 @@ import { canDo } from "../lib/access";
 import { MONTHLY_LINES, STARTER_KINDS } from "../api/monthly";
 import type { components } from "../api/openapi";
 import {
-  Alert, Button, ConfirmDialog, Empty, ErrorState, Field, Input, Modal,
-  ModalActions, PageHeader, PageShell, PageSkeleton, RowActions, Section,
-  Select, TabsBar, TabsButton, Table, tdStyle, thStyle, useToast,
+  Alert, Button, Card, ConfirmDialog, DataTable, ErrorState, Field, Input,
+  Modal, ModalActions, PageHeader, PageShell, PageSkeleton, RowActions,
+  Select, TabsBar, TabsButton, useToast, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
@@ -69,6 +69,34 @@ export default function SuperadminCategoryTemplates() {
     }
   }
 
+  const isSub = (r: Row) => !!r.parent && rows.some((p) => p.name === r.parent);
+  const columns: DataColumn<Row>[] = [
+    {
+      key: "name", header: t("storeCat.colName"),
+      render: (r) => <span className={isSub(r) ? styles.sub : styles.name}>{r.name}</span>,
+    },
+    {
+      key: "section", header: t("storeCat.colSection"),
+      render: (r) => t(r.section === "income" ? "storeCat.income" : "storeCat.expense"),
+    },
+    {
+      key: "under", header: t("starter.colUnder"),
+      render: (r) => (r.parent ? (isSub(r) ? r.parent : lineName(r.parent)) : ""),
+    },
+    {
+      key: "actions", header: "", label: "",
+      render: (r) => (
+        <RowActions title={r.name} actions={[
+          { label: t("common.edit"), perm: "sa_category_templates.update", onClick: () => setEditing(r) },
+          {
+            label: t("common.delete"), perm: "sa_category_templates.delete",
+            tone: "danger", onClick: () => setDeleting(r),
+          },
+        ]} />
+      ),
+    },
+  ];
+
   return (
     <PageShell>
       <PageCrumbs />
@@ -77,7 +105,7 @@ export default function SuperadminCategoryTemplates() {
         tip={t("starter.subtitle")}
         actions={(
           <Button perm="sa_category_templates.create" onClick={() => setEditing("new")}>
-            {t("starter.add")}
+            {t("starter.addButton")}
           </Button>
         )}
       />
@@ -94,47 +122,16 @@ export default function SuperadminCategoryTemplates() {
           </TabsButton>
         ))}
       </TabsBar>
-      <Section>
-        {ordered.length === 0 ? (
-          <Empty>{t("starter.none")}</Empty>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th style={thStyle}>{t("storeCat.colName")}</th>
-                <th style={thStyle}>{t("storeCat.colSection")}</th>
-                <th style={thStyle}>{t("starter.colUnder")}</th>
-                <th style={thStyle} aria-label={t("common.actions")} />
-              </tr>
-            </thead>
-            <tbody>
-              {ordered.map((r) => {
-                const sub = r.parent && rows.some((p) => p.name === r.parent);
-                return (
-                  <tr key={r.id}>
-                    <td style={tdStyle}>
-                      <span className={sub ? styles.sub : styles.name}>{r.name}</span>
-                    </td>
-                    <td style={tdStyle}>
-                      {t(r.section === "income" ? "storeCat.income" : "storeCat.expense")}
-                    </td>
-                    <td style={tdStyle}>{r.parent ? (sub ? r.parent : lineName(r.parent)) : ""}</td>
-                    <td style={tdStyle}>
-                      <RowActions actions={[
-                        { label: t("common.edit"), perm: "sa_category_templates.update", onClick: () => setEditing(r) },
-                        {
-                          label: t("common.delete"), perm: "sa_category_templates.delete",
-                          tone: "danger", onClick: () => setDeleting(r),
-                        },
-                      ]} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        )}
-      </Section>
+      {list.data && (
+        <Card>
+          <DataTable
+            columns={columns} rows={ordered} rowKey={(r) => r.id}
+            onRowClick={canDo("sa_category_templates.update") ? setEditing : undefined}
+            rowLabel={(r) => t("common.openNamed", { name: r.name })}
+            emptyTitle={t("starter.none")}
+          />
+        </Card>
+      )}
 
       {editing && (
         <TemplateForm

@@ -5,6 +5,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { canDo } from "../../lib/access";
 import { useT } from "../../i18n";
 import { Button, type ButtonTone } from "./Button";
+import { leaves } from "./overlay";
 import styles from "./RowActions.module.css";
 
 /** One entry in a RowActions list. ``tone`` controls both the
@@ -57,13 +58,15 @@ export const ROW_ACTIONS_OVERFLOW_AT = 3;
  *  ("Entry on May 15 09:00").
  */
 export function RowActions({
-  actions, label: labelProp, title, mobileTriggerTone = "secondary",
+  actions, label: labelProp, title, mobileTriggerTone = "secondary", size = "sm",
 }: {
   actions: RowActionItem[];
   label?: string;
   title?: ReactNode;
   /** Tone of the mobile "Actions" trigger button. */
   mobileTriggerTone?: ButtonTone;
+  /** "md" beside a page title, where every button is that size. */
+  size?: "sm" | "md";
 }) {
   const t = useT();
   const label = labelProp ?? t("common.actions");
@@ -84,7 +87,7 @@ export function RowActions({
         {inline.map((a) => (
           <Button
             key={a.label}
-            size="sm"
+            size={size}
             tone={_desktopTone(a.tone)}
             busy={a.busy}
             disabled={a.disabled || a.busy}
@@ -94,11 +97,11 @@ export function RowActions({
           </Button>
         ))}
         {overflow && (
-          <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"
-                className={styles.moreTrigger}
+                className={`${styles.moreTrigger}${size === "md" ? ` ${styles.moreTriggerMd}` : ""}`}
                 aria-label={t("common.moreActions")}
                 title={t("common.moreActions")}
               >
@@ -128,7 +131,7 @@ export function RowActions({
 
       <div className={styles.mobileTrigger}>
         <Button
-          size="sm" tone={mobileTriggerTone}
+          size={size} tone={mobileTriggerTone}
           onClick={() => setOpen(true)}
         >
           <span className={styles.triggerIcon}>···</span>
@@ -144,9 +147,9 @@ export function RowActions({
           so the existing align-to-bottom CSS keeps working. */}
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className={styles.sheetBackdrop}>
+          <Dialog.Overlay ref={leaves} className={`${styles.sheetBackdrop} ds-scrim`}>
             <Dialog.Content
-              className={styles.sheetCard}
+              className={`${styles.sheetCard} ds-rise ds-sheet`}
               aria-describedby={undefined}
             >
               <div className={styles.sheetGrip} />

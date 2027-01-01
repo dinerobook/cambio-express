@@ -16,9 +16,9 @@ import { fmtMoney2 } from "../lib/formatters";
 import { useBookMonth } from "../lib/useBookMonth";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Button, Card, ConfirmDelete, DataTable, ErrorState, Field, InfoTip, Input,
+  Button, Card, ConfirmDelete, DataTable, ErrorState, InfoTip,
   KpiCard, KpiGrid, PageHeader, PageShell, PageSkeleton, RowActions, Section,
-  Select, type DataColumn,
+  type DataColumn,
 } from "../components/ui";
 import { ExpenseForm } from "../components/ExpenseForm";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -47,7 +47,7 @@ function columns(
   return [
     {
       key: "date", header: t("exp.date"),
-      render: (r) => <span className="ds-mono">{formatDayLabel(r.day)}</span>,
+      kind: "date", render: (r) => formatDayLabel(r.day),
       csv: (r) => csvDate(r.day),
     },
     {
@@ -157,7 +157,7 @@ export default function StoreBookExpenses() {
 
   return (
     <PageShell>
-      <PageCrumbs under="/store-book" current={t("sb.tab.expenses")} />
+      <PageCrumbs tab under="/store-book" current={t("sb.tab.expenses")} />
       <PageHeader
         title={navWord("Daily book")}
         subtitle={formatMonthYear(year, month)}
@@ -188,30 +188,19 @@ export default function StoreBookExpenses() {
             <DataTable
               {...list("expense", found)}
               // A month with nothing has nothing to look through.
-              toolbar={expenses.length > 0 && (
-                <>
-                  <Field label={t("transfer.search")}>
-                    <Input
-                      type="search"
-                      value={filters.draft.q ?? q}
-                      onChange={(e) => filters.debounced("q", e.target.value)}
-                      placeholder={t("exp.searchPlaceholder")}
-                    />
-                  </Field>
-                  <Field label={t("exp.viewTitle")}>
-                    <Select value={category} onChange={(e) => filters.setParam("category", e.target.value)}>
-                      <option value="">{t("pb.all")}</option>
-                      {named.map(([slug, name]) => <option key={slug} value={slug}>{name}</option>)}
-                    </Select>
-                  </Field>
-                  <Field label={t("exp.col.how")}>
-                    <Select value={paid} onChange={(e) => filters.setParam("paid", e.target.value)}>
-                      <option value="">{t("pb.all")}</option>
-                      {HOW_PAID.map((h) => <option key={h.value} value={h.value}>{t(h.label)}</option>)}
-                    </Select>
-                  </Field>
-                </>
-              )}
+              controls={expenses.length > 0
+                ? { ...filters, params: { ...filters.params, category } } : undefined}
+              search={t("exp.searchPlaceholder")}
+              filters={[
+                {
+                  key: "category", label: t("exp.viewTitle"), any: t("pb.all"),
+                  options: named.map(([value, label]) => ({ value, label })),
+                },
+                {
+                  key: "paid", label: t("exp.col.how"), any: t("pb.all"),
+                  options: HOW_PAID.map((h) => ({ value: h.value, label: t(h.label) })),
+                },
+              ]}
               emptyTitle={filtering && expenses.length > 0
                 ? t("exp.noMatches") : t("exp.empty", inMonth)}
               emptyBody={expenses.length === 0 && mayAdd ? t("exp.emptyBody") : undefined}

@@ -464,7 +464,7 @@ export default function EditDailyBook() {
           see `.toolbar` / `.colHeader` in DayBookChrome.module.css, the
           frame this page shares with the store daily book. */}
       <DayToolbar
-        lead={<PageCrumbs current={formatDayLabel(date)} />}
+        lead={<PageCrumbs back={false} current={formatDayLabel(date)} />}
         trail={
           <>
             <OverShortReadout
@@ -502,7 +502,6 @@ export default function EditDailyBook() {
             owns that rule), so the caret still moves inside inputs. */}
         <PeriodStepper
           unit="day"
-          variant="chevrons"
           arrowKeys
           onPrev={() => goToDay(-1)}
           onNext={() => goToDay(1)}

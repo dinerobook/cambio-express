@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import {
   deleteInvoice, fetchInvoicesPage, purchasesChanged, unpayInvoices,
@@ -11,8 +11,8 @@ import { PageCrumbs } from "../components/PageCrumbs";
 import { PayVendor } from "../components/PayVendor";
 import {
   Button, ButtonLink, Card, ConfirmDelete, DataTable, DateRangePicker,
-  EmptyState, Field, Input, PageHeader, PageShell, Pill, RowActions, TabsBar, TabsButton, useToast,
-  type DataColumn,
+  EmptyState, PageHeader, PageShell, Pill, RowActions, TabsBar, TabsButton,
+  useToast, type DataColumn, type DataTableProps,
 } from "../components/ui";
 import { csvMoney } from "../lib/csv";
 import { LONG_LIST_PRESETS } from "../lib/dateRanges";
@@ -73,7 +73,6 @@ export default function PurchaseInvoices() {
   const toast = useToast();
   const toastApiError = useApiErrorToast();
   const navigate = useNavigate();
-  const { search: here } = useLocation();
   const [pendingRemove, setPendingRemove] = useState<InvoiceRow | null>(null);
   // A vendor's invoices, or one of them that was looked for.
   const [paying, setPaying] = useState<
@@ -81,9 +80,8 @@ export default function PurchaseInvoices() {
   >(null);
 
   const data = invoices.data;
-  // Saving brings the person back to the list they came from.
   const open = (inv: InvoiceRow) =>
-    navigate(`/purchase-invoices/${inv.id}`, { state: { list: here } });
+    navigate(`/purchase-invoices/${inv.id}`);
 
   async function takeBack(ids: number[]) {
     try {
@@ -109,7 +107,7 @@ export default function PurchaseInvoices() {
     },
     {
       key: "date", header: t("inv.colDate"), sortKey: "date", sortFirst: "desc",
-      render: (inv) => formatDate(inv.invoice_date),
+      kind: "date", render: (inv) => formatDate(inv.invoice_date),
       csv: (inv) => csvDate(inv.invoice_date),
     },
     {
@@ -182,30 +180,23 @@ export default function PurchaseInvoices() {
     <ButtonLink to="/purchase-invoices/new" tone="primary">{t("inv.add")}</ButtonLink>
   );
   const none = data != null && data.counts.all === 0 && !narrowed;
-  const search = <>
-    <Field label={t("posTx.search")}>
-      <Input
-        type="search"
-        placeholder={t("inv.searchPlaceholder")}
-        value={filters.draft.q ?? filters.params.q}
-        onChange={(e) => filters.debounced("q", e.target.value)}
-      />
-    </Field>
-    <Field label={t("inv.dates")}>
+  const search = {
+    controls: filters, search: t("inv.searchPlaceholder"),
+    tools: (
       <DateRangePicker
         allDates value={{ from: start, to: end }} presets={LONG_LIST_PRESETS}
         onChange={(r) => filters.setParams({ start: r.from, end: r.to })}
         aria-label={t("inv.dates")}
       />
-    </Field>
-  </>;
+    ),
+  };
   // Both are the kit's table in the same place, so the search box
   // keeps its cursor when a search swaps one for the other.
   const table = perVendor ? owedTable({
-    owed, toolbar: search, onPay: (vendor) => setPaying({ vendor }), onOpen: open,
+    owed, bar: search, onPay: (vendor) => setPaying({ vendor }), onOpen: open,
   }) : (
     <DataTable
-      toolbar={search}
+      {...search}
       columns={columns}
       rows={data?.rows}
       rowKey={(inv) => inv.id}
@@ -368,9 +359,10 @@ function PayButton({ owed, number = "", onPay }: {
 }
 
 /** The vendors with something unpaid; a row opens to its invoices. */
-function owedTable({ owed, toolbar, onPay, onOpen }: {
+function owedTable({ owed, bar, onPay, onOpen }: {
   owed: ReturnType<typeof useVendorsOwed>;
-  toolbar: ReactNode;
+  /** The list's search and dates. */
+  bar: Pick<DataTableProps<VendorOwed>, "controls" | "search" | "tools">;
   onPay: (vendor: VendorOwed) => void;
   onOpen: (inv: InvoiceRow) => void;
 }) {
@@ -387,7 +379,7 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
     },
     {
       key: "due", header: t("inv.nextDue"),
-      render: (v) => (v.next_due ? formatDate(v.next_due) : t("inv.noDate")),
+      kind: "date", render: (v) => (v.next_due ? formatDate(v.next_due) : t("inv.noDate")),
       csv: (v) => csvDate(v.next_due),
     },
     {
@@ -407,7 +399,7 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
   ];
   return (
     <DataTable
-      toolbar={toolbar}
+      {...bar}
       columns={columns}
       rows={owed.data?.rows}
       rowKey={(v) => v.vendor_id}
@@ -442,10 +434,10 @@ function Unpaid({ vendor, onOpen }: {
         </div>
       ),
     },
-    { key: "date", header: t("inv.colDate"), render: (inv) => formatDate(inv.invoice_date) },
+    { key: "date", header: t("inv.colDate"), kind: "date", render: (inv) => formatDate(inv.invoice_date) },
     {
       key: "due", header: t("inv.dueCsv"),
-      render: (inv) => (inv.due_date ? formatDate(inv.due_date) : t("inv.noDate")),
+      kind: "date", render: (inv) => (inv.due_date ? formatDate(inv.due_date) : t("inv.noDate")),
     },
     {
       key: "total", header: t("inv.colTotal"), align: "right",

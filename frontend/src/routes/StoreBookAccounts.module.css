@@ -30,7 +30,7 @@
 
 /* The filters stand in the list's card, as on every list. */
 .filters {
-  padding: 1rem 1rem 0;
+  padding: 1rem;
 }
 
 .head {
@@ -55,7 +55,7 @@
   gap: 0.75rem 1rem;
   padding: 1rem;
   border-top: 1px solid var(--db-border-subtle);
-  transition: background-color var(--ds-dur-fast, 100ms) ease;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .row:first-child {

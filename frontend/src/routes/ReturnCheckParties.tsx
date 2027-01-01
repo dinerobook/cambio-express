@@ -7,9 +7,7 @@ import {
 import { csvMoney } from "../lib/csv";
 import { csvDate, formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
-import {
-  Card, DataTable, DateInput, Field, Input, PageShell, type DataColumn,
-} from "../components/ui";
+import { Card, DataTable, PageShell, type DataColumn } from "../components/ui";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ReturnChecksHeader } from "../components/ReturnChecksHeader";
 import styles from "./ReturnChecks.module.css";
@@ -71,7 +69,7 @@ function partyColumns(t: Translate, by: PartyKind): DataColumn<ReturnCheckPartyR
     },
     {
       key: "last", header: t("returnCheck.lastReturned"), sortKey: "last", sortFirst: "desc",
-      render: (r) => <span className={styles.monoMuted}>{formatDate(r.last_returned_on)}</span>,
+      kind: "date", render: (r) => formatDate(r.last_returned_on),
       csv: (r) => csvDate(r.last_returned_on),
     },
   ];
@@ -102,26 +100,12 @@ export default function ReturnCheckParties({ by }: { by: PartyKind }) {
       />
       <Card>
         <DataTable
-          toolbar={(
-            <>
-              <Field label={t("transfer.search")}>
-                <Input
-                  type="search"
-                  value={filters.draft.q ?? q}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                  placeholder={by === "company"
-                    ? t("returnCheck.companySearchPlaceholder")
-                    : t("returnCheck.customerSearchPlaceholder")}
-                />
-              </Field>
-              <Field label={t("returnCheck.returnedFrom")}>
-                <DateInput value={from} onChange={(e) => filters.setParam("from", e.target.value)} />
-              </Field>
-              <Field label={t("returnCheck.returnedTo")}>
-                <DateInput value={to} onChange={(e) => filters.setParam("to", e.target.value)} />
-              </Field>
-            </>
-          )}
+          controls={filters}
+          search={t(by === "company"
+            ? "returnCheck.companySearchPlaceholder" : "returnCheck.customerSearchPlaceholder")}
+          filters={[
+            { type: "dates", from: "from", to: "to", label: t("returnCheck.returnedOn") },
+          ]}
           columns={partyColumns(t, by)}
           rows={data?.rows}
           rowKey={(r) => r.key}

@@ -302,7 +302,7 @@ export default function FuelDay() {
 
   return (
     <PageShell>
-      <PageCrumbs current={formatDayLabel(day)} />
+      <PageCrumbs back={false} current={formatDayLabel(day)} />
       {/* The day is picked in the header, so the Fuel tabs stay where
           they are on every tab. */}
       <PageHeader
@@ -315,7 +315,6 @@ export default function FuelDay() {
             )}
             <PeriodStepper
               unit="day"
-              variant="chevrons"
               arrowKeys
               onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
               onNext={() => { void goToDay(addDaysIso(day, 1)); }}

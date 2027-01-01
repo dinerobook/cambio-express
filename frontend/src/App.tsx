@@ -7,6 +7,7 @@ import Gate from "./components/Gate";
 import { NavigateToAdd } from "./components/NavigateToAdd";
 import { ShopsOwnList } from "./components/ShopsOwnList";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
+import { PlacesHost } from "./components/PlacesHost";
 import { UnsavedChangesHost } from "./components/UnsavedChangesHost";
 import { Loading, PageSkeleton, ToastProvider } from "./components/ui";
 import Home from "./routes/Home";
@@ -228,6 +229,7 @@ const TopSenders = lazy(() => import("./routes/reports/TopSenders"));
 export default function App() {
   return (
     <RouteErrorBoundary routeName="spa-root">
+    <PlacesHost />
     <Suspense fallback={<Loading />}>
       <Routes>
         <Route index element={<Home />} />

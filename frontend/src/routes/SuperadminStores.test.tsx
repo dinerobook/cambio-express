@@ -12,6 +12,7 @@ import { TEST_ADMIN } from "../test/setup";
 import type { SuperadminStoreRow } from "../api/superadmin";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { pickFilter } from "../test/filters";
 
 // The platform-wide store list. Pinned: superadmin-only, server
 // search over name / slug / email (the server also matches the address, phone and logins) (the mock filters like the server
@@ -106,7 +107,7 @@ describe("SuperadminStores", () => {
 
   it("adds a store in a popup, not on a page of its own", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "New store" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ New store" }));
     expect(screen.getByRole("dialog", { name: "Add store" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Business name/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -144,7 +145,7 @@ describe("SuperadminStores", () => {
     expect(screen.getByTestId("search")).toHaveTextContent("q=brav");
     await userEvent.clear(screen.getByRole("searchbox", { name: "Search stores" }));
     await userEvent.type(screen.getByRole("searchbox", { name: "Search stores" }), "zzz");
-    expect(await screen.findByText("No stores match these filters.")).toBeInTheDocument();
+    expect(await screen.findByText("No stores match these filters")).toBeInTheDocument();
   });
 
   it("reads the search from a shared link", () => {
@@ -261,9 +262,9 @@ describe("SuperadminStores", () => {
 
   it("filters by plan and by on / off, in the URL", async () => {
     renderPage();
-    await userEvent.selectOptions(screen.getByLabelText("Plan"), "paid");
+    await pickFilter("Plan", "paid");
     expect(pageHook).toHaveBeenLastCalledWith(expect.objectContaining({ plan: "paid", page: 1 }));
-    await userEvent.selectOptions(screen.getByLabelText("Turned on or off"), "off");
+    await pickFilter("Turned on or off", "off");
     expect(pageHook).toHaveBeenLastCalledWith(expect.objectContaining({ plan: "paid", status: "off" }));
     expect(screen.getByTestId("search")).toHaveTextContent("plan=paid");
     expect(screen.getByTestId("search")).toHaveTextContent("status=off");
@@ -272,7 +273,7 @@ describe("SuperadminStores", () => {
   it("opens filtered from a dashboard tile's link", () => {
     renderPage("/superadmin/stores?plan=trial");
     expect(pageHook).toHaveBeenLastCalledWith(expect.objectContaining({ plan: "trial", status: "" }));
-    expect(screen.getByLabelText("Plan")).toHaveValue("trial");
+    expect(screen.getByRole("button", { name: /^Remove filter: Plan/ })).toBeInTheDocument();
   });
 
   // Selection follows the search: a hidden store is never counted or acted on.

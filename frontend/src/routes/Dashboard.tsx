@@ -21,7 +21,8 @@ ChartJS.register(
   ChartTooltip,
 );
 import { useStoreInfo } from "../api/account";
-import { AppLink,
+import { AddMenu,
+  AppLink,
   ButtonLink,
   Card,
   EmptyState,
@@ -41,12 +42,13 @@ import { AppLink,
   space,
   tokens,
   Empty,
+  type AddMenuItem,
   type PillTone,
 } from "../components/ui";
 import { BATCH_STATUS_TONES, batchStatusLabel } from "../api/batches";
 import { TRANSFER_STATUS_TONES } from "../api/transfers";
 import { statusLabel } from "../lib/transferKinds";
-import { tn, useT } from "../i18n";
+import { t, tn, useT } from "../i18n";
 import TransferKindPill from "../components/TransferKindPill";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
@@ -96,8 +98,8 @@ export default function Dashboard() {
 
       <PageHeader
         title={t("dash.title")}
-        actions={openStatus ? (
-          <span
+        actions={<>
+          {openStatus && <span
             title={
               openStatus.todayLabel
                 ? t("transfer.outOfHoursOpen", {
@@ -110,8 +112,9 @@ export default function Dashboard() {
             <Pill tone={openStatus.open ? "accent" : "neutral"}>
               {openStatus.open ? t("dash.openNow") : t("dash.closedNow")}
             </Pill>
-          </span>
-        ) : undefined}
+          </span>}
+          {data && <AddMenu menuOnly items={addsFor(data.modules)} />}
+        </>}
       />
 
       {isLoading && (
@@ -137,6 +140,20 @@ export default function Dashboard() {
       {data && <Cards d={data} />}
     </PageShell>
   );
+}
+
+/** What can be added from here, for the store's own modules; AddMenu
+ *  keeps the ones this person may add. */
+function addsFor(modules: string[]): AddMenuItem[] {
+  return [
+    ...(modules.includes("module_money_services") ? [
+      { label: t("dash.addTransfer"), to: "/transfers/new" },
+      { label: t("dash.addBatch"), to: "/batches/new" },
+      { label: t("dash.addReturnCheck"), to: "/return-checks?add=1", perm: "return_checks.create" },
+    ] : []),
+    ...(modules.includes("module_price_book")
+      ? [{ label: t("dash.addInvoice"), to: "/purchase-invoices/new" }] : []),
+  ];
 }
 
 // What the answer says about itself: everything else in it is a card.

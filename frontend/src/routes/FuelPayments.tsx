@@ -83,14 +83,14 @@ export default function FuelPayments() {
 
   const data = open.data;
   const invoiceCols: DataColumn<FuelInvoice>[] = [
-    { key: "date", header: t("fuel.inv.date"), render: (r) => <span className="ds-mono">{formatDate(r.invoice_date)}</span> },
+    { key: "date", header: t("fuel.inv.date"), kind: "date", render: (r) => formatDate(r.invoice_date) },
     { key: "payee", header: t("fuel.inv.payee"), render: (r) => r.payee || "—" },
     { key: "number", header: t("fuel.inv.number"), render: (r) => <span className="ds-mono">{r.invoice_no || "—"}</span> },
     { key: "gallons", header: t("fuel.inv.gallons"), align: "right", render: (r) => <span className="ds-mono">{fmtQuantity(r.gallons)}</span> },
     { key: "total", header: t("fuel.inv.total"), align: "right", render: (r) => <span className="ds-mono">{money(r.total_cents)}</span> },
   ];
   const cardCols: DataColumn<FuelCardRow>[] = [
-    { key: "day", header: t("fuel.pay.day"), render: (r) => <span className="ds-mono">{formatDate(r.day)}</span> },
+    { key: "day", header: t("fuel.pay.day"), kind: "date", render: (r) => formatDate(r.day) },
     { key: "card", header: t("fuel.pay.card"), render: (r) => (
       <span className={styles.cardCell}>
         <span>{cardLabel(r)}</span>
@@ -102,7 +102,7 @@ export default function FuelPayments() {
     { key: "net", header: t("fuel.pay.net"), align: "right", render: (r) => <span className="ds-mono">{money(r.net_cents)}</span> },
   ];
   const feeCols: DataColumn<FuelOwnFee>[] = [
-    { key: "day", header: t("fuel.pay.day"), render: (r) => <span className="ds-mono">{formatDate(r.day)}</span> },
+    { key: "day", header: t("fuel.pay.day"), kind: "date", render: (r) => formatDate(r.day) },
     { key: "note", header: t("fuel.pay.note"), render: (r) => r.note || "—" },
     { key: "fee", header: t("fuel.pay.fee"), align: "right", render: (r) => <span className="ds-mono">{money(r.fee_cents)}</span> },
     {
@@ -115,7 +115,7 @@ export default function FuelPayments() {
     },
   ];
   const paymentCols: DataColumn<FuelPayment>[] = [
-    { key: "date", header: t("fuel.pay.payDate"), render: (r) => <span className="ds-mono">{formatDate(r.pay_date)}</span> },
+    { key: "date", header: t("fuel.pay.payDate"), kind: "date", render: (r) => formatDate(r.pay_date) },
     { key: "payee", header: t("fuel.inv.payee"), render: (r) => r.payee || "—" },
     { key: "ref", header: t("fuel.pay.ref"), render: (r) => <span className="ds-mono">{r.ref_no || "—"}</span> },
     { key: "bank", header: t("fuel.pay.bank"), render: (r) => r.bank || "—" },
@@ -157,7 +157,7 @@ export default function FuelPayments() {
 
   return (
     <PageShell>
-      <PageCrumbs under="/fuel" current={t("fuel.tab.payments")} />
+      <PageCrumbs tab under="/fuel" current={t("fuel.tab.payments")} />
       <PageHeader
         title={navWord("Fuel")} tip={t("fuel.pay.tip")}
         actions={addPayment}

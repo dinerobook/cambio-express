@@ -13,6 +13,7 @@ import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceDetail, invoiceLine } from "../test/purchaseInvoice";
 import { pause, startKeyClock } from "../test/keyClock";
 import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
+import { visit } from "../lib/places";
 
 // A vendor's paper invoice, entered. Pinned here:
 //   - Scan, type or pick; the same item twice is two; a code nobody
@@ -2344,7 +2345,7 @@ describe("a saved invoice", () => {
   });
 
   it("goes back to the tab it was opened from", async () => {
-    // The list hands its own search along; without it, the plain list.
+    // Opened by its address there is no list to go back to: the plain one.
     const user = start();
     const verified = { verified_at: "2026-10-02T15:00:00Z" };
     const { unmount } = openSaved(verified);
@@ -2353,8 +2354,10 @@ describe("a saved invoice", () => {
     unmount();
 
     useInvoice.mockReturnValue(loaded(invoiceDetail(verified)));
+    visit("/purchase-invoices", "?tab=to_verify", "start");
+    visit("/purchase-invoices/5", "", "step");
     const { router } = renderRouteWithGuard(<PurchaseInvoiceForm />, {
-      path: PATH, at: "/purchase-invoices/5", state: { list: "?tab=to_verify" },
+      path: PATH, at: "/purchase-invoices/5",
     });
     await user.click(button("Check"));
     await user.click(button("Save"));

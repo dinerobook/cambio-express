@@ -47,7 +47,7 @@
   border-bottom: 1px solid var(--db-border-subtle);
   cursor: pointer;
   font: inherit;
-  transition: background var(--ds-dur-fast, 120ms) ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease);
 }
 
 .row:hover {

@@ -8,6 +8,7 @@ import { apiErrorMessage } from "../lib/api";
 import { todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { leftAt } from "../lib/places";
 import {
   Alert, Button, Card, DateInput, Field, FormActions, Input, MoneyInput,
   PageHeader, PageShell, SectionTitle, Textarea, useToast,
@@ -191,7 +192,7 @@ export default function ReturnCheckBatchForm() {
 
         <FormActions guard={guard}>
           <Button type="button" tone="secondary"
-            onClick={() => guard.confirmLeave(() => navigate("/return-checks/batches", { replace: true }))}>
+            onClick={() => guard.confirmLeave(() => navigate(leftAt("/return-checks/batches"), { replace: true }))}>
             {t("common.cancel")}
           </Button>
           <Button type="submit" busy={busy} disabled={busy || !ready}>

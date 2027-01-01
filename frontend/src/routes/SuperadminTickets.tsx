@@ -12,8 +12,8 @@ import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { TicketThread } from "../components/TicketThread";
 import { apiErrorMessage } from "../lib/api";
 import {
-  Alert, AppLink, Button, Card, DataTable, Field, Input, PageHeader, PageShell,
-  Pill, RowActions, Select, useToast, type DataColumn, type RowActionItem,
+  Alert, AppLink, Button, Card, DataTable, Field, PageHeader, PageShell, Pill,
+  RowActions, Select, useToast, type DataColumn, type RowActionItem,
 } from "../components/ui";
 import styles from "./SuperadminTickets.module.css";
 import { formatDateTime } from "../lib/datetime";
@@ -70,43 +70,24 @@ export default function SuperadminTickets() {
 
       <Card>
         <DataTable
-          toolbar={(
-            <>
-              <Input
-                type="search"
-                aria-label={t("saTix.searchLabel")}
-                placeholder={t("saTix.search")}
-                value={filters.draft.q ?? filters.params.q}
-                onChange={(e) => filters.debounced("q", e.target.value)}
-              />
-              <Select
-                aria-label={t("saTix.store")}
-                value={filters.params.store_id}
-                onChange={(e) => filters.setParam("store_id", e.target.value)}
-              >
-                <option value="">{t("saTix.allStores")}</option>
-                {(stores.data?.rows ?? []).map((s) => (
-                  <option key={s.store_id} value={String(s.store_id)}>{s.name}</option>
-                ))}
-              </Select>
-              <Select
-                aria-label={t("common.status")}
-                value={filters.params.status}
-                onChange={(e) => filters.setParam("status", e.target.value)}
-              >
-                <option value="">{t("saTix.allStatuses")}</option>
-                {TICKET_STATUSES.map((s) => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
-              </Select>
-              <Select
-                aria-label={t("support.colCategory")}
-                value={filters.params.category}
-                onChange={(e) => filters.setParam("category", e.target.value)}
-              >
-                <option value="">{t("saTix.allCategories")}</option>
-                {TICKET_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{t(c.label)}</option>)}
-              </Select>
-            </>
-          )}
+          controls={filters}
+          search={t("saTix.search")} searchLabel={t("saTix.searchLabel")}
+          filters={[
+            {
+              key: "store_id", label: t("saTix.store"), any: t("saTix.allStores"),
+              options: (stores.data?.rows ?? []).map((s) => ({
+                value: String(s.store_id), label: s.name,
+              })),
+            },
+            {
+              key: "status", label: t("common.status"), any: t("saTix.allStatuses"),
+              options: TICKET_STATUSES.map((s) => ({ value: s.value, label: t(s.label) })),
+            },
+            {
+              key: "category", label: t("support.colCategory"), any: t("saTix.allCategories"),
+              options: TICKET_CATEGORIES.map((c) => ({ value: c.value, label: t(c.label) })),
+            },
+          ]}
           columns={ticketColumns()}
           rows={tickets.data?.tickets}
           rowKey={(row) => row.id}
@@ -182,7 +163,7 @@ function ticketColumns(): DataColumn<TicketRow>[] {
         return <Pill tone={mine ? "success" : "info"}>{mine ? t("saTix.yours") : row.assigned_to_name}</Pill>;
       },
     },
-    { key: "created", header: t("support.colCreated"), render: (row) => formatDateTime(row.created_at) },
+    { key: "created", header: t("support.colCreated"), kind: "date", render: (row) => formatDateTime(row.created_at) },
     {
       key: "actions", header: "", label: "", align: "right",
       render: (row) => <ClaimAction ticket={row} />,

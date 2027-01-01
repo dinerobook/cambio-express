@@ -22,7 +22,7 @@ export function TransactionsHeader({
   const range = new URLSearchParams({ start, end }).toString();
   return (
     <>
-      <PageCrumbs current={current} />
+      <PageCrumbs tab current={current} />
       <PageHeader
         title={navWord("Transactions")} tip={t("posTx.tip")}
         actions={

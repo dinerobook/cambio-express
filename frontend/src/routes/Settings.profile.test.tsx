@@ -88,6 +88,28 @@ describe("Settings → Profile", () => {
 });
 
 
+describe("Settings → Profile theme", () => {
+  it("follows the top bar's button and keeps what was being typed", async () => {
+    renderTab();
+    const light = screen.getByRole("switch", { name: /Light theme/ });
+    expect(light).not.toBeChecked();
+    await userEvent.type(screen.getByLabelText(/^Phone/), "55");
+    // What the top bar's button leaves in the cache.
+    useProfile.mockReturnValue({
+      data: { ...PROFILE, theme_preference: "light" },
+      isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    await userEvent.type(screen.getByLabelText(/^Phone/), "5");
+    expect(light).toBeChecked();
+    expect(screen.getByLabelText(/^Phone/)).toHaveValue("555");
+    await userEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ theme_preference: "light", phone: "555" }),
+    ));
+  });
+});
+
+
 describe("Settings → Profile language (UI-STANDARDS §10)", () => {
   it("shows English for a profile that never chose (or an older server)", () => {
     renderTab();

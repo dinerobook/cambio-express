@@ -10,8 +10,8 @@ import { getCurrentIdentity } from "../lib/auth";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  ButtonLink, Card, DataTable, DateInput, Empty, Field, Input,
-  PageHeader, PageShell, Pill, Select, type CsvColumn, type DataColumn,
+  ButtonLink, Card, DataTable, Empty, PageHeader, PageShell, Pill,
+  type CsvColumn, type DataColumn,
 } from "../components/ui";
 import styles from "./Transfers.module.css";
 import { csvDate, formatDate, formatTime } from "../lib/datetime";
@@ -20,6 +20,7 @@ import {
   SERVICES, STATUSES, isPayout, serviceLabel, statusLabel,
 } from "../lib/transferKinds";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { navWord } from "../i18n/navWords";
 import { t, tn, useT, type Translate } from "../i18n";
 
@@ -42,27 +43,6 @@ const POLL_INTERVAL_MS = 20_000;
 // same controller as the dashboard's recent-transfers card, just
 // with full filters + pagination wired up.
 
-// Filter values are what the API filters on (English); the option
-// text is in the person's language. Built during render so a language
-// change re-reads them.
-function filterOptions(t: Translate) {
-  return {
-    status: [
-      { value: "", text: t("transfer.allStatuses") },
-      ...STATUSES.map((s) => ({ value: s, text: statusLabel(s) })),
-    ],
-    service: [
-      { value: "", text: t("transfer.allServices") },
-      ...SERVICES.map((s) => ({ value: s, text: serviceLabel(s) })),
-    ],
-    paidBy: [
-      { value: "", text: t("transfer.cashOrCard") },
-      { value: "cash", text: t("transfer.cash") },
-      { value: "debit_card", text: t("transfer.debitCard") },
-    ],
-  };
-}
-
 export default function Transfers() {
   const t = useT();
   // Built each render (cheap), so a language switch re-reads them.
@@ -80,7 +60,7 @@ export default function Transfers() {
     defaultSort: { key: "date", direction: "desc" },
   });
   const navigate = useNavigate();
-  const { params, page, setParam, setPage, draft } = filters;
+  const { params, page, setPage, draft } = filters;
   const q = params.q;
   const dateFrom = params.date_from;
   const dateTo = params.date_to;
@@ -110,17 +90,11 @@ export default function Transfers() {
     pollMs: isTypingQuery ? 0 : POLL_INTERVAL_MS,
   });
 
-  function setFilter(key: string, value: string) {
-    setParam(key as keyof typeof params, value);
-  }
-
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageCrumbs />
-        <PageHeader title={navWord("Transfers")} />
+      <PageState title={navWord("Transfers")}>
         <Empty>{t("transfer.listSignIn")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -143,7 +117,7 @@ export default function Transfers() {
                   : t("transfer.liveSynced", { time: formatSyncTime(dataUpdatedAt) })}
               </Pill>
             )}
-            <ButtonLink to="/transfers/new" tone="primary" size="sm">
+            <ButtonLink to="/transfers/new" tone="primary">
               {t("transfer.newButton")}
             </ButtonLink>
           </div>
@@ -152,19 +126,26 @@ export default function Transfers() {
 
       <Card>
         <DataTable
-          toolbar={(
-            <TransferFilters
-              q={draft.q ?? q}
-              onQChange={(v: string) => filters.debounced("q", v)}
-              dateFrom={dateFrom}
-              dateTo={dateTo}
-              status={status}
-              service={service}
-              paidBy={paidBy}
-              onSet={setFilter}
-              busy={isFetching}
-            />
-          )}
+          controls={filters}
+          search={t("transfer.searchPlaceholder")}
+          filters={[
+            { type: "dates", from: "date_from", to: "date_to", label: t("transfer.date") },
+            {
+              key: "status", label: t("transfer.status"), any: t("transfer.allStatuses"),
+              options: STATUSES.map((s) => ({ value: s, label: statusLabel(s) })),
+            },
+            {
+              key: "service", label: t("transfer.service"), any: t("transfer.allServices"),
+              options: SERVICES.map((s) => ({ value: s, label: serviceLabel(s) })),
+            },
+            {
+              key: "paid_by", label: t("transfer.paidBy"), any: t("transfer.cashOrCard"),
+              options: [
+                { value: "cash", label: t("transfer.cash") },
+                { value: "debit_card", label: t("transfer.debitCard") },
+              ],
+            },
+          ]}
           columns={columns}
           rows={data?.rows}
           rowKey={(r) => r.id}
@@ -197,87 +178,10 @@ export default function Transfers() {
   );
 }
 
-interface TransferFiltersProps {
-  q: string;
-  onQChange: (q: string) => void;
-  dateFrom: string;
-  dateTo: string;
-  status: string;
-  service: string;
-  paidBy: string;
-  onSet: (key: string, value: string) => void;
-  busy: boolean;
-}
-
-/** The list's search and filters, in the table's tool row beside
- *  Export CSV (DataTable ``toolbar``, kit ``ds-filter-bar``). */
-function TransferFilters({
-  q, onQChange, dateFrom, dateTo, status, service, paidBy, onSet, busy,
-}: TransferFiltersProps) {
-  const t = useT();
-  const options = filterOptions(t);
-  return (
-    <>
-      <Field label={t("transfer.search")}>
-        <Input
-          type="search"
-          value={q}
-          onChange={(e) => onQChange(e.target.value)}
-          placeholder={t("transfer.searchPlaceholder")}
-        />
-      </Field>
-      <Field label={t("transfer.from")}>
-        <DateInput
-          value={dateFrom}
-          onChange={(e) => onSet("date_from", e.target.value)}
-        />
-      </Field>
-      <Field label={t("transfer.to")}>
-        <DateInput
-          value={dateTo}
-          onChange={(e) => onSet("date_to", e.target.value)}
-        />
-      </Field>
-      <Field label={t("transfer.status")}>
-        <Select
-          value={status}
-          onChange={(e) => onSet("status", e.target.value)}
-        >
-          {options.status.map((s) => (
-            <option key={s.value} value={s.value}>{s.text}</option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t("transfer.service")}>
-        <Select
-          value={service}
-          onChange={(e) => onSet("service", e.target.value)}
-        >
-          {options.service.map((s) => (
-            <option key={s.value} value={s.value}>{s.text}</option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t("transfer.paidBy")}>
-        <Select
-          value={paidBy}
-          onChange={(e) => onSet("paid_by", e.target.value)}
-        >
-          {options.paidBy.map((s) => (
-            <option key={s.value} value={s.value}>{s.text}</option>
-          ))}
-        </Select>
-      </Field>
-      {/* Subtle in-flight indicator without shifting layout. */}
-      {busy && <span className="ds-filter-bar__note">{t("transfer.updating")}</span>}
-    </>
-  );
-}
-
 function transferColumns(t: Translate): DataColumn<TransferRow>[] {
   return [
   { key: "date", header: t("transfer.date"), sortKey: "date", sortFirst: "desc",
-    render: (r) => <span className={styles.monoMuted}>{formatDate(r.send_date)}</span>,
+    kind: "date", render: (r) => formatDate(r.send_date),
     csv: (r) => csvDate(r.send_date) },
   { key: "company", header: t("transfer.company"), sortKey: "company", render: (r) => r.company,
     csv: (r) => r.company },

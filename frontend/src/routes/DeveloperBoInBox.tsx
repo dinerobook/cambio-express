@@ -8,8 +8,8 @@ import {
 import { DeveloperTabs } from "../components/DeveloperTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
-  AppLink, Card, DataTable, DateInput, InfoTip, Input, KpiCard, KpiGrid,
-  PageHeader, PageShell, Section, Select, tokens, type DataColumn,
+  AppLink, Card, DataTable, InfoTip, KpiCard, KpiGrid, PageHeader, PageShell,
+  Section, tokens, type DataColumn,
 } from "../components/ui";
 import { homePathFor } from "../lib/home";
 import { getCurrentIdentity } from "../lib/auth";
@@ -49,7 +49,7 @@ const columns = (): DataColumn<DevBoInBoxRow>[] => [
   },
   {
     key: "received", header: t("dev.colReceived"), sortKey: "received", sortFirst: "desc",
-    render: (r) => formatTimestamp(r.received_at),
+    kind: "date", render: (r) => formatTimestamp(r.received_at),
   },
 ];
 
@@ -108,37 +108,15 @@ export default function DeveloperBoInBox() {
       <Section title={t("dev.files")}>
         <Card>
           <DataTable
-            toolbar={(
-              <>
-                <Input
-                  type="search"
-                  value={filters.draft.q ?? filters.params.q}
-                  placeholder={t("dev.in.searchPlaceholder")}
-                  aria-label={t("dev.searchLabel")}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                />
-                <Select
-                  value={filters.params.kind}
-                  aria-label={t("dev.kindLabel")}
-                  onChange={(e) => filters.setParam("kind", e.target.value)}
-                >
-                  <option value="">{t("dev.kindAll")}</option>
-                  {BOINBOX_KINDS.map((k) => (
-                    <option key={k} value={k}>{boInBoxKindLabel(k)}</option>
-                  ))}
-                </Select>
-                <DateInput
-                  value={filters.params.start}
-                  aria-label={t("dev.in.from")}
-                  onChange={(e) => filters.setParam("start", e.target.value)}
-                />
-                <DateInput
-                  value={filters.params.end}
-                  aria-label={t("dev.in.to")}
-                  onChange={(e) => filters.setParam("end", e.target.value)}
-                />
-              </>
-            )}
+            controls={filters}
+            search={t("dev.in.searchPlaceholder")} searchLabel={t("dev.searchLabel")}
+            filters={[
+              {
+                key: "kind", label: t("dev.kindLabel"), any: t("dev.kindAll"),
+                options: BOINBOX_KINDS.map((k) => ({ value: k, label: boInBoxKindLabel(k) })),
+              },
+              { type: "dates", from: "start", to: "end", label: t("dev.in.days") },
+            ]}
             columns={columns()}
             rows={data?.rows}
             rowKey={(r) => r.id}

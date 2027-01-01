@@ -22,10 +22,11 @@ import { AddItemModal } from "../components/AddItemModal";
 import { ItemListModal } from "../components/ItemLists";
 import { ItemPicker } from "../components/ItemPicker";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { ScanBox, ScanNotice } from "../components/ScanBox";
 import {
-  Button, Card, DataTable, ErrorState, Field, Input, PageHeader,
-  PageShell, PageSkeleton, RowActions, useToast, type DataColumn,
+  Button, Card, DataTable, ErrorState, PageHeader, PageShell,
+  PageSkeleton, RowActions, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./ItemListPage.module.css";
 import { t, tn, useT } from "../i18n";
@@ -60,14 +61,13 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
   // One made a moment ago is not in the list the tab had read.
   if (list.isFetching) return <PageSkeleton />;
   return (
-    <PageShell>
-      <PageCrumbs via={trail} />
+    <PageState via={trail} title={t(words.tab)}>
       <ErrorState
         message={list.isError
           ? apiErrorMessage(list.error, t(words.loadFailed)) : t(words.gone)}
         onRetry={() => { void list.refetch(); }}
       />
-    </PageShell>
+    </PageState>
   );
 }
 
@@ -270,15 +270,9 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
       )}
       <Card>
         <DataTable
-          toolbar={(row.item_count > 0 || filters.params.q) && (
-            <Field label={t("posTx.search")}>
-              <Input
-                type="search" placeholder={t("pb.searchPlaceholder")}
-                value={filters.draft.q ?? filters.params.q}
-                onChange={(e) => filters.debounced("q", e.target.value)}
-              />
-            </Field>
-          )}
+          controls={filters}
+          search={row.item_count > 0 || filters.params.q
+            ? t("pb.searchPlaceholder") : undefined}
           columns={columns}
           rows={data?.rows}
           rowKey={(i) => i.id}

@@ -14,9 +14,9 @@ import {
   type CreateAnnouncementBody,
 } from "../api/announcements";
 import {
-  Alert, Button, Card, Checkbox, ConfirmDialog, Empty, ErrorState, Field,
-  Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions,
-  SectionTitle, Select, Textarea, DataTable, type DataColumn,
+  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, Empty, ErrorState,
+  Field, Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill,
+  RowActions, SearchInput, SectionTitle, Select, Textarea, type DataColumn,
 } from "../components/ui";
 import { AnnouncementBannerRow } from "../components/AnnouncementBanner";
 import { useSuperadminStores } from "../api/superadmin";
@@ -28,6 +28,7 @@ import {
 } from "../lib/datetime";
 import styles from "./SuperadminAnnouncements.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { fmtNumber } from "../lib/formatters";
 import { planLabel } from "../api/billing";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
@@ -71,10 +72,9 @@ export default function SuperadminAnnouncements() {
 
   if (!canDo("sa_announcements.read")) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Announcements")} />
+      <PageState title={navWord("Announcements")}>
         <Empty>{t("sa.scopeRequired")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -351,12 +351,7 @@ function StorePicker({
 
   return (
     <div className={styles.storePicker}>
-      <Input
-        type="search"
-        placeholder={t("saAnn.filterStores")}
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-      />
+      <SearchInput placeholder={t("saAnn.filterStores")} value={filter} onChange={setFilter} />
       <div className={styles.storeList}>
         {shown.length === 0 ? (
           <span className={styles.helpText}>{t("saAnn.noMatch")}</span>
@@ -407,7 +402,7 @@ function announcementColumns(onChanged: () => void): DataColumn<AnnouncementRow>
     { key: "audience", header: t("saAnn.audience"), render: (r) => <AudienceCell row={r} /> },
     {
       key: "posted", header: t("saAnn.colPosted"),
-      render: (r) => <span className={styles.dateCell}>{formatDate(r.created_at)}</span>,
+      kind: "date", render: (r) => formatDate(r.created_at),
     },
     {
       key: "expires", header: t("saAnn.colExpires"),

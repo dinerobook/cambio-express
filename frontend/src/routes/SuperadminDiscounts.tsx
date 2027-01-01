@@ -90,8 +90,8 @@ export default function SuperadminDiscounts() {
   }
 
   return (
-    <PageShell gap="1.25rem">
-      <PageCrumbs under="/superadmin/billing" current={t("saTabs.discounts")} />
+    <PageShell>
+      <PageCrumbs tab under="/superadmin/billing" current={t("saTabs.discounts")} />
       <PageHeader
         title={navWord("Billing")}
         tip={t("saDisc.subtitle")}
@@ -165,7 +165,7 @@ function discountColumns(
     },
     {
       key: "expires", header: t("saDisc.colExpires"),
-      render: (r) => <span className={styles.expires}>{formatDate(r.expires_at)}</span>,
+      kind: "date", render: (r) => formatDate(r.expires_at),
     },
     {
       key: "status", header: t("common.status"),

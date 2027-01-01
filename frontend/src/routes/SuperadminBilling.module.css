@@ -22,7 +22,7 @@
   border-bottom: 1px solid var(--db-border);
   border-radius: 0.5rem;
   gap: 0.5rem 1rem;
-  transition: background 150ms ease;
+  transition: background var(--ds-dur-base) var(--ds-ease);
 }
 
 .storeRow:last-child { border-bottom: none; }

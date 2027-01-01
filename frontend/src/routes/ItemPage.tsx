@@ -13,12 +13,14 @@ import type { FindNotice, NewItemStart } from "../lib/findItem";
 import { fmtMoney2 } from "../lib/formatters";
 import { changesOf, draftOf, type ItemArrival } from "../lib/itemForm";
 import { marginOf } from "../lib/itemPrice";
+import { leftAt } from "../lib/places";
 import { useItemForm } from "../lib/useItemForm";
 import { AddItemModal } from "../components/AddItemModal";
 import { ItemForm } from "../components/ItemForm";
 import { ItemPurchases } from "../components/ItemPurchases";
 import { ItemStockCard } from "../components/ItemStockCard";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { ScanBox, ScanNotice } from "../components/ScanBox";
 import {
   Button, Card, DataTable, ErrorState, FormActions, PageHeader, PageShell,
@@ -49,13 +51,12 @@ export default function ItemPage() {
   if (!item.data) {
     if (!item.isError) return <PageSkeleton />;
     return (
-      <PageShell>
-        <PageCrumbs current={t("item.title")} />
+      <PageState current={t("item.title")} title={t("item.title")}>
         <ErrorState
           message={apiErrorMessage(item.error, t("item.loadFailed"))}
           onRetry={() => { void item.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
   // A later refresh that failed takes no half-typed item away.
@@ -92,7 +93,7 @@ function EditItem({ item, arrived }: { item: PriceBookItem; arrived: ItemArrival
         f.markSaved();
         return true;
       }
-      f.guard.proceed(() => navigate(back ?? LIST));
+      f.guard.proceed(() => navigate(leftAt(back ?? LIST)));
       return false;
     },
     onFound: ({ code }, found, failed) => {
@@ -182,7 +183,7 @@ function EditItem({ item, arrived }: { item: PriceBookItem; arrived: ItemArrival
         <FormActions guard={guard} sticky>
           <Button
             tone="secondary"
-            onClick={() => guard.confirmLeave(() => navigate(back ?? LIST))}
+            onClick={() => guard.confirmLeave(() => navigate(leftAt(back ?? LIST)))}
           >
             {t("common.cancel")}
           </Button>

@@ -13,6 +13,7 @@ import { setDisplayTimezone } from "../lib/datetime";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { openFilters } from "../test/filters";
 
 // Payroll history shows and edits punches on the STORE's clock. The
 // server stores naive UTC: a 10:00 clock-in in Chicago is
@@ -110,7 +111,7 @@ describe("Who a new entry can be for", () => {
     await userEvent.click(screen.getByRole("button", { name: "+ New entry" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Nobody is on payroll yet")).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "Open Employees" }))
+    expect(within(dialog).getByRole("link", { name: "Open employees" }))
       .toHaveAttribute("href", "/employees");
     expect(within(dialog).queryByLabelText(/^Roster name/)).toBeNull();
   });
@@ -169,12 +170,13 @@ describe("Who a new entry can be for", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("the filter by person still lists somebody whose payroll is off", () => {
+  it("the filter by person still lists somebody whose payroll is off", async () => {
     roster.mockReturnValue({ data: { employees: [
       { id: 9, name: "Boss", payroll_enabled: false },
       { id: 3, name: "Ana", payroll_enabled: true },
     ] } });
     renderPage();
+    await openFilters();
     expect(screen.getByRole("option", { name: "Boss" })).toBeInTheDocument();
   });
 
@@ -299,7 +301,7 @@ describe("Payroll history on the store clock", () => {
       permissions: TEST_ADMIN.permissions.filter((p) => p !== "payroll.update"),
     });
     renderPage();
-    expect(screen.getByText("This needs the Payroll & shifts permission.")).toBeInTheDocument();
+    expect(screen.getByText("This needs the Payroll & shifts permission")).toBeInTheDocument();
     expect(screen.queryByText("Oct 9, 2026, 10:00 CDT")).not.toBeInTheDocument();
   });
 });

@@ -204,7 +204,7 @@ async function rolesSection() {
   const heading = await screen.findByRole("heading", { name: "Roles" });
   const section = heading.closest("section")!;
   await waitFor(() => expect(
-    within(section).queryAllByText(/^(No roles yet\.|\d+ (person has|people have) it)$/),
+    within(section).queryAllByText(/^(No roles yet|\d+ (person has|people have) it)$/),
   ).not.toHaveLength(0));
   return section;
 }
@@ -631,7 +631,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
   it("says so when the store has no roles yet", async () => {
     rolesData = ROLES;
     renderPage("/superadmin/stores/7?tab=roles");
-    expect(await screen.findByText("No roles yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No roles yet")).toBeInTheDocument();
   });
 
   it("New role shows only the Admin's boxes, wants a name, and saves only allowed boxes", async () => {

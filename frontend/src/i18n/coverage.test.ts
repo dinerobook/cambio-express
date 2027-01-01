@@ -49,6 +49,7 @@ export const COVERED_FILES = [
   "components/ui/Loading.tsx",
   "components/ui/Pager.tsx",
   "components/ui/DataTable.tsx",
+  "components/ui/FilterBar.tsx",
   "components/ui/MonthCalendar.tsx",
   "components/ui/PeriodStepper.tsx",
   // Daily book
@@ -114,7 +115,6 @@ export const COVERED_FILES = [
   "components/AdvancedSettingsCode.tsx",
   "routes/AccountActivity.tsx",
   "routes/Departments.tsx",
-  "components/AuditFilterFields.tsx",
   "routes/AdminAuditLog.tsx",
   "components/AuditTable.tsx",
   "components/AuditActionBadge.tsx",

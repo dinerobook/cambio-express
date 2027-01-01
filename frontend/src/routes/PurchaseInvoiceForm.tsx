@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -17,6 +17,7 @@ import type { Waiting } from "../components/InvoiceScan";
 import { InvoiceCount } from "../components/InvoiceScanned";
 import { InvoiceState, InvoiceView } from "../components/InvoiceView";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { PaymentFields } from "../components/PaymentFields";
 import { PickOrAdd } from "../components/PickOrAdd";
 import { VendorModal } from "../components/PriceBookForms";
@@ -43,6 +44,7 @@ import { hasPermission } from "../lib/permissions";
 import { showFirstError } from "../lib/showFirstError";
 import { useMarkOnClick } from "../lib/useMarkOnClick";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { leftAt } from "../lib/places";
 import styles from "./PurchaseInvoiceForm.module.css";
 import { t, tn, useT } from "../i18n";
 
@@ -70,14 +72,14 @@ export default function PurchaseInvoiceForm() {
   // A later refresh that failed takes no half-keyed invoice away.
   if (id != null && !existing.data) {
     return (
-      <PageShell>
+      <PageState current={t("invForm.title")} title={t("invForm.title")}>
         {existing.isLoading ? <Loading /> : (
           <ErrorState
             message={t("invForm.loadFailed")}
             onRetry={() => { void existing.refetch(); }}
           />
         )}
-      </PageShell>
+      </PageState>
     );
   }
   const invoice = existing.data?.invoice ?? null;
@@ -89,19 +91,16 @@ export default function PurchaseInvoiceForm() {
 const titleOf = (invoice: InvoiceDetail) =>
   `${invoice.vendor_name} ${invoice.invoice_number}`;
 
-/** The list it was opened from, as it was filtered. */
-const listOf = (cameFrom: unknown) =>
-  `/purchase-invoices${(cameFrom as { list?: string } | null)?.list ?? ""}`;
+const LIST = "/purchase-invoices";
 
 function LookOnly({ invoice }: { invoice: InvoiceDetail }) {
-  const { state: cameFrom } = useLocation();
   return (
     <PageShell>
       <PageCrumbs current={invoice.invoice_number} />
       <PageHeader
         title={titleOf(invoice)} subtitle={<InvoiceState invoice={invoice} />}
         actions={(
-          <ButtonLink to={listOf(cameFrom)} tone="secondary">{t("common.close")}</ButtonLink>
+          <ButtonLink to={leftAt(LIST)} tone="secondary">{t("common.close")}</ButtonLink>
         )}
       />
       <InvoiceView invoice={invoice} />
@@ -144,7 +143,6 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const vendors = useVendors();
   const departments = useDepartments().data?.departments ?? [];
   const navigate = useNavigate();
-  const { state: cameFrom } = useLocation();
   const qc = useQueryClient();
   const toast = useToast();
   const marksFigures = useMarkOnClick();
@@ -430,7 +428,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       setSame(null);
       setCounted(null);
       say(result.invoice.verified_at != null, verify, result);
-      guard.proceed(() => navigate(listOf(cameFrom)));
+      guard.proceed(() => navigate(leftAt(LIST)));
     } catch (err) {
       const twin = sameInvoiceQuestion(err);
       const goods = countQuestion(err);
@@ -498,7 +496,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const leave = (label: string) => (
     <Button
       tone="secondary" type="button"
-      onClick={() => guard.confirmLeave(() => navigate(listOf(cameFrom)))}
+      onClick={() => guard.confirmLeave(() => navigate(leftAt(LIST)))}
     >
       {label}
     </Button>
@@ -744,7 +742,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
                 const twin = same;
                 setSame(null);
                 guard.confirmLeave(() => navigate(
-                  `/purchase-invoices/${twin?.invoice_id}`, { state: cameFrom },
+                  `/purchase-invoices/${twin?.invoice_id}`,
                 ));
               }}
             >

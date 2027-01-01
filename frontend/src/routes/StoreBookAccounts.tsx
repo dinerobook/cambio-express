@@ -19,11 +19,12 @@ import {
   usualEffect, waitingDepartments,
   type LineGroup,
 } from "../lib/storeBookLines";
+import { useLocalFilters } from "../lib/useLocalFilters";
 import { useAddPopup } from "../lib/useAddPopup";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   Alert, Button, ButtonLink, Card, Disclosure, EmptyState, ErrorState, Field,
-  FormActions, Input, PageHeader, PageShell, PageSkeleton,
+  FilterBar, FormActions, PageHeader, PageShell, PageSkeleton,
   Pill, SegmentedControl, Select, TabsBar, TabsButton,
   useToast,
 } from "../components/ui";
@@ -81,7 +82,6 @@ type Choice = {
   discount: string | null;
   refund: string | null;
 };
-type Show = "all" | "waiting" | "none";
 
 const FIXED_SOURCE: Record<string, MessageKey> = {
   tax_report_taxed: "coa.fixed.tax_report_taxed",
@@ -134,8 +134,8 @@ export default function StoreBookAccounts() {
   const [draft, setDraft] = useState<Record<number, Choice>>({});
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [show, setShow] = useState<Show>("all");
+  const filters = useLocalFilters({ q: "", show: "" });
+  const { q: search, show } = filters.params;
   const missingNumbers = useMissingDepartmentNumbers(canDo("departments.create"));
   const [params, setParams] = useSearchParams();
   const tabs: Tab[] = [
@@ -324,7 +324,7 @@ export default function StoreBookAccounts() {
       <>
       <StoreBookSetupSteps
         data={data}
-        onShowWaiting={() => { setSearch(""); setShow("waiting"); }}
+        onShowWaiting={() => filters.setParams({ q: "", show: "waiting" })}
         onOpenPayments={() => openTab("payments")}
       />
 
@@ -348,26 +348,20 @@ export default function StoreBookAccounts() {
       ) : (
         <form onSubmit={onSubmit} className={styles.form}>
           <Card padding="0">
-            <div className={`ds-filter-bar ${styles.filters}`}>
-              <Field label={t("posTx.search")}>
-                <Input
-                  type="search" value={search}
-                  placeholder={t("dept.searchPlaceholder")}
-                  onChange={(e) => setSearch(e.target.value)}
-                  // Enter looks, it does not save the page.
-                  onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
-                />
-              </Field>
-              <Field label={t("coa.show")}>
-                <Select value={show} onChange={(e) => setShow(e.target.value as Show)}>
-                  <option value="all">{t("pb.all")}</option>
-                  <option value="waiting">
-                    {t("coa.show.waiting", { count: fmtNumber(waitingCount) })}
-                  </option>
-                  <option value="none">{t("coa.show.none")}</option>
-                </Select>
-              </Field>
-            </div>
+            <FilterBar
+              className={styles.filters}
+              controls={filters} search={t("dept.searchPlaceholder")}
+              filters={[{
+                key: "show", label: t("coa.show"), any: t("pb.all"),
+                options: [
+                  {
+                    value: "waiting",
+                    label: t("coa.show.waiting", { count: fmtNumber(waitingCount) }),
+                  },
+                  { value: "none", label: t("coa.show.none") },
+                ],
+              }]}
+            />
             <div className={styles.head} aria-hidden="true">
               <span>{t("coa.col.department")}</span>
               <span className={styles.right}>

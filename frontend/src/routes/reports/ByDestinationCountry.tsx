@@ -12,8 +12,7 @@ export default function ByDestinationCountry() {
       csvUrl={`/api/v2/reports/by-destination-country.csv`}
       kpis={[
         { label: "rep.totalSent",     tone: "primary", value: t => fmtMoney2(Number(t.sent ?? 0)) },
-        { label: "rep.countryCount",  tone: "neon",
-          value: () => "" /* rows.length is shown in the result-unit chip already */ },
+        { label: "rep.countryCount",  tone: "neon", value: (_, rows) => fmtNumber(rows) },
         { label: "rep.transferCount", tone: "muted",   value: t => fmtNumber(Number(t.count ?? 0)) },
         { label: "rep.totalFees",     tone: "muted",   value: t => fmtMoney2(Number(t.fees ?? 0)) },
       ]}

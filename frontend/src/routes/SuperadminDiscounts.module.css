@@ -9,11 +9,6 @@
   font-size: 0.85rem;
 }
 
-.expires {
-  font-size: 0.82rem;
-  color: var(--db-text-muted);
-}
-
 .note {
   font-size: 0.82rem;
   color: var(--db-text-muted);

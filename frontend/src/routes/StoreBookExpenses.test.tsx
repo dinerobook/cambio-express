@@ -9,6 +9,7 @@ import { setDisplayTimezone } from "../lib/datetime";
 import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
 import { renderRoute, signInAs } from "../test/renderRoute";
+import { pickFilter } from "../test/filters";
 
 // The Daily book's Expenses tab (owner, 2026-12-30: "daily entry karte
 // ha woo P&L mein toh koi entry nahi karte"). Each case is a row of
@@ -343,11 +344,13 @@ describe("the Daily book's Expenses tab", () => {
     expect(names(1)).toEqual(["ATM commission"]);
     await userEvent.clear(search);
     await waitFor(() => expect(names()).toHaveLength(3));
-    await userEvent.selectOptions(screen.getByLabelText("Expense"), "Electricity");
+    await pickFilter("Expense", "Electricity");
     await waitFor(() => expect(names()).toEqual(["Electricity"]));
-    await userEvent.selectOptions(screen.getByLabelText("How paid"), "Check");
+    await pickFilter("How paid", "Check");
     expect(await screen.findByText("No expenses match")).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("Expense"), "All");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove filter: Expense: Electricity" }),
+    );
     await waitFor(() => expect(names()).toEqual(["Rent"]));
   });
 
@@ -361,7 +364,7 @@ describe("the Daily book's Expenses tab", () => {
     mockFetch(routes(ROWS.filter((r) => r.slug !== "rec_2")));
     show(`${DEC}&category=rec_2`);
     expect(await screen.findByText("No expenses match")).toBeInTheDocument();
-    expect(screen.getByLabelText("Expense")).toHaveDisplayValue("Electricity");
+    expect(screen.getByRole("button", { name: "Remove filter: Expense: Electricity" })).toBeInTheDocument();
   });
 
   it("a name nobody knows filters nothing", async () => {
@@ -369,7 +372,7 @@ describe("the Daily book's Expenses tab", () => {
     show(`${DEC}&category=rec_9`);
     await screen.findAllByText("Electricity");
     expect(names()).toEqual(["Rent", "Electricity"]);
-    expect(screen.getByLabelText("Expense")).toHaveDisplayValue("All");
+    expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
   });
 
   /** One more expense, saved through the popup. */
@@ -410,7 +413,7 @@ describe("the Daily book's Expenses tab", () => {
     await waitFor(() => expect(callsTo(calls, "GET /api/v2/expenses")).toHaveLength(2));
     await act(() => new Promise((done) => { setTimeout(done, 50); }));
     expect(names()).toEqual(["Rent"]);
-    expect(screen.getByLabelText("Expense")).toHaveDisplayValue("Rent");
+    expect(screen.getByRole("button", { name: "Remove filter: Expense: Rent" })).toBeInTheDocument();
   });
 
   it("waits for the list before it offers Add", async () => {

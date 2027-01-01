@@ -18,17 +18,8 @@ import { formatDate } from "../lib/datetime";
 import { signInNames } from "../lib/signInNames";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert,
-  Card,
-  ConfirmDialog,
-  DataTable,
-  Input,
-  PageHeader,
-  PageShell,
-  Pill,
-  RowActions,
-  useToast,
-  type DataColumn,
+  Alert, Card, ConfirmDialog, DataTable, PageHeader, PageShell, Pill,
+  RowActions, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminUsers.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -186,17 +177,8 @@ export default function SuperadminUsers() {
 
       <Card>
         <DataTable
-          toolbar={(
-            <>
-              <Input
-                type="search"
-                value={filters.draft.q ?? filters.params.q}
-                placeholder={t("saUsers.search")}
-                aria-label={t("saUsers.searchLabel")}
-                onChange={(e) => filters.debounced("q", e.target.value)}
-              />
-            </>
-          )}
+          controls={filters}
+          search={t("saUsers.search")} searchLabel={t("saUsers.searchLabel")}
           columns={userColumns({
             busyId,
             onAction: (u, action) =>

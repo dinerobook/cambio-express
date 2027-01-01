@@ -1,13 +1,14 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import BatchForm from "./BatchForm";
 import { renderRouteWithGuard } from "../test/renderRoute";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { visit } from "../lib/places";
 import { todayIso } from "../lib/datetime";
 
 // New / edit ACH batch form: what reaches the API (amount as a
@@ -73,12 +74,17 @@ function renderForm(path: string) {
           <Routes>
             <Route path="/batches/new" element={<BatchForm />} />
             <Route path="/batches/:id/edit" element={<BatchForm />} />
-            <Route path="/batches" element={<div>batches list</div>} />
+            <Route path="/batches" element={<ListAt />} />
           </Routes>
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
   );
+}
+
+function ListAt() {
+  const { pathname, search } = useLocation();
+  return <div>batches list<output>{pathname + search}</output></div>;
 }
 
 describe("BatchForm", () => {
@@ -96,6 +102,22 @@ describe("BatchForm", () => {
     expect(submit).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Batch reference"), "ACH-1");
     expect(submit).toBeEnabled();
+  });
+
+  it("goes back to the list as it was left, on Cancel and after a save", async () => {
+    window.sessionStorage.clear();
+    visit("/batches", "?status=Pending&page=2", "start");
+    const first = renderForm("/batches/new");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("/batches?status=Pending&page=2")).toBeInTheDocument();
+    first.unmount();
+
+    createBatch.mockResolvedValue({ batch: existing });
+    renderForm("/batches/new");
+    await userEvent.type(screen.getByLabelText("Batch reference"), "ACH-1");
+    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    expect(await screen.findByText("/batches?status=Pending&page=2")).toBeInTheDocument();
+    window.sessionStorage.clear();
   });
 
   it("creates a batch with a numeric amount and today's date", async () => {

@@ -23,8 +23,8 @@
   color: var(--db-text);
   cursor: pointer;
   line-height: 0;
-  transition: background-color 120ms ease, transform 120ms ease,
-              border-color 120ms ease;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease), transform var(--ds-dur-fast) var(--ds-ease),
+              border-color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .bellBtn:hover {
@@ -41,6 +41,19 @@
   transform: scale(0.97);
 }
 
+/* Something new arrived: it rings once, never over and over. */
+.ring {
+  transform-origin: 50% 10%;
+  animation: ring 600ms var(--ds-ease);
+}
+
+@keyframes ring {
+  20% { transform: rotate(16deg); }
+  40% { transform: rotate(-13deg); }
+  60% { transform: rotate(8deg); }
+  80% { transform: rotate(-4deg); }
+}
+
 /* ── Panel ─────────────────────────────────────────────── */
 
 .panel {
@@ -54,7 +67,7 @@
   border: 1px solid var(--db-border);
   border-radius: 0.75rem;
   box-shadow: var(--db-shadow-pop);
-  z-index: 60;
+  z-index: 200;
   overflow: hidden;
 }
 

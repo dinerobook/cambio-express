@@ -9,12 +9,12 @@ import { useSessionStatus } from "../api/account";
 import { BELL_QUERY_KEY } from "../api/bell";
 import { useStoreBookAccounts } from "../api/storebook";
 import { canDo } from "../lib/access";
+import { useLocalFilters } from "../lib/useLocalFilters";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { formatDate } from "../lib/datetime";
 import {
   Button, ButtonLink, Card, ConfirmDelete, DataTable, EmptyState, ErrorState,
-  Field, InfoTip, Input, Loading, PageHeader, Pill, RowActions, Select,
-  type DataColumn,
+  InfoTip, Loading, PageHeader, Pill, RowActions, type DataColumn,
 } from "./ui";
 import styles from "./DepartmentsManager.module.css";
 import { DepartmentImportModal } from "./DepartmentImportModal";
@@ -65,8 +65,8 @@ export default function DepartmentsManager() {
   const [editing, setEditing] = useState<Department | null>(null);
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<Department | null>(null);
-  const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
+  const filters = useLocalFilters({ q: "", type: "" });
+  const { q: query, type: typeFilter } = filters.params;
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>(
     { key: "name", direction: "asc" },
   );
@@ -262,32 +262,17 @@ export default function DepartmentsManager() {
       {all != null && !empty && (
         <Card>
           <DataTable
-            toolbar={
-              <>
-                <Field label={t("posTx.search")}>
-                  <Input
-                    type="search"
-                    value={query}
-                    placeholder={t("dept.searchPlaceholder")}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </Field>
-                <Field label={t("dept.colType")}>
-                  <Select
-                    value={typeFilter}
-                    onChange={(e) => setTypeFilter(e.target.value)}
-                  >
-                    <option value="">{t("pb.all")}</option>
-                    {(groups ?? []).map((g) => (
-                      <option key={g.key} value={g.key}>{groupName(g)}</option>
-                    ))}
-                  </Select>
-                </Field>
-                <span className={`ds-filter-bar__end ${styles.count}`}>
-                  {tn("dept.count", rows?.length ?? 0, fmtNumber)}
-                </span>
-              </>
-            }
+            controls={filters}
+            search={t("dept.searchPlaceholder")}
+            filters={[{
+              key: "type", label: t("dept.colType"), any: t("pb.all"),
+              options: (groups ?? []).map((g) => ({ value: g.key, label: groupName(g) })),
+            }]}
+            actions={(
+              <span className="ds-muted">
+                {tn("dept.count", rows?.length ?? 0, fmtNumber)}
+              </span>
+            )}
             columns={columns}
             rows={rows}
             rowKey={(d) => d.id}

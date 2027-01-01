@@ -5,7 +5,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 2.25rem;
+  min-height: 2.5rem; /* as tall as an <Input> beside it */
   padding: 0.4rem 0.8rem;
   border: 1px solid var(--db-border);
   border-radius: 0.6rem;
@@ -16,18 +16,7 @@
   cursor: pointer;
   white-space: nowrap;
   max-width: 100%;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-/* In a filter bar, as tall as the boxes beside it. */
-:global(.ds-filter-bar) .trigger { min-height: 2.5rem; }
-
-/* And as wide as its two dates ("Feb 1, 2026 – …" says nothing); on a
- * phone that is the whole row. */
-:global(.ds-filter-bar) > :has(.trigger) { flex: 0 0 auto; }
-
-@media (max-width: 640px) {
-  :global(.ds-filter-bar) > :has(.trigger) { flex: 1 1 100%; }
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), box-shadow var(--ds-dur-fast) var(--ds-ease);
 }
 
 .trigger:hover { border-color: var(--db-text-muted); }
@@ -55,7 +44,6 @@
 /* Portalled and positioned by Radix; above the kit Modal; never
  * taller or wider than the room it has, so it always scrolls. */
 .popover {
-  box-sizing: border-box; /* its padding is part of that room */
   z-index: 200;
   max-height: var(--radix-popover-content-available-height);
   max-width: calc(100vw - 16px);
@@ -65,12 +53,6 @@
   border-radius: 0.75rem;
   box-shadow: var(--db-shadow-pop);
   padding: 0.75rem;
-  animation: db-rangepicker-in 140ms ease-out;
-}
-
-@keyframes db-rangepicker-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
 }
 
 .body {
@@ -101,7 +83,7 @@
   font: inherit;
   font-size: 0.88rem;
   cursor: pointer;
-  transition: background 80ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease);
 }
 
 .preset:hover { background: var(--db-fill-neutral); }

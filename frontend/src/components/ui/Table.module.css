@@ -34,7 +34,7 @@
 }
 
 .wrap > table > tbody > tr {
-  transition: background 120ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease);
 }
 
 .wrap > table > tbody > tr:hover {

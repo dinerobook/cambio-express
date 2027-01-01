@@ -7,6 +7,7 @@ import { PriceChecksTab } from "./PriceChecksTab";
 import type { StockList } from "../api/catalog";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
+import { openFilters } from "../test/filters";
 
 // Price book → Stock and Prices to check (owner, 2026-12-25).
 
@@ -54,7 +55,7 @@ describe("Stock", () => {
     expect(cola).toHaveTextContent("Running low");
     expect(screen.getByText("Chips").closest("tr")).toHaveTextContent("Count again");
     expect(screen.getByText("All counted items").parentElement).toHaveTextContent("$6.80");
-    await userEvent.click(screen.getByLabelText("Running low only"));
+    await userEvent.click(within(await openFilters()).getByLabelText("Running low only"));
     await waitFor(() => expect(callsTo(calls, `GET ${API}/stock`).at(-1)?.path)
       .toContain("low=1"));
   });

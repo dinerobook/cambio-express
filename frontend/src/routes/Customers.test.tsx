@@ -128,7 +128,7 @@ describe("Customers search", () => {
       isFetching: false, isError: false, error: null, refetch,
     });
     renderPage("/customers?q=zzz");
-    expect(screen.getByText('No customers match "zzz".')).toBeInTheDocument();
+    expect(screen.getByText('No customers match "zzz"')).toBeInTheDocument();
   });
 
   it("shows a retryable error when the search fails", async () => {

@@ -128,12 +128,12 @@ def period_comparison(
 
     metrics = [
         ("Transfers",      "transfers",  False),
-        ("Total Sent",     "send_total", True),
-        ("Fees Earned",    "fees",       True),
-        ("Federal Tax",    "tax",        True),
-        ("Total Income",   "income",     True),
-        ("Total Expenses", "expenses",   True),
-        ("Net Income",     "net",        True),
+        ("Total sent",     "send_total", True),
+        ("Fees earned",    "fees",       True),
+        ("Federal tax",    "tax",        True),
+        ("Total income",   "income",     True),
+        ("Total expenses", "expenses",   True),
+        ("Net income",     "net",        True),
     ]
     rows = []
     for label, key, is_money in metrics:

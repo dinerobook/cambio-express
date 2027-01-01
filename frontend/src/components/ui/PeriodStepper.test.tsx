@@ -16,8 +16,8 @@ describe("<PeriodStepper>", () => {
         <span>October 2026</span>
       </PeriodStepper>,
     );
-    expect(screen.getByRole("button", { name: "Previous month" })).toHaveTextContent("←");
-    expect(screen.getByRole("button", { name: "Next month" })).toHaveTextContent("→");
+    expect(screen.getByRole("button", { name: "Previous month" })).toHaveAttribute("title", "Previous month");
+    expect(screen.getByRole("button", { name: "Next month" })).toHaveAttribute("title", "Next month");
     expect(screen.getByText("October 2026")).toBeInTheDocument();
     // No today / calendar buttons unless asked for.
     expect(screen.getAllByRole("button")).toHaveLength(2);
@@ -48,30 +48,26 @@ describe("<PeriodStepper>", () => {
     expect(onNext).not.toHaveBeenCalled();
   });
 
-  it("labeled variant spells the period out, with a today button", async () => {
+  it("draws a jump-to-now button when asked", async () => {
     const user = userEvent.setup();
     const onToday = vi.fn();
     render(
       <PeriodStepper
-        unit="week" variant="labeled"
+        unit="week"
         onPrev={() => {}} onNext={() => {}}
         onToday={onToday} todayLabel="This week"
       />,
     );
-    expect(screen.getByRole("button", { name: "Previous week" }))
-      .toHaveTextContent("← Previous week");
-    expect(screen.getByRole("button", { name: "Next week" }))
-      .toHaveTextContent("Next week →");
     await user.click(screen.getByRole("button", { name: "This week" }));
     expect(onToday).toHaveBeenCalledTimes(1);
   });
 
-  it("chevrons variant renders icon buttons and the calendar shortcut", async () => {
+  it("renders icon buttons and the calendar shortcut", async () => {
     const user = userEvent.setup();
     const onCalendar = vi.fn();
     render(
       <PeriodStepper
-        unit="day" variant="chevrons"
+        unit="day"
         onPrev={() => {}} onNext={() => {}} onCalendar={onCalendar}
       />,
     );
@@ -90,7 +86,7 @@ describe("<PeriodStepper>", () => {
         <>
           <input aria-label="Amount" />
           <PeriodStepper
-            unit="day" variant="chevrons" arrowKeys
+            unit="day" arrowKeys
             onPrev={onPrev} onNext={onNext} {...extra}
           />
         </>,

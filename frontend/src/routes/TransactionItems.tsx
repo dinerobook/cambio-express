@@ -7,8 +7,8 @@ import {
 } from "../api/posimport";
 import { csvMoney } from "../lib/csv";
 import {
-  Card, DataTable, Field, Input, KpiCard, KpiGrid,
-  PageShell, Pill, Select, tokens, type DataColumn,
+  Card, DataTable, FilterBar, KpiCard, KpiGrid, PageShell, Pill, tokens,
+  type DataColumn,
 } from "../components/ui";
 import { ReceiptSplit } from "../components/ReceiptPanel";
 import { RegisterRangeField } from "../components/RegisterRangeField";
@@ -35,7 +35,6 @@ import { t, useT, type MessageKey } from "../i18n";
 // lists them on their own, at the price they rang.
 
 const SHOWS: { value: string; label: MessageKey }[] = [
-  { value: "", label: "posItems.showSold" },
   { value: "below_regular", label: "posItems.showBelowRegular" },
   { value: "department_key", label: "posItems.showDepartmentKey" },
   { value: "voided", label: "posItems.showVoided" },
@@ -179,45 +178,30 @@ export default function TransactionItems() {
         current={t("posTx.viewItems")}
       />
 
-      {/* The kit filter bar: search first, then the filters, on one row. */}
-      <div className="ds-filter-bar">
-        <Field label={t("posTx.search")}>
-          <Input
-            type="search"
-            placeholder={t("posItems.searchPlaceholder")}
-            value={filters.draft.q ?? filters.params.q}
-            onChange={(e) => filters.debounced("q", e.target.value)}
+      <FilterBar
+        controls={filters} search={t("posItems.searchPlaceholder")}
+        filters={[
+          {
+            key: "department", label: t("posItems.colDepartment"), any: t("pb.all"),
+            // Every number rung in the range; an unmapped one by its number.
+            options: (data?.departments ?? []).map((d) => ({
+              value: d.code, label: d.name || t("posTx.deptNumber", { code: d.code }),
+            })),
+          },
+          {
+            key: "show", label: t("posItems.show"), any: t("posItems.showSold"),
+            options: SHOWS.map((s) => ({ value: s.value, label: t(s.label) })),
+          },
+        ]}
+        tools={(
+          <RegisterRangeField
+            start={filters.params.start} end={filters.params.end}
+            onChange={(start, end) => filters.setParams({ start, end })}
+            error={rangeError}
+            presets={DAY_LIST_PRESETS} maxDays={TRANSACTIONS_MAX_DAYS}
           />
-        </Field>
-        <RegisterRangeField
-          start={filters.params.start} end={filters.params.end}
-          onChange={(start, end) => filters.setParams({ start, end })}
-          error={rangeError}
-          presets={DAY_LIST_PRESETS} maxDays={TRANSACTIONS_MAX_DAYS}
-        />
-        <Field label={t("posItems.colDepartment")}>
-          <Select
-            value={filters.params.department}
-            onChange={(e) => filters.setParam("department", e.target.value)}
-          >
-            <option value="">{t("pb.all")}</option>
-            {/* Every number rung in the range; an unmapped one by its number. */}
-            {data?.departments.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.name || t("posTx.deptNumber", { code: d.code })}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t("posItems.show")}>
-          <Select
-            value={filters.params.show}
-            onChange={(e) => filters.setParam("show", e.target.value)}
-          >
-            {SHOWS.map((s) => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
-          </Select>
-        </Field>
-      </div>
+        )}
+      />
 
       {data && (
         <KpiGrid>

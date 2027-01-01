@@ -8,6 +8,7 @@ import { englishLeftovers } from "../test/i18n";
 import { renderRoute } from "../test/renderRoute";
 import { setCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
+import { pickFilter } from "../test/filters";
 
 // System → Products (owner, 2026-12-25): the products every store
 // shares. The superadmin corrects a name or a size, adds, deletes, and
@@ -50,7 +51,7 @@ describe("SuperadminProducts", () => {
     expect(within(screen.getByText("chips").closest("tr")!).queryByText("Checked")).toBeNull();
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent?.trim()).filter(Boolean))
       .toHaveLength(4);
-    await userEvent.selectOptions(screen.getByLabelText("Checked"), "Not checked");
+    await pickFilter("Checked", "Not checked");
     await waitFor(() => expect(
       callsTo(calls, `GET ${URL}`).at(-1)!.url.searchParams.get("checked"),
     ).toBe("0"));

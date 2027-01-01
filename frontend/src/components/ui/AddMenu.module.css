@@ -1,0 +1,87 @@
+/* AddMenu: the button opens into its menu. The menu is laid over the
+ * button (2.5rem tall) and is uncovered from the button's own place in
+ * it (`--from-left`, `--from-right`, measured in AddMenu.tsx), so
+ * nothing on the page moves; closing is the same way back, and ends as
+ * the button it uncovers. */
+
+.trigger[data-state="open"] { visibility: hidden; }
+
+.menu {
+  --button: inset(0 var(--from-right, 0px) calc(100% - 2.5rem) var(--from-left, 0px) round 0.5rem);
+  min-width: 14rem;
+  padding-bottom: 0.35rem;
+  border-radius: 0.75rem;
+  background: var(--db-surface-2);
+  box-shadow: inset 0 0 0 1px var(--db-border), var(--db-shadow-pop);
+  color: var(--db-text);
+  outline: none;
+  z-index: 60;
+}
+
+.menu[data-state="open"] { animation: add-open var(--ds-dur-slow) var(--ds-ease); }
+
+.menu[data-state="closed"] {
+  pointer-events: none;
+  animation: add-close var(--ds-dur-base) var(--ds-ease) forwards;
+}
+
+/* Negative at the end, so the shadow shows whole. */
+@keyframes add-open {
+  from { clip-path: var(--button); background: var(--db-accent); color: var(--db-on-accent); }
+  to { clip-path: inset(-2rem round 0.75rem); }
+}
+
+@keyframes add-close {
+  from { clip-path: inset(0 round 0.75rem); }
+  to { clip-path: var(--button); background: var(--db-accent); color: var(--db-on-accent); }
+}
+
+.head,
+.item {
+  display: flex;
+  align-items: center;
+  color: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+
+/* Where the button's own words were. */
+.head {
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0 1rem 0 calc(var(--from-left, 0px) + 1rem);
+  font-weight: 600;
+  line-height: normal;
+}
+
+.head .plus { transform: rotate(45deg); }
+.menu[data-state="open"] .plus { animation: add-turn var(--ds-dur-spring) var(--ds-spring); }
+
+.menu[data-state="closed"] .plus { animation: add-turn-back var(--ds-dur-base) var(--ds-ease) forwards; }
+
+@keyframes add-turn { from { transform: none; } }
+@keyframes add-turn-back { to { transform: none; } }
+
+.item {
+  min-height: 2.5rem;
+  margin: 0 0.35rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.menu[data-state="open"] .item { animation: add-item var(--ds-dur-slow) var(--ds-ease) 40ms backwards; }
+
+/* Gone at once: the green never shows through them. */
+.menu[data-state="closed"] .item { opacity: 0; }
+
+@keyframes add-item { from { opacity: 0; transform: translateY(6px); } }
+
+.menu[data-state="open"] .item[data-highlighted] { background: var(--db-fill-neutral); }
+
+/* Only its words answer the pointer: its box is the button that was. */
+.head[data-highlighted] .plus { color: var(--db-accent); }
+.menu[data-state="closed"] .plus { color: inherit; }

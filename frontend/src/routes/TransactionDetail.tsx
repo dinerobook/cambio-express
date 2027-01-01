@@ -1,20 +1,22 @@
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { useSessionStatus } from "../api/account";
 import {
   cashierLabel, eventDetailLabel, ticketKindLabel, useTransaction,
 } from "../api/posimport";
 import {
-  Button, Card, EmptyState, ErrorState, PageHeader, PageShell, PageSkeleton,
+  Button, Card, EmptyState, ErrorState, PageHeader, PageShell, 
   Pill, Section,
 } from "../components/ui";
 import { Receipt } from "../components/Receipt";
 import { TicketNotes } from "../components/ReceiptPanel";
 import { apiErrorMessage } from "../lib/api";
 import { REGISTER_CLOCK, formatDate, formatTimestamp } from "../lib/datetime";
-import { isGone, useBackToTransactions } from "../lib/useOpenReceipt";
+import { isGone } from "../lib/useOpenReceipt";
+import { cameFrom } from "../lib/places";
 import styles from "./TransactionDetail.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { useT } from "../i18n";
 
 // /app/transactions/:id (G-6) — one ticket, as the register rang it.
@@ -34,17 +36,17 @@ import { useT } from "../i18n";
 export default function TransactionDetail() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
-  const back = useBackToTransactions();
+  const navigate = useNavigate();
+  const back = () => { void navigate(cameFrom("/transactions")); };
   const numericId = Number(id);
   const query = useTransaction(Number.isFinite(numericId) ? numericId : null);
   const storeName = useSessionStatus().data?.store_name;
 
+  const page = { current: t("posTx.title"), title: t("posTx.title") };
+
   if (query.isLoading) {
     return (
-      <PageShell>
-        <PageHeader title={t("posTx.title")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState {...page} />
     );
   }
   // A day the register re-sent is booked again with new ids, so
@@ -52,25 +54,23 @@ export default function TransactionDetail() {
   // the transaction is, rather than offer a Retry that cannot work.
   if (isGone(query.error)) {
     return (
-      <PageShell>
-        <PageHeader title={t("posTx.title")} />
+      <PageState {...page}>
         <EmptyState
           title={t("posTx.ticketGone")}
           body={t("posTx.ticketGoneBody")}
           cta={<Button tone="primary" onClick={back}>{t("posTx.back")}</Button>}
         />
-      </PageShell>
+      </PageState>
     );
   }
   if (query.isError || !query.data) {
     return (
-      <PageShell>
-        <PageHeader title={t("posTx.title")} />
+      <PageState {...page}>
         <ErrorState
           message={apiErrorMessage(query.error, t("posTx.detailLoadFailed"))}
           onRetry={() => { void query.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 

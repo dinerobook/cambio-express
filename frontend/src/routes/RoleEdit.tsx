@@ -25,6 +25,7 @@ import {
 import styles from "./RoleEdit.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
+import { leftAt } from "../lib/places";
 import { t, tn, useT } from "../i18n";
 
 // One role, on its own page (Team → Roles & access → a role).
@@ -159,7 +160,7 @@ export default function RoleEdit() {
   });
 
   function backToList() {
-    navigate("/team/roles");
+    navigate(leftAt("/team/roles"));
   }
 
   function applyTemplate(tpl: Template) {
@@ -301,7 +302,7 @@ export default function RoleEdit() {
     || (needsBuiltin && builtin.isError);
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs current={title} />
       <PageHeader title={title} />
 

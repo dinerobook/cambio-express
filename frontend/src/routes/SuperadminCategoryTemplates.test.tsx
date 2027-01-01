@@ -49,7 +49,7 @@ describe("SuperadminCategoryTemplates", () => {
     expect(await screen.findByText("Rent")).toBeInTheDocument();
     expect(screen.queryByText("Utilities")).toBeNull();
     await userEvent.click(screen.getByRole("tab", { name: "Convenience store" }));
-    const names = screen.getAllByRole("row").slice(1).map((r) => r.querySelector("td")?.textContent);
+    const names = [...document.querySelectorAll("tbody tr")].map((r) => r.querySelector("td")?.textContent);
     expect(names).toEqual(["Utilities", "Electricity", "Tobacco rebates"]);
     // Under a built-in line, by its name.
     expect(screen.getByText("Tobacco rebates").closest("tr")).toHaveTextContent("Rebates and bonuses");
@@ -59,7 +59,7 @@ describe("SuperadminCategoryTemplates", () => {
     const calls = mockFetch(routes());
     open();
     await userEvent.click(await screen.findByRole("tab", { name: "Convenience store" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add starting category" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add starting category" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText(/^Name/), "Water");
     await userEvent.selectOptions(within(dialog).getByLabelText(/^Under/), "Utilities");
@@ -93,7 +93,7 @@ describe("SuperadminCategoryTemplates", () => {
     mockFetch(routes());
     open();
     const row = (await screen.findByText("Rent")).closest("tr")!;
-    expect(screen.queryByRole("button", { name: "Add starting category" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add starting category" })).toBeNull();
     expect(within(row).queryByRole("button")).toBeNull();
   });
 

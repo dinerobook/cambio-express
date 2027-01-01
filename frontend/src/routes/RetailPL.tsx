@@ -102,14 +102,14 @@ export default function RetailPL() {
   );
 
   return (
-    <PageShell gap="1rem">
+    <PageShell>
       <PageCrumbs />
       <PageHeader
         title={navWord("Retail P&L")}
         subtitle={rangeLabel(range)}
         actions={month ? (
           <PeriodStepper
-            unit="month" variant="chevrons"
+            unit="month"
             onPrev={() => step(-1)} onNext={() => step(1)}
           >
             {picker}

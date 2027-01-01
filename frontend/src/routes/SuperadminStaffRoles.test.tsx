@@ -121,7 +121,7 @@ describe("SuperadminStaffRoles", () => {
     signInAs({ role: "staff", store_id: null, permissions: ["sa_staff_roles.read"] });
     renderPage();
     await screen.findByText("Billing");
-    expect(screen.queryByRole("link", { name: "New role" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "+ New role" })).not.toBeInTheDocument();
     expect(rowOf("Billing").queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
@@ -129,7 +129,7 @@ describe("SuperadminStaffRoles", () => {
     signInAs({ role: "staff", store_id: null, permissions: ALL });
     renderPage();
     await screen.findByText("Billing");
-    expect(screen.getByRole("link", { name: "New role" })).toHaveAttribute("href", "/superadmin/staff/roles/new");
+    expect(screen.getByRole("link", { name: "+ New role" })).toHaveAttribute("href", "/superadmin/staff/roles/new");
     expect(rowOf("Billing").getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 

@@ -1,12 +1,13 @@
 import { useT } from "../../i18n";
 import {
-  isValidElement, useLayoutEffect, useRef, type CSSProperties, type ReactNode,
+  isValidElement, useCallback, useLayoutEffect, useRef, type CSSProperties, type ReactNode,
 } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 
 import { Alert } from "./Alert";
 import { Button, type ButtonTone } from "./Button";
 import { FieldContext } from "./fieldContext";
+import { leaves } from "./overlay";
 
 import styles from "./Modal.module.css";
 
@@ -98,6 +99,17 @@ export function Modal({
     cameFrom.current = document.activeElement;
     openedAt.current = performance.now();
   }, [open]);
+  // The card comes from the button that opened it (Modal.module.css).
+  const grow = useCallback((card: HTMLDivElement | null) => {
+    const from = cameFrom.current;
+    if (!card || !(from instanceof HTMLButtonElement || from instanceof HTMLAnchorElement)) return;
+    const a = from.getBoundingClientRect();
+    const b = card.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    card.style.setProperty("--from-x", `${Math.round(a.left + a.width / 2 - b.left - b.width / 2)}px`);
+    card.style.setProperty("--from-y", `${Math.round(a.top + a.height / 2 - b.top - b.height / 2)}px`);
+    card.dataset.grows = "";
+  }, []);
   return (
     <Dialog.Root
       open={open}
@@ -106,9 +118,10 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className={styles.backdrop}>
+        <Dialog.Overlay ref={leaves} className={`${styles.backdrop} ds-scrim`}>
           <Dialog.Content
-            className={`${styles.card} ${sizeClass(size)}`}
+            ref={grow}
+            className={`${styles.card} ${sizeClass(size)} ds-rise`}
             // The body is free-form content, not a single
             // description — suppress Radix's aria-describedby
             // wiring (and its dev warning) explicitly.

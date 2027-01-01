@@ -24,6 +24,17 @@ describe("<RowActions>", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
+  it("is as tall as the page's other buttons beside a title", () => {
+    const three = ["Sync", "Check again", "Rules"].map((label) => ({ label, onClick: () => {} }));
+    const { rerender } = render(<RowActions actions={three} />);
+    const small = screen.getByRole("button", { name: "Sync" }).style.padding;
+    const more = screen.getByRole("button", { name: "More actions" });
+    expect(getComputedStyle(more).height).toBe("2rem");
+    rerender(<RowActions size="md" actions={three} />);
+    expect(screen.getByRole("button", { name: "Sync" }).style.padding).not.toBe(small);
+    expect(getComputedStyle(more).height).toBe("2.5rem");
+  });
+
   it("renders nothing when every action is hidden", () => {
     const { container } = render(
       <RowActions actions={[{ label: "Edit", onClick: () => {}, hidden: true }]} />,
