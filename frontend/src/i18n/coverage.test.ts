@@ -124,6 +124,8 @@ export const COVERED_FILES = [
   // Check cashing
   "routes/CashCheck.tsx",
   "components/CheckActivity.tsx",
+  "components/CheckDetail.tsx",
+  "components/CheckPartyPicker.tsx",
   "components/CheckPictures.tsx",
   "components/CheckScanBar.tsx",
   "components/CheckAppOnly.tsx",

@@ -1,23 +1,17 @@
 // A customer's or a company's check history: totals for this store
 // (and for all the owner's stores when there are several) and the
-// latest checks, each with a manager's Void on the day it was cashed.
-// Shown on both profiles and in the columns of Cash a check.
+// latest checks; "Open" shows one with all that can be done with it
+// (CheckDetail). Shown on both profiles and in the columns of Cash a
+// check.
 // Rules: api/Modules/CheckCashing/INVARIANTS.md ("Cash a check").
 
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
+import { useCheckActivity, type CashedCheckRow, type CheckStats } from "../api/checkCashing";
+import { CheckDetailModal, CheckStatusPills } from "./CheckDetail";
 import {
-  BAD_CHECK_STATUS_TONES, CHECK_STATUS_TONES, checkStatusLabel, useCheckActivity, voidCheck,
-  type CashedCheckRow, type CheckStats,
-} from "../api/checkCashing";
-import {
-  ConfirmDialog, Empty, ErrorState, Field, Input, KpiCard, KpiGrid, Loading,
-  Modal, Pill, SectionTitle, Button, useToast,
+  Button, Empty, ErrorState, KpiCard, KpiGrid, Loading, SectionTitle,
 } from "./ui";
-import { BadCheckModal, ReportBadCheckDialog } from "./BadCheck";
-import { PictureView } from "./CheckPictures";
-import pictureStyles from "./CheckPictures.module.css";
 import { useT } from "../i18n";
 import { apiErrorMessage } from "../lib/api";
 import { formatDate } from "../lib/datetime";
@@ -124,30 +118,7 @@ export function RecentChecks({
   other: "customer" | "company";
 }) {
   const t = useT();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const [voiding, setVoiding] = useState<CashedCheckRow | null>(null);
-  const [viewing, setViewing] = useState<CashedCheckRow | null>(null);
-  const [reporting, setReporting] = useState<CashedCheckRow | null>(null);
-  const [badId, setBadId] = useState<number | null>(null);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function confirmVoid() {
-    if (!voiding) return;
-    setBusy(true); setError(null);
-    try {
-      await voidCheck(voiding.id, reason.trim());
-      await queryClient.invalidateQueries({ queryKey: ["check-cashing"] });
-      toast({ message: t("checkCashing.voided"), tone: "success" });
-      setVoiding(null);
-    } catch (err) {
-      setError(apiErrorMessage(err, t("checkCashing.voidFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [open, setOpen] = useState<CashedCheckRow | null>(null);
 
   if (rows.length === 0) return <Empty>{t("checkCashing.noChecks")}</Empty>;
 
@@ -158,18 +129,7 @@ export function RecentChecks({
           <div className={styles.idText}>
             <span className={styles.statusCell}>
               <strong>{fmtMoney2(row.amount)}</strong>
-              <Pill tone={CHECK_STATUS_TONES[row.status] ?? "neutral"}>
-                {checkStatusLabel(row.status)}
-              </Pill>
-              {row.approved && <Pill tone="info">{t("checkCashing.approvedPill")}</Pill>}
-              {row.bad_check && (
-                <Pill tone={BAD_CHECK_STATUS_TONES[row.bad_check.status] ?? "neutral"}>
-                  {t("checkCashing.badCheckPill")}
-                  {row.bad_check.status === "open" && ` · ${t("checkCashing.badCheckOwes", {
-                    amount: fmtMoney2(row.bad_check.balance),
-                  })}`}
-                </Pill>
-              )}
+              <CheckStatusPills row={row} />
             </span>
             <span className={styles.name}>
               {other === "company" ? row.company_name : row.customer_name}
@@ -187,89 +147,17 @@ export function RecentChecks({
               ].filter(Boolean).join(" · ")}
             </span>
           </div>
-          {(row.can_void || row.can_report_bad || row.bad_check
-            || row.front_picture_id != null || row.back_picture_id != null) && (
-            <div className={styles.idActions}>
-              {(row.front_picture_id != null || row.back_picture_id != null) && (
-                <Button type="button" tone="ghost" size="sm" onClick={() => setViewing(row)}>
-                  {t("checkCashing.pictures")}
-                </Button>
-              )}
-              {row.bad_check && (
-                <Button type="button" tone="ghost" size="sm" onClick={() => setBadId(row.bad_check?.id ?? null)}>
-                  {t("checkCashing.viewBadCheck")}
-                </Button>
-              )}
-              {row.can_report_bad && (
-                <Button type="button" tone="ghost" size="sm" onClick={() => setReporting(row)}>
-                  {t("checkCashing.reportBad")}
-                </Button>
-              )}
-              {row.can_void && (
-                <Button
-                  type="button" tone="ghost" size="sm"
-                  onClick={() => { setReason(""); setError(null); setVoiding(row); }}
-                >
-                  {t("checkCashing.void")}
-                </Button>
-              )}
-            </div>
-          )}
+          <Button
+            type="button" tone="ghost" size="sm" onClick={() => setOpen(row)}
+            aria-label={t("checkCashing.openCheck", {
+              amount: fmtMoney2(row.amount), date: formatDate(row.store_day),
+            })}
+          >
+            {t("checkCashing.open")}
+          </Button>
         </div>
       ))}
-      <Modal
-        open={viewing != null} onClose={() => setViewing(null)} size="lg"
-        title={viewing ? t("checkCashing.picturesOf", {
-          amount: fmtMoney2(viewing.amount), name: viewing.company_name,
-        }) : ""}
-        actions={(
-          <Button type="button" tone="secondary" onClick={() => setViewing(null)}>
-            {t("common.close")}
-          </Button>
-        )}
-      >
-        {viewing && (
-          <div className={pictureStyles.stack}>
-            {viewing.front_picture_id != null && (
-              <PictureView id={viewing.front_picture_id} label={t("checkCashing.checkFront")} size="large" />
-            )}
-            {viewing.back_picture_id != null && (
-              <PictureView id={viewing.back_picture_id} label={t("checkCashing.checkBack")} size="large" />
-            )}
-          </div>
-        )}
-      </Modal>
-      <ReportBadCheckDialog check={reporting} onClose={() => setReporting(null)} />
-      <BadCheckModal id={badId} onClose={() => setBadId(null)} />
-      <ConfirmDialog
-        open={voiding != null}
-        title={t("checkCashing.voidTitle")}
-        message={voiding ? (
-          <>
-            <p className={styles.note}>
-              {t("checkCashing.voidMessage", {
-                amount: fmtMoney2(voiding.amount), name: voiding.customer_name,
-              })}
-            </p>
-            <Field label={t("checkCashing.voidReason")}>
-              <Input
-                type="text" maxLength={255} autoFocus
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </Field>
-          </>
-        ) : ""}
-        confirmLabel={t("checkCashing.void")}
-        confirmTone="danger"
-        busy={busy}
-        error={error}
-        onConfirm={() => {
-          if (!reason.trim()) { setError(t("checkCashing.voidNeedsReason")); return; }
-          void confirmVoid();
-        }}
-        onCancel={() => { setVoiding(null); setError(null); }}
-      />
+      <CheckDetailModal row={open} onClose={() => setOpen(null)} />
     </>
   );
 }

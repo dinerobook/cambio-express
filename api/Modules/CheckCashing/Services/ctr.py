@@ -9,7 +9,7 @@ business for FinCEN).
 
 This module is the only writer of ``msb_check_ctr``:
 
-* ``sync()`` runs after every cashing and void: it opens the day's
+* ``sync()`` runs after every cashing, void, correction and delete: it opens the day's
   report when the cash goes over the line, keeps its totals in step,
   and marks it not needed when a void takes the day back under.
 * ``mark_filed()`` saves FinCEN's 14-digit BSA ID; a filed report is
@@ -112,18 +112,56 @@ def details_missing(customer: CheckCustomer) -> list[str]:
     return [f for f in DETAIL_FIELDS if not have[f]]
 
 
+def _day_report(
+    db: Session, stores: list[int], customer_id: int, day: date, ein: str,
+) -> CtrReport | None:
+    """The day's report of this business: under its EIN, else the one
+    opened before the store's EIN was typed or changed (a check of an
+    earlier day may be corrected long after)."""
+    rows = (
+        db.query(CtrReport)
+        .filter(
+            CtrReport.customer_id == customer_id, CtrReport.store_day == day,
+            CtrReport.store_id.in_(stores),
+        )
+        .order_by(CtrReport.id)
+        .all()
+    )
+    return next((r for r in rows if r.ein == ein), rows[0] if rows else None)
+
+
+# A filed report and what it says are kept five years from the filing
+# (31 CFR 1010.306(a)(2) and 1010.430(d)).
+FILED_KEEP_YEARS = 5
+
+
+def kept_report(
+    db: Session, customer_id: int, today: date, *,
+    store_id: int | None = None, day: date | None = None,
+) -> CtrReport | None:
+    """A filed report the law still wants kept: of this customer, or of
+    their one ``day`` at ``store_id``'s business."""
+    since = today.replace(year=today.year - FILED_KEEP_YEARS, day=min(today.day, 28))
+    query = db.query(CtrReport).filter(
+        CtrReport.customer_id == customer_id, CtrReport.status == "filed",
+        CtrReport.filed_on > since,
+    )
+    if store_id is not None:
+        query = query.filter(CtrReport.store_id.in_(group(db, store_id)))
+    if day is not None:
+        query = query.filter(CtrReport.store_day == day)
+    return query.first()
+
+
 def sync(db: Session, store_id: int, customer_id: int, day: date) -> CtrReport | None:
     """Bring the customer's report for ``day`` in step with their
     cashed checks. Opens it over the line, updates it, or marks it not
     needed; a filed report is never changed."""
     ein = store_ein(db, store_id)
-    cash, count = day_cash(db, group(db, store_id), customer_id, day)
+    stores = group(db, store_id)
+    cash, count = day_cash(db, stores, customer_id, day)
     kind = threshold_kind(cash, gto_enabled(db, store_id))
-    row = (
-        db.query(CtrReport)
-        .filter_by(customer_id=customer_id, store_day=day, ein=ein)
-        .first()
-    )
+    row = _day_report(db, stores, customer_id, day, ein)
     if row is not None and row.status == "filed":
         return row
     if kind is None:
@@ -139,6 +177,7 @@ def sync(db: Session, store_id: int, customer_id: int, day: date) -> CtrReport |
             created_at=utc_now(),
         )
         db.add(row)
+    row.ein = ein
     row.kind = kind
     row.cash_cents, row.check_count = cash, count
     row.status = "to_file"
@@ -223,19 +262,37 @@ def mark_filed(
     row = get(db, store_ids, ctr_id)
     if row.status != "to_file":
         raise CheckCashingConflictError("Only a report still to file can be marked filed.")
+    _save_filing(row, bsa_id, filed_on, today)
+    row.status = "filed"
+    row.filed_by = user_id
+    db.flush()
+    return row
+
+
+def correct_filing(
+    db: Session, store_ids: list[int], ctr_id: int, *, bsa_id: str,
+    filed_on: date, today: date,
+) -> CtrReport:
+    """The BSA ID or the filing date was typed wrong. The report stays
+    filed: it was."""
+    row = get(db, store_ids, ctr_id)
+    if row.status != "filed":
+        raise CheckCashingConflictError("This report is not filed yet.")
+    _save_filing(row, bsa_id, filed_on, today)
+    db.flush()
+    return row
+
+
+def _save_filing(row: CtrReport, bsa_id: str, filed_on: date, today: date) -> None:
     if not (len(bsa_id) == 14 and bsa_id.isdigit()):
         raise CheckCashingConflictError("The BSA ID is the 14 digits FinCEN gives back.")
     if filed_on < row.store_day or filed_on > today:
         raise CheckCashingConflictError(
             "The filing date must be between the business day and today.",
         )
-    row.status = "filed"
     row.bsa_id = bsa_id
     row.filed_on = filed_on
-    row.filed_by = user_id
     row.updated_at = utc_now()
-    db.flush()
-    return row
 
 
 def clear_logins(db: Session, store_id: int, user_ids: list[int]) -> None:

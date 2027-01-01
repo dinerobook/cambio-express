@@ -1,14 +1,15 @@
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
 
 import {
-  BAD_CHECK_STATUS_TONES, CHECK_STATUS_TONES, checkStatusLabel, fetchChecksPage,
+  checkStatusLabel, fetchChecksPage,
   useCheckReport, useChecks, type CashedCheckRow, type CheckListQuery,
 } from "../api/checkCashing";
+import { CheckDetailModal, CheckStatusPills } from "../components/CheckDetail";
 import { CheckTotalsGrid } from "../components/CheckTotals";
 import { DeskNoStore, DeskPage, DeskPane } from "../components/DeskPage";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
-  Card, DataTable, DateInput, Field, Input, PageHeader, Pill,
+  Card, DataTable, DateInput, Field, Input, PageHeader,
   TabsBar, TabsButton, type DataColumn,
 } from "../components/ui";
 import { navWord } from "../i18n/navWords";
@@ -17,13 +18,14 @@ import { getCurrentIdentity } from "../lib/auth";
 import { csvMoney } from "../lib/csv";
 import { csvDate, formatDate, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import { hasPermission } from "../lib/permissions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./CheckCashing.module.css";
 
 // Check cashing app → Checks (/app/check-cashing/checks). Every check
 // brought to the counter at the owner's stores, today by default, with
-// the day's summary on top. A row opens the customer, where a manager
-// voids or marks a check bad.
+// the day's summary on top. A row opens the check: its pictures, and
+// correct, delete, void or mark bad for whoever may.
 // Rules: api/Modules/CheckCashing/INVARIANTS.md ("Checks and reports").
 
 const STATUS_TABS: Array<{ slug: string; label: MessageKey }> = [
@@ -74,12 +76,7 @@ function columns(t: Translate): DataColumn<CashedCheckRow>[] {
       key: "status", header: t("checkCashing.status"),
       render: (r) => (
         <span className={styles.statusCell}>
-          <Pill tone={CHECK_STATUS_TONES[r.status] ?? "neutral"}>{checkStatusLabel(r.status)}</Pill>
-          {r.bad_check && (
-            <Pill tone={BAD_CHECK_STATUS_TONES[r.bad_check.status] ?? "neutral"}>
-              {t("checkCashing.badCheckPill")}
-            </Pill>
-          )}
+          <CheckStatusPills row={r} />
         </span>
       ),
       csv: (r) => checkStatusLabel(r.status),
@@ -99,7 +96,7 @@ function columns(t: Translate): DataColumn<CashedCheckRow>[] {
 
 export default function CheckChecks() {
   const t = useT();
-  const navigate = useNavigate();
+  const [open, setOpen] = useState<CashedCheckRow | null>(null);
   const identity = getCurrentIdentity();
   const today = todayIso();
   const filters = useUrlFilterState(
@@ -112,7 +109,9 @@ export default function CheckChecks() {
   const { data, isLoading, isError, error, refetch } = useChecks({
     ...listQuery, page: filters.page, perPage: filters.perPage,
   });
-  const report = useCheckReport({ from: params.from, to: params.to });
+  // The totals are a report: only with the Reports box.
+  const canTotal = hasPermission("reports", "read");
+  const report = useCheckReport({ from: params.from, to: params.to }, canTotal);
   const title = navWord("Checks");
 
   if (identity?.store_id == null) return <DeskNoStore title={title} />;
@@ -125,7 +124,7 @@ export default function CheckChecks() {
         subtitle={data ? tn("checkCashing.checkCount", data.total, fmtNumber) : "—"}
       />
 
-      <CheckTotalsGrid totals={report.data?.totals} />
+      {canTotal && <CheckTotalsGrid totals={report.data?.totals} />}
 
       <Card className={styles.search}>
         <div className={styles.fieldGrid}>
@@ -164,8 +163,10 @@ export default function CheckChecks() {
             columns={columns(t)}
             rows={data?.rows}
             rowKey={(r) => r.id}
-            onRowClick={(r) => navigate(`/check-cashing/customers/${r.customer_id}`)}
-            rowLabel={(r) => t("checkCashing.openCustomer", { name: r.customer_name })}
+            onRowClick={setOpen}
+            rowLabel={(r) => t("checkCashing.openCheck", {
+              amount: fmtMoney2(r.amount), date: formatDate(r.store_day),
+            })}
             isLoading={isLoading} isError={isError} error={error}
             onRetry={() => { void refetch(); }}
             emptyTitle={t("checkCashing.noChecksInPeriod")}
@@ -181,6 +182,7 @@ export default function CheckChecks() {
           />
         </Card>
       </DeskPane>
+      <CheckDetailModal row={open} onClose={() => setOpen(null)} />
     </DeskPage>
   );
 }

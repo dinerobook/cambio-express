@@ -5,6 +5,7 @@ Mounts at ``/api/v2/check-cashing/*`` beside the profile routes:
   POST /checks/review                      fee + review for what is typed (no change)
   POST /checks                             cash the check, or save "not accepted"
   GET  /checks                             paginated, by customer / company / day
+                                           (``check_cashing_checks.read``)
   POST /checks/{id}/void                   undo a cashed check the same store day
   GET  /customers/{id}/activity            totals + recent checks
   GET  /companies/{id}/activity            totals + recent checks
@@ -30,7 +31,7 @@ from api.Core.Pagination import PaginationParams, paginate, pagination_dep
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import has_permission, require_permission
 from api.Modules.CheckCashing.Controllers import (
-    MANAGE, _company_detail, _conflict, _not_found, _scope, _store_names,
+    CHECKS, MANAGE, _company_detail, _conflict, _not_found, _scope, _store_names,
     require_check_device,
 )
 from api.Modules.CheckCashing.Models import CashedCheck
@@ -121,6 +122,8 @@ def _rows(
 ) -> list[CashedCheckRow]:
     today = store_local_today(db, sid)
     manager = has_permission(claims, MANAGE, "update")
+    edits = has_permission(claims, CHECKS, "update")
+    deletes = has_permission(claims, CHECKS, "delete")
     stores = _store_names(db, {int(r.store_id) for r in rows})
     user_ids = {int(r.created_by) for r in rows if r.created_by}
     users = {
@@ -159,6 +162,8 @@ def _rows(
                 manager and r.status == "cashed" and r.id not in bad
                 and int(r.store_id) == sid
             ),
+            can_edit=edits and int(r.store_id) == sid,
+            can_delete=deletes and int(r.store_id) == sid,
         )
         for r in rows
     ]
@@ -287,7 +292,7 @@ def list_checks_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> CashedCheckListResponse:
-    sid = _scope(db, claims, "read")
+    sid = _scope(db, claims, "read", CHECKS)
     query = checks_query(db, umbrella(db, sid))
     if customer_id:
         query = query.filter(CashedCheck.customer_id == customer_id)

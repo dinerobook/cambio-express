@@ -45,6 +45,8 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   // The owners and their shares, on the Monthly P&L.
   profit_split: "perm.resProfitSplit",
   check_cashing: "perm.resCheckCashing",
+  // The checks already cashed: the list, correcting one, deleting one.
+  check_cashing_checks: "perm.resCheckCashingChecks",
   // One switch: fees, block / trust and the module's settings.
   check_cashing_manage: "perm.resCheckCashingManage",
   // Every store capability its own box (owner, 2026-12-02).

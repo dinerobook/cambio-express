@@ -25,7 +25,7 @@ from api.Core.Pagination import PaginationParams, paginate, pagination_dep
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import has_permission, require_permission
 from api.Modules.CheckCashing.Controllers import (
-    MANAGE, RESOURCE, _conflict, _not_found, _scope, _store_names,
+    CHECKS, MANAGE, RESOURCE, _conflict, _not_found, _scope, _store_names,
     require_check_device,
 )
 from api.Modules.CheckCashing.Controllers.checks import _cents, _dollars, _rows
@@ -91,6 +91,8 @@ def _detail(
         for u in db.query(User).filter(User.id.in_(user_ids))
     } if user_ids else {}
     is_open = row.status == "open"
+    own = int(row.store_id) == sid
+    deletes = has_permission(claims, CHECKS, "delete")
     return BadCheckDetailResponse(
         bad_check=_bad_rows(db, [row])[0],
         check=_rows(db, claims, sid, [row.check])[0],
@@ -99,11 +101,14 @@ def _detail(
                 id=p.id, paid_on=p.paid_on, amount=_dollars(p.amount_cents),
                 note=p.note or "", store_name=stores.get(int(p.store_id), ""),
                 taken_by=users.get(int(p.created_by or 0), ""),
+                can_delete=deletes and (own or int(p.store_id) == sid),
             )
             for p in payments
         ],
         can_pay=is_open and has_permission(claims, RESOURCE, "create"),
         can_write_off=is_open and has_permission(claims, MANAGE, "update"),
+        can_edit=own and has_permission(claims, CHECKS, "update"),
+        can_delete=own and deletes,
     )
 
 
@@ -126,7 +131,7 @@ def list_bad_checks_route(
 ) -> BadCheckListResponse:
     """Bad checks of every store of the owner (a customer may pay back
     at any of them)."""
-    sid = _scope(db, claims, "read")
+    sid = _scope(db, claims, "read", CHECKS)
     stores = umbrella(db, sid)
     payload = paginate(list_query(db, stores, status=status, q=q), pagination)
     still_open = open_bad_checks(db, stores)

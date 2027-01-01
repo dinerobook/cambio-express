@@ -913,6 +913,7 @@ Known shared components, and what they own:
 | `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports is one page |
 | `auditFilters()` (`components/auditFilters.ts`) | your own Target / Action filters for an `AuditTable` |
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
+| `CheckPartyPicker` (`components/CheckPartyPicker.tsx`) | your own search-as-you-type to pick a check cashing customer or company |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
 | `describeAppliedRule` (`lib/bankRules`) | your own "N tagged, N booked, N skipped (day locked)" toast text |
 | `StatementTable` (`components/StatementTable.tsx`) | a profit and loss part: lines with a "From" pill, a note, an optional button, sums and the total — the Monthly P&L and the Retail P&L both render it |
@@ -1702,10 +1703,16 @@ This is enforced by the kit, not by per-page checks:
   MSB group, phone friendly, view only). A period's totals are ONE
   component, `CheckTotalsGrid` (`components/CheckTotals.tsx`), on that
   report and on the desk's Checks page.
+- **A check is one popup everywhere** (`CheckDetailModal`,
+  `components/CheckDetail.tsx`; owner, 2026-12-30). A row in any list
+  of checks carries a single "Open" (or opens on click); the popup
+  shows the pictures large, the facts, and every action this person
+  may take: Edit, Mark bad, Void, Delete. No action buttons on the
+  rows. Delete asks through `ConfirmDelete` and says it is for good.
 - **A bad check is one popup everywhere** (`components/BadCheck.tsx`).
-  A manager marks a cashed check bad from its row in the recent checks
+  A manager marks a cashed check bad from the check's popup
   (`ReportBadCheckDialog`, "Mark bad"); the row then carries a "Bad
-  check · $X left" pill and "View bad check", which opens
+  check · $X left" pill and the popup "View bad check", which opens
   `BadCheckModal` — the same popup the Bad checks page opens from a
   row: what is owed, the payments, "Record payment" and the
   manager's "Write off" (a danger confirm that asks why). Status

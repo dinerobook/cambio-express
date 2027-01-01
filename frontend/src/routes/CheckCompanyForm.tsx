@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { leftAt } from "../lib/places";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
+  deleteCheckParty,
   createCheckCompany, feeLabel, updateCheckCompany, useCheckCompany,
   type CheckCompanyDetail,
 } from "../api/checkCashing";
@@ -13,6 +15,7 @@ import { CheckActivity } from "../components/CheckActivity";
 import { DeskColumns, DeskForm, DeskNoStore, DeskPage, DeskPane } from "../components/DeskPage";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
+  ConfirmDelete,
   Alert, Button, Card, ErrorState, Field, FormActions, Input, Loading,
   PageHeader, SectionTitle, Textarea, useToast,
 } from "../components/ui";
@@ -72,6 +75,8 @@ export default function CheckCompanyForm() {
   const identity = getCurrentIdentity();
   const canManage = hasPermission("check_cashing_manage", "update");
   const canEdit = hasPermission("check_cashing", isEdit ? "update" : "create");
+  const canDelete = isEdit && hasPermission("check_cashing", "delete");
+  const [deleting, setDeleting] = useState(false);
 
   const detail = useCheckCompany(isEdit ? companyId : undefined);
   const [form, setForm] = useState<Form>(EMPTY_FORM);
@@ -248,20 +253,27 @@ export default function CheckCompanyForm() {
 
         {error && <Alert tone="error">{error}</Alert>}
 
-        {canEdit && (
+        {(canEdit || canDelete) && (
           <FormActions guard={guard}>
+            {canDelete && (
+              <Button type="button" tone="danger" disabled={busy} onClick={() => setDeleting(true)}>
+                {t("common.delete")}
+              </Button>
+            )}
             <Button
               type="button" tone="secondary"
-              onClick={() => guard.confirmLeave(() => navigate("/check-cashing/companies", { replace: true }))}
+              onClick={() => guard.confirmLeave(() => navigate(leftAt("/check-cashing/companies"), { replace: true }))}
             >
               {t("common.cancel")}
             </Button>
-            <Button
-              type="submit" busy={busy}
-              disabled={busy || !form.name.trim() || numbersHalf || routingShort}
-            >
-              {isEdit ? t("checkCashing.saveChanges") : t("checkCashing.addCompany")}
-            </Button>
+            {canEdit && (
+              <Button
+                type="submit" busy={busy}
+                disabled={busy || !form.name.trim() || numbersHalf || routingShort}
+              >
+                {isEdit ? t("checkCashing.saveChanges") : t("checkCashing.addCompany")}
+              </Button>
+            )}
           </FormActions>
         )}
       </DeskForm>
@@ -272,6 +284,19 @@ export default function CheckCompanyForm() {
         </Card>
       )}
       </DeskColumns>
+      <ConfirmDelete
+        item={deleting ? company ?? null : null}
+        title={(c) => t("checkCashing.deletePartyTitle", { name: c.name })}
+        message={() => t("checkCashing.deleteCompanyMessage")}
+        run={(c) => deleteCheckParty("companies", c.id)}
+        done={(c) => t("checkCashing.partyDeleted", { name: c.name })}
+        failed={t("checkCashing.deleteFailed")}
+        onDone={() => guard.proceed(() => {
+          navigate(leftAt("/check-cashing/companies"), { replace: true });
+          void queryClient.invalidateQueries({ queryKey: ["check-cashing"] });
+        })}
+        onClose={() => setDeleting(false)}
+      />
     </DeskPage>
   );
 }

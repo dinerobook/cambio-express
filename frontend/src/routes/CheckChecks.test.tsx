@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,7 +31,7 @@ vi.mock("../api/checkCashing", async (importOriginal) => ({
   ...api,
 }));
 
-const READER = ["check_cashing.read"];
+const READER = ["check_cashing.read", "check_cashing_checks.read"];
 
 const ok = <T,>(data: T) => ({
   data, isLoading: false, isError: false, error: null, isFetching: false,
@@ -44,7 +44,7 @@ const row: CashedCheckRow = {
   company_name: "Acme Payroll", check_number: "1001", check_date: null, amount: 500,
   fee: 10, cash: 490, status: "cashed", reason: "", void_reason: "",
   cashier_name: "Maria", warnings: [], approved: false, can_void: false,
-  can_report_bad: false, bad_check: { id: 5, status: "open", reason: "nsf", balance: 525 },
+  can_edit: false, can_delete: false, can_report_bad: false, bad_check: { id: 5, status: "open", reason: "nsf", balance: 525 },
 };
 
 const totals = { cashed: 3, amount: 1000, fees: 20, cash: 980, average: 333.33, declined: 1, voided: 1 };
@@ -80,12 +80,12 @@ describe("the Checks page", () => {
     expect(api.useChecks).toHaveBeenLastCalledWith(
       expect.objectContaining({ from: today, to: today, status: "", q: "" }),
     );
-    expect(api.useCheckReport).toHaveBeenLastCalledWith({ from: today, to: today });
+    expect(api.useCheckReport).toHaveBeenLastCalledWith({ from: today, to: today }, true);
     expect(screen.getByRole("heading", { name: "Checks" })).toBeInTheDocument();
     expect(screen.getByText("Checks cashed")).toBeInTheDocument();
     expect(screen.getByText("$980.00")).toBeInTheDocument();
     expect(screen.getByText("Persona Prueba")).toBeInTheDocument();
-    expect(screen.getByText("Bad check")).toBeInTheDocument();
+    expect(screen.getByText(/^Bad check/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Export CSV/i })).toBeInTheDocument();
   });
 
@@ -116,10 +116,21 @@ describe("the Checks page", () => {
     ));
   });
 
-  it("opens the customer from a row", async () => {
+  it("opens the check from a row, with a way to its customer", async () => {
     renderRoute(<CheckChecks />, { path: "/check-cashing/checks" });
     await userEvent.click(screen.getByText("Persona Prueba"));
-    expect(await screen.findByText(/check-cashing\/customers\/7/)).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("link", { name: "Persona Prueba" }))
+      .toHaveAttribute("href", "/check-cashing/customers/7");
+    expect(within(dialog).getByRole("link", { name: "Acme Payroll" })).toBeInTheDocument();
+  });
+
+  it("leaves the totals out for someone without Reports", () => {
+    signInAs({ permissions: READER });
+    renderRoute(<CheckChecks />);
+    expect(api.useCheckReport).toHaveBeenLastCalledWith(expect.anything(), false);
+    expect(screen.queryByText("Checks cashed")).not.toBeInTheDocument();
+    expect(screen.getByText("Persona Prueba")).toBeInTheDocument();
   });
 
   it("is in Spanish", () => {
@@ -194,6 +205,12 @@ describe("the back office Check cashing report", () => {
     signInAs({ permissions: READER });
     expect(canAccess("/reports/check-cashing")).toBe(false);
     expect(canAccess("/check-cashing/checks")).toBe(true);
+    // A cashier whose list of checks was taken away still cashes.
+    signInAs({ permissions: ["check_cashing.read", "reports.read"] });
+    expect(canAccess("/check-cashing")).toBe(true);
+    expect(canAccess("/check-cashing/checks")).toBe(false);
+    expect(canAccess("/check-cashing/bad-checks")).toBe(false);
+    expect(canAccess("/reports/check-cashing")).toBe(false);
     signInAs({ permissions: ["reports.read"] });
     expect(canAccess("/reports/check-cashing")).toBe(false);
   });

@@ -47,6 +47,7 @@ RESOURCE_MODULE: dict[str, str] = {
     # The check cashing desk (opt-in while it is being built).
     "check_cashing": "check_desk",
     "check_cashing_manage": "check_desk",
+    "check_cashing_checks": "check_desk",
     # Retail.
     "day_close": "module_day_close",
     "catalog": "module_price_book",

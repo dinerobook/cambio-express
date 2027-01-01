@@ -24,6 +24,10 @@ const api = vi.hoisted(() => ({
   reportBadCheck: vi.fn(),
   addBadCheckPayment: vi.fn(),
   writeOffBadCheck: vi.fn(),
+  updateBadCheck: vi.fn(),
+  deleteBadCheck: vi.fn(),
+  deleteBadCheckPayment: vi.fn(),
+  undoBadCheckWriteOff: vi.fn(),
   voidCheck: vi.fn(),
   useCheckPictureBlob: vi.fn(),
 }));
@@ -33,7 +37,7 @@ vi.mock("../api/checkCashing", async (importOriginal) => ({
   ...api,
 }));
 
-const CASHIER = ["check_cashing.create", "check_cashing.read", "check_cashing.update"];
+const CASHIER = ["check_cashing_checks.read", "check_cashing.create", "check_cashing.read", "check_cashing.update"];
 const MANAGER = [...CASHIER, "check_cashing_manage.update"];
 
 const ok = <T,>(data: T) => ({
@@ -55,7 +59,7 @@ const cashedRow: CashedCheckRow = {
   customer_id: 7, customer_name: "Persona Prueba", company_id: 3,
   company_name: "Acme Payroll", check_number: "1001", check_date: null, amount: 500,
   fee: 10, cash: 490, status: "cashed", reason: "", void_reason: "",
-  cashier_name: "Admin", warnings: [], approved: false, can_void: false,
+  cashier_name: "Admin", warnings: [], approved: false, can_void: false, can_edit: false, can_delete: false,
   can_report_bad: false, bad_check: { id: 5, status: "open", reason: "nsf", balance: 325 },
 };
 
@@ -64,9 +68,9 @@ function detail(over: Partial<BadCheckDetail> = {}): BadCheckDetail {
     bad_check: row, check: cashedRow,
     payments: [{
       id: 1, paid_on: "2026-11-10", amount: 200, note: "Cash", store_name: "Main St",
-      taken_by: "Admin",
+      taken_by: "Admin", can_delete: false,
     }],
-    can_pay: true, can_write_off: true, ...over,
+    can_pay: true, can_write_off: true, can_edit: false, can_delete: false, ...over,
   };
 }
 
@@ -217,6 +221,75 @@ describe("the bad check popup", () => {
   });
 });
 
+describe("correcting a bad check", () => {
+  const full = (over: Partial<BadCheckDetail> = {}) => detail({
+    can_edit: true, can_delete: true,
+    payments: [{ ...detail().payments[0], can_delete: true }], ...over,
+  });
+
+  async function openFull(over: Partial<BadCheckDetail> = {}) {
+    api.useBadCheck.mockImplementation((id: number | null) => ok(id == null ? undefined : full(over)));
+    renderRoute(<BadChecks />);
+    await userEvent.click(screen.getByText("Persona Prueba"));
+    return screen.findByRole("dialog");
+  }
+
+  it("offers nothing to correct without the boxes", async () => {
+    renderRoute(<BadChecks />);
+    await userEvent.click(screen.getByText("Persona Prueba"));
+    const dialog = await screen.findByRole("dialog");
+    for (const name of ["Edit", "Delete", /^Remove the/, "Undo write-off"]) {
+      expect(within(dialog).queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it("edits what was typed, starting from it", async () => {
+    api.updateBadCheck.mockResolvedValue(full());
+    const dialog = await openFull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Edit" }));
+    const edit = await screen.findByRole("dialog", { name: "Edit bad check" });
+    expect(within(edit).getByLabelText("Note")).toHaveValue("Bank notice");
+    await userEvent.selectOptions(
+      within(edit).getByLabelText("Why the bank sent it back"), "closed_account");
+    await userEvent.click(within(edit).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateBadCheck).toHaveBeenCalledWith(5, {
+      reason: "closed_account", returned_on: "2026-11-09", fee: 25, note: "Bank notice",
+    }));
+    expect(api.reportBadCheck).not.toHaveBeenCalled();
+    expect(await screen.findByText("Bad check saved.")).toBeInTheDocument();
+  });
+
+  it("asks before deleting, and shows the server's refusal", async () => {
+    api.deleteBadCheck.mockRejectedValueOnce(new ApiError(409, "Remove its payments first.", {}));
+    api.deleteBadCheck.mockResolvedValueOnce({ ok: true });
+    const dialog = await openFull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    const ask = await screen.findByRole("dialog", { name: "Delete this bad check?" });
+    expect(api.deleteBadCheck).not.toHaveBeenCalled();
+    await userEvent.click(within(ask).getByRole("button", { name: "Delete" }));
+    expect(await within(ask).findByText("Remove its payments first.")).toBeInTheDocument();
+    await userEvent.click(within(ask).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Bad check deleted.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("removes one payment after asking", async () => {
+    api.deleteBadCheckPayment.mockResolvedValue(full({ payments: [] }));
+    const dialog = await openFull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove the $200.00 payment" }));
+    const ask = await screen.findByRole("dialog", { name: "Remove this payment?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(api.deleteBadCheckPayment).toHaveBeenCalledWith(5, 1));
+  });
+
+  it("undoes a write-off", async () => {
+    api.undoBadCheckWriteOff.mockResolvedValue(full());
+    const dialog = await openFull({ bad_check: { ...row, status: "written_off" } });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Undo write-off" }));
+    await waitFor(() => expect(api.undoBadCheckWriteOff).toHaveBeenCalledWith(5));
+  });
+});
+
 describe("marking a check bad from its row", () => {
   const fresh: CashedCheckRow = {
     ...cashedRow, bad_check: null, can_report_bad: true, can_void: true,
@@ -225,7 +298,8 @@ describe("marking a check bad from its row", () => {
   it("lets a manager mark a cashed check bad with the reason, date and fee", async () => {
     api.reportBadCheck.mockResolvedValue(detail());
     renderRoute(<RecentChecks rows={[fresh]} other="company" />);
-    await userEvent.click(screen.getByRole("button", { name: "Mark bad" }));
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open the/ })[0]);
+    await userEvent.click(await screen.findByRole("button", { name: "Mark bad" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/sent back the \$500.00 check of Persona Prueba/))
       .toBeInTheDocument();
@@ -242,7 +316,8 @@ describe("marking a check bad from its row", () => {
   it("shows the server's refusal inside the popup", async () => {
     api.reportBadCheck.mockRejectedValue(new ApiError(409, "This check is already a bad check.", {}));
     renderRoute(<RecentChecks rows={[fresh]} other="company" />);
-    await userEvent.click(screen.getByRole("button", { name: "Mark bad" }));
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open the/ })[0]);
+    await userEvent.click(await screen.findByRole("button", { name: "Mark bad" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Mark as bad check" }));
     expect(await within(dialog).findByText("This check is already a bad check.")).toBeInTheDocument();
@@ -251,6 +326,8 @@ describe("marking a check bad from its row", () => {
   it("shows a bad check on its row and opens it", async () => {
     renderRoute(<RecentChecks rows={[cashedRow]} other="company" />);
     expect(screen.getByText(/Bad check · \$325.00 left/)).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open the/ })[0]);
+    await screen.findByRole("dialog");
     expect(screen.queryByRole("button", { name: "Mark bad" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Void" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View bad check" }));
@@ -258,15 +335,18 @@ describe("marking a check bad from its row", () => {
     expect(api.useBadCheck).toHaveBeenLastCalledWith(5);
   });
 
-  it("offers no Mark bad without the manager's right", () => {
+  it("offers no Mark bad without the manager's right", async () => {
     renderRoute(<RecentChecks rows={[{ ...fresh, can_report_bad: false }]} other="company" />);
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open the/ })[0]);
+    await screen.findByRole("dialog");
     expect(screen.queryByRole("button", { name: "Mark bad" })).not.toBeInTheDocument();
   });
 
   it("is in Spanish", async () => {
     setLanguage("es");
     renderRoute(<RecentChecks rows={[fresh, { ...cashedRow, id: 41 }]} other="company" />);
-    await userEvent.click(screen.getByRole("button", { name: "Marcar rebotado" }));
+    await userEvent.click(screen.getAllByRole("button", { name: /^Abrir el cheque/ })[0]);
+    await userEvent.click(await screen.findByRole("button", { name: "Marcar rebotado" }));
     await screen.findByRole("dialog");
     expect(englishLeftovers(document.body, ["checkCashing."])).toEqual([]);
   });

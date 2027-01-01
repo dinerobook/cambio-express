@@ -8,12 +8,14 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  addBadCheckPayment, BAD_CHECK_REASONS, BAD_CHECK_STATUS_TONES,
+  addBadCheckPayment, deleteBadCheck, deleteBadCheckPayment, undoBadCheckWriteOff,
+  updateBadCheck, BAD_CHECK_REASONS, BAD_CHECK_STATUS_TONES,
   badCheckReasonLabel, badCheckStatusLabel, reportBadCheck, useBadCheck,
-  writeOffBadCheck, type BadCheckReason, type CashedCheckRow,
+  writeOffBadCheck, type BadCheckPaymentRow, type BadCheckReason, type BadCheckRow,
+  type CashedCheckRow,
 } from "../api/checkCashing";
 import {
-  Alert, Button, ConfirmDialog, DateInput, Empty, ErrorState, Field, Input,
+  Alert, Button, ConfirmDelete, ConfirmDialog, DateInput, Empty, ErrorState, Field, Input,
   KpiCard, KpiGrid, Loading, Modal, MoneyInput, Pill, SectionTitle, Select,
   useToast,
 } from "./ui";
@@ -23,12 +25,15 @@ import { formatDate, todayIso } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
 import styles from "../routes/CheckCashing.module.css";
 
-/** A manager marks a cashed check as sent back by the bank. */
+/** A manager marks a cashed check as sent back by the bank, or (with
+ *  `bad`) corrects what was typed then. */
 export function ReportBadCheckDialog({
-  check, onClose,
+  check, bad, onClose, onSaved = onClose,
 }: {
-  check: CashedCheckRow | null;
+  check: Pick<CashedCheckRow, "id" | "amount" | "customer_name"> | null;
+  bad?: BadCheckRow;
   onClose: () => void;
+  onSaved?: () => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -44,19 +49,21 @@ export function ReportBadCheckDialog({
   // A fresh form each time the dialog opens for a check.
   if (check && check.id !== shownFor) {
     setShownFor(check.id);
-    setReason("nsf"); setReturnedOn(todayIso()); setFee(0); setNote(""); setError(null);
+    setReason(bad?.reason ?? "nsf"); setReturnedOn(bad?.returned_on ?? todayIso());
+    setFee(bad?.fee ?? 0); setNote(bad?.note ?? ""); setError(null);
   }
+  if (!check && shownFor != null) setShownFor(null);
 
   async function confirm() {
     if (!check) return;
     setBusy(true); setError(null);
     try {
-      await reportBadCheck(check.id, {
-        reason, returned_on: returnedOn, fee, note: note.trim(),
-      });
+      const body = { reason, returned_on: returnedOn, fee, note: note.trim() };
+      if (bad) await updateBadCheck(bad.id, body);
+      else await reportBadCheck(check.id, body);
       await queryClient.invalidateQueries({ queryKey: ["check-cashing"] });
-      toast({ message: t("checkCashing.reportedBad"), tone: "success" });
-      onClose();
+      toast({ message: t(bad ? "checkCashing.badCheckSaved" : "checkCashing.reportedBad"), tone: "success" });
+      onSaved();
     } catch (err) {
       setError(apiErrorMessage(err, t("checkCashing.reportBadFailed")));
     } finally {
@@ -67,7 +74,7 @@ export function ReportBadCheckDialog({
   return (
     <ConfirmDialog
       open={check != null}
-      title={t("checkCashing.reportBadTitle")}
+      title={t(bad ? "checkCashing.editBadCheck" : "checkCashing.reportBadTitle")}
       message={check ? (
         <>
           <p className={styles.note}>
@@ -107,8 +114,8 @@ export function ReportBadCheckDialog({
           </div>
         </>
       ) : ""}
-      confirmLabel={t("checkCashing.reportBadConfirm")}
-      confirmTone="danger"
+      confirmLabel={t(bad ? "common.saveChanges" : "checkCashing.reportBadConfirm")}
+      confirmTone={bad ? "primary" : "danger"}
       busy={busy}
       error={error}
       onConfirm={() => void confirm()}
@@ -136,6 +143,25 @@ export function BadCheckModal({
   const [offNote, setOffNote] = useState("");
   const [offError, setOffError] = useState<string | null>(null);
   const [offBusy, setOffBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [removing, setRemoving] = useState<BadCheckPaymentRow | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["check-cashing"] });
+
+  async function undoWriteOff() {
+    if (!bad) return;
+    setUndoing(true); setPayError(null);
+    try {
+      await undoBadCheckWriteOff(bad.id);
+      await refresh();
+      toast({ message: t("checkCashing.writeOffUndone"), tone: "success" });
+    } catch (err) {
+      toast({ message: apiErrorMessage(err, t("checkCashing.saveFailed")), tone: "error" });
+    } finally {
+      setUndoing(false);
+    }
+  }
 
   function close() {
     setAmount(0); setPayNote(""); setPayError(null);
@@ -244,6 +270,14 @@ export function BadCheckModal({
                   .filter(Boolean).join(" · ")}
               </span>
             </div>
+            {p.can_delete && (
+              <Button
+                type="button" tone="ghost" size="sm" onClick={() => setRemoving(p)}
+                aria-label={t("checkCashing.removePaymentOf", { amount: fmtMoney2(p.amount) })}
+              >
+                {t("checkCashing.removePayment")}
+              </Button>
+            )}
           </div>
         ))}
 
@@ -278,10 +312,28 @@ export function BadCheckModal({
   return (
     <>
       <Modal
-        open={id != null && !writingOff} onClose={close} size="lg"
+        open={id != null && !writingOff && !editing && !deleting && !removing} onClose={close} size="lg"
         title={bad ? t("checkCashing.badCheckTitle", { name: bad.customer_name }) : t("checkCashing.badCheckPill")}
         actions={(
           <>
+            {data?.can_delete && (
+              <Button type="button" tone="danger" onClick={() => setDeleting(true)}>
+                {t("common.delete")}
+              </Button>
+            )}
+            {data?.can_edit && (
+              <Button type="button" tone="secondary" onClick={() => setEditing(true)}>
+                {t("common.edit")}
+              </Button>
+            )}
+            {data?.can_edit && bad?.status === "written_off" && (
+              <Button
+                type="button" tone="secondary" busy={undoing} disabled={undoing}
+                onClick={() => void undoWriteOff()}
+              >
+                {t("checkCashing.undoWriteOff")}
+              </Button>
+            )}
             {data?.can_write_off && (
               <Button
                 type="button" tone="danger"
@@ -298,6 +350,29 @@ export function BadCheckModal({
       >
         {body}
       </Modal>
+      <ReportBadCheckDialog
+        check={editing && bad ? { ...bad, id: bad.cashed_check_id } : null}
+        bad={bad} onClose={() => setEditing(false)}
+      />
+      <ConfirmDelete
+        item={deleting ? bad ?? null : null}
+        title={() => t("checkCashing.deleteBadTitle")}
+        message={(b) => t("checkCashing.deleteBadMessage", { name: b.customer_name })}
+        run={async (b) => { await deleteBadCheck(b.id); void refresh(); }}
+        done={() => t("checkCashing.badDeleted")}
+        failed={t("checkCashing.deleteFailed")}
+        onDone={close}
+        onClose={() => setDeleting(false)}
+      />
+      <ConfirmDelete
+        item={removing}
+        title={() => t("checkCashing.removePaymentTitle")}
+        message={(p) => t("checkCashing.removePaymentMessage", { amount: fmtMoney2(p.amount) })}
+        run={async (p) => { if (bad) { await deleteBadCheckPayment(bad.id, p.id); await refresh(); } }}
+        done={() => t("checkCashing.paymentRemoved")}
+        failed={t("checkCashing.deleteFailed")}
+        onClose={() => setRemoving(null)}
+      />
       <ConfirmDialog
         open={writingOff && bad != null}
         title={t("checkCashing.badWriteOffTitle")}

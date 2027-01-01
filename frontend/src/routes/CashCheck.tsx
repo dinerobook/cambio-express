@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
   cashCheck, createCheckCompany, createCheckCustomer, ctrFieldLabel, EMPTY_ID, idTypeLabel,
   REVIEW_LEVEL_TONES,
-  sortReviewItems, uploadCheckPicture, useCheckCompanies, useCheckCompany, useCheckCustomer,
-  useCheckCustomers, useCheckReview, useCompanyCustomers, useCompanyLookup,
+  sortReviewItems, uploadCheckPicture, useCheckCompany, useCheckCustomer,
+  useCheckReview, useCompanyCustomers, useCompanyLookup,
   type CheckCustomerIdBody, type CheckReviewItem, type ReviewLevel,
 } from "../api/checkCashing";
 import { CheckActivity } from "../components/CheckActivity";
+import { CheckPartyPicker, PickRow } from "../components/CheckPartyPicker";
 import { CtrDetailsDialog } from "../components/CtrDetails";
 import { PictureSlot, PictureView } from "../components/CheckPictures";
 import { CheckScanBar, type ReadCheck } from "../components/CheckScanBar";
@@ -465,14 +466,6 @@ function ReviewRow({
   );
 }
 
-function PickRow({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" className={styles.pickRow} onClick={onClick}>
-      {children}
-    </button>
-  );
-}
-
 function CompanyColumn({
   companyId, routing, account, lookupMissed, onPick, onPickCustomer,
 }: {
@@ -486,8 +479,6 @@ function CompanyColumn({
   const t = useT();
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
-  const settled = useDebouncedValue(q.trim());
-  const search = useCheckCompanies({ q: settled, perPage: 8 }, settled.length >= 2);
   const company = useCheckCompany(companyId ?? undefined);
   const regulars = useCompanyCustomers(companyId ?? undefined);
 
@@ -542,20 +533,7 @@ function CompanyColumn({
     <Card>
       <SectionTitle>{t("checkCashing.company")}</SectionTitle>
       {lookupMissed && <Alert tone="info">{t("checkCashing.companyNotFound")}</Alert>}
-      <Field label={t("checkCashing.findCompany")}>
-        <Input type="search" maxLength={160} value={q} onChange={(e) => setQ(e.target.value)} />
-      </Field>
-      <div className={styles.pickList}>
-        {settled.length >= 2 && search.data?.rows.map((r) => (
-          <PickRow key={r.id} onClick={() => onPick(r.id)}>
-            <span className={styles.name}>{r.name}</span>
-            <PartyStatusPill status={r.status} />
-          </PickRow>
-        ))}
-        {settled.length >= 2 && search.data?.rows.length === 0 && (
-          <p className={styles.note}>{t("checkCashing.noMatch")}</p>
-        )}
-      </div>
+      <CheckPartyPicker kind="companies" onPick={onPick} onSearch={setQ} />
       <Button type="button" tone="secondary" size="sm" onClick={() => setAdding(true)}>
         {t("checkCashing.newCompany")}
       </Button>
@@ -563,7 +541,7 @@ function CompanyColumn({
         open={adding}
         routing={routing}
         account={account}
-        initialName={q.trim()}
+        initialName={q}
         onClose={() => setAdding(false)}
         onAdded={(id) => { setAdding(false); onPick(id); }}
       />
@@ -580,8 +558,6 @@ function CustomerColumn({
   const t = useT();
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
-  const settled = useDebouncedValue(q.trim());
-  const search = useCheckCustomers({ q: settled, perPage: 8 }, settled.length >= 2);
   const customer = useCheckCustomer(customerId ?? undefined);
 
   if (customerId != null) {
@@ -643,29 +619,13 @@ function CustomerColumn({
   return (
     <Card>
       <SectionTitle>{t("checkCashing.customer")}</SectionTitle>
-      <Field label={t("checkCashing.findCustomer")}>
-        <Input type="search" maxLength={120} value={q} onChange={(e) => setQ(e.target.value)} />
-      </Field>
-      <div className={styles.pickList}>
-        {settled.length >= 2 && search.data?.rows.map((r) => (
-          <PickRow key={r.id} onClick={() => onPick(r.id)}>
-            <span className={styles.name}>{r.full_name}</span>
-            <span className={styles.statusCell}>
-              {r.id_summary && <span className={styles.mono}>{r.id_summary}</span>}
-              <PartyStatusPill status={r.status} />
-            </span>
-          </PickRow>
-        ))}
-        {settled.length >= 2 && search.data?.rows.length === 0 && (
-          <p className={styles.note}>{t("checkCashing.noMatch")}</p>
-        )}
-      </div>
+      <CheckPartyPicker kind="customers" onPick={onPick} onSearch={setQ} />
       <Button type="button" tone="secondary" size="sm" onClick={() => setAdding(true)}>
         {t("checkCashing.newCustomer")}
       </Button>
       <NewCustomerModal
         open={adding}
-        initialName={q.trim()}
+        initialName={q}
         onClose={() => setAdding(false)}
         onAdded={(id) => { setAdding(false); onPick(id); }}
       />
