@@ -230,7 +230,7 @@ export default function SuperadminStoreDrill() {
   }
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs current={data?.store.name || t("saDrill.storeN", { id: String(storeId) })} />
 
       {isLoading && <Loading />}

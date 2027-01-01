@@ -153,12 +153,12 @@ function ToastItem({
 
   // Exit-phase finalize.  Once `state === "exit"`, schedule the
   // actual queue-removal to match the CSS slide-out animation
-  // (180ms in Toast.module.css).  Pure-setTimeout source of
+  // (--ds-dur-base).  Pure-setTimeout source of
   // truth — animationend doesn't fire in jsdom (tests would
   // stall) and gets suppressed under `prefers-reduced-motion`.
   useEffect(() => {
     if (record.state !== "exit") return;
-    const timer = setTimeout(() => onFinalize(record.id), 200);
+    const timer = setTimeout(() => onFinalize(record.id), 150);
     return () => clearTimeout(timer);
   }, [record.state, record.id, onFinalize]);
 

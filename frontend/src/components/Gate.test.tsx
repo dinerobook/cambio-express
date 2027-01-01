@@ -75,7 +75,7 @@ describe("Gate", () => {
       const { unmount } = renderGuard("gate", path);
       expect(screen.getByRole("heading", { name: "This page belongs to a store" }))
         .toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Open Stores" }))
+      expect(screen.getByRole("link", { name: "Open stores" }))
         .toHaveAttribute("href", "/superadmin/stores");
       expect(screen.queryByText("Protected page")).not.toBeInTheDocument();
       unmount();

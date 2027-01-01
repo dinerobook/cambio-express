@@ -72,7 +72,7 @@ export function Pager({
                 aria-label={t("pager.rowsPerPage")}
                 value={perPage}
                 onChange={(e) => onPerPage(Number(e.target.value))}
-                style={{ width: "auto", padding: "0.3rem 0.5rem" }}
+                className="ds-input--sm"
               >
                 {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
               </Select>

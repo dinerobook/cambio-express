@@ -247,7 +247,7 @@ describe("Who the Time clock lists", () => {
     renderRoute(<TimeClock />);
     expect(await screen.findByText("Nobody is on payroll yet")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.getByRole("link", { name: "Open Employees" }))
+    expect(screen.getByRole("link", { name: "Open employees" }))
       .toHaveAttribute("href", "/employees");
   });
 });
@@ -303,7 +303,7 @@ describe("A Time clock that stands open on the counter", () => {
     }));
     renderRoute(<TimeClock />);
     expect(await screen.findByText("Nobody is on payroll yet")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Open Employees" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open employees" })).toBeNull();
   });
 });
 

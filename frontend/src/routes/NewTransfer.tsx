@@ -9,6 +9,7 @@ import { newIdempotencyKey } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { newTransferValues } from "../lib/transferForm";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { useT } from "../i18n";
 
 // New transfer at /app/transfers/new. The fields, the store's lists,
@@ -31,12 +32,13 @@ export default function NewTransfer() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell maxWidth="62rem">
-        <PageHeader title={t("transfer.newTitle")} />
+      <PageState
+        maxWidth="62rem" current={t("transfer.newTitle")} title={t("transfer.newTitle")}
+      >
         <p style={{ color: tokens.textMuted, textAlign: "center", padding: "1.5rem 0" }}>
           {t("transfer.newSignIn")}
         </p>
-      </PageShell>
+      </PageState>
     );
   }
 

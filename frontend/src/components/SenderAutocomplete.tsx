@@ -103,7 +103,9 @@ export default function SenderAutocomplete({
         />
       )}
     >
-      {isFetching && (
+      {/* Only while there is nothing to show: over the matches it came
+          and went with every letter, and the list jumped. */}
+      {isFetching && all.length === 0 && (
         <SuggestStatus>{t("transfer.searching")}</SuggestStatus>
       )}
       {!isFetching && all.length === 0 && (

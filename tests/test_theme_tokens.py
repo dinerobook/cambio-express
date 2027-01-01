@@ -14,6 +14,8 @@ reference and fails if any of them isn't declared in
 import re
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT       = Path(__file__).parent.parent
 TOKENS_CSS_PATH = REPO_ROOT / "static" / "design-tokens.css"
@@ -242,3 +244,74 @@ def test_every_static_stylesheet_is_linked():
         if f"/static/{css.name}" not in linked
     ]
     assert not orphans, f"Stylesheets no page links: {orphans}"
+
+
+# ── Text people can read ─────────────────────────────────────────
+# WCAG AA: text needs 4.5:1 on what is behind it. Green, red, amber
+# and blue are words as often as they are fills (links, buttons, tabs,
+# pills), on the page, on a card and on their own tint; the light
+# theme's green was 3.3:1 until 2027-01.
+
+_AA = 4.5
+
+
+def _palette(theme: str) -> dict[str, str]:
+    """The hex tokens of a theme: light is dark with its own on top."""
+    css = TOKENS_CSS_PATH.read_text(encoding="utf-8")
+    dark, _, light = css.partition('\n[data-theme="light"] {')
+    assert light, "no light theme block in design-tokens.css"
+    found = dict(re.findall(r"(--db-[a-z0-9-]+):\s*(#[0-9a-f]{6})\b", dark))
+    if theme == "light":
+        found |= dict(re.findall(r"(--db-[a-z0-9-]+):\s*(#[0-9a-f]{6})\b", light))
+    return found
+
+
+def _rgb(value: str) -> tuple[float, ...]:
+    return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _over(top: str, share: float, under: str) -> str:
+    mixed = (round(a * share + b * (1 - share))
+             for a, b in zip(_rgb(top), _rgb(under), strict=True))
+    return "#" + "".join(f"{c:02x}" for c in mixed)
+
+
+def _contrast(one: str, two: str) -> float:
+    def light(value: str) -> float:
+        r, g, b = (c / 255 / 12.92 if c / 255 <= 0.03928
+                   else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in _rgb(value))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    high, low = sorted((light(one), light(two)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_contrast_is_measured_the_wcag_way():
+    assert round(_contrast("#000000", "#ffffff"), 1) == 21.0
+    assert round(_contrast("#16a34a", "#ffffff"), 1) == 3.3
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+@pytest.mark.parametrize(("token", "tint"), [
+    ("--db-neon", 0.15),       # active tab, sidebar row, success pill
+    ("--db-positive", 0.08),
+    ("--db-negative", 0.08),
+    ("--db-warning", 0.08),
+    ("--db-info", 0.08),
+    ("--db-co-intermex", 0.15),  # breakdown pills
+    ("--db-co-maxi", 0.15),
+    ("--db-co-barri", 0.15),
+    ("--db-gray-7", 0.0),      # muted text
+    ("--db-gray-9", 0.0),      # text
+])
+def test_coloured_text_is_readable(theme, token, tint):
+    colours = _palette(theme)
+    for surface in ("--db-bg", "--db-bg-elevated"):
+        behind = _over(colours[token], tint, colours[surface])
+        ratio = _contrast(colours[token], behind)
+        assert ratio >= _AA, f"{theme}: {token} on {surface} is {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_the_words_on_a_green_button_are_readable(theme):
+    colours = _palette(theme)
+    assert _contrast(colours["--db-neon-ink"], colours["--db-neon"]) >= _AA

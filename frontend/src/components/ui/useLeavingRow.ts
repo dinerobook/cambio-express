@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /** As long as `.leaves` in DataTable.module.css. */
-const LEAVE_MS = 180;
+const LEAVE_MS = 150;
 
 type Key = string | number;
 interface Shown<T> { row: T; key: Key; index: number; leaves: boolean; closes: boolean }
@@ -13,7 +13,8 @@ interface State<T> {
   closing: { at: number; gap: number } | null;
 }
 
-const moves = () => typeof Element.prototype.getAnimations === "function"
+/** jsdom, and a person who asked for no movement, get none. */
+export const moves = () => typeof Element.prototype.getAnimations === "function"
   && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** Which row went: exactly one is missing, the others are where they

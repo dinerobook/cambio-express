@@ -17,9 +17,9 @@ import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
 import { leftAt } from "../lib/places";
-import {
+import { Empty,
   Alert, Button, Card, Checkbox, DateInput, ErrorState,
-  Field, FormActions, Input, KpiCard, KpiGrid, Loading, MoneyInput,
+  Field, FormActions, Input, KpiCard, KpiGrid, MoneyInput,
   PageHeader, PageShell, Section, Select, Textarea, useToast,
 } from "../components/ui";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
@@ -30,6 +30,7 @@ import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./BatchForm.module.css";
 import { formatDate, todayIso } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -169,46 +170,48 @@ export default function BatchForm() {
     }
   }
 
+  /* The batches are a tab of Reconcile, for whoever has it. */
+  const crumbs = {
+    ...(hasPermission("bank_sync", "read") && {
+      under: "/bank-transactions",
+      via: [{ label: navWord("ACH batches"), to: "/bank-transactions?tab=batches" }],
+    }),
+    current: isEdit ? t("batch.editTitle") : t("batch.newCrumb"),
+  };
+
   if (identity?.store_id == null) {
     return (
-      <PageShell maxWidth="62rem">
-        <PageHeader title={isEdit ? t("batch.editTitle") : t("batch.newTitle")} />
-        <p>{t("batch.formSignIn")}</p>
-      </PageShell>
+      <PageState
+        maxWidth="62rem" {...crumbs} title={isEdit ? t("batch.editTitle") : t("batch.newTitle")}
+      >
+        <Empty>{t("batch.formSignIn")}</Empty>
+      </PageState>
     );
   }
-
-  /* The batches are a tab of Reconcile, for whoever has it. */
-  const crumbs = (
-    <PageCrumbs
-      {...(hasPermission("bank_sync", "read") && {
-        under: "/bank-transactions",
-        via: [{ label: navWord("ACH batches"), to: "/bank-transactions?tab=batches" }],
-      })}
-      current={isEdit ? t("batch.editTitle") : t("batch.newCrumb")}
-    />
-  );
 
   // Gone also when its pull was let go in the popup: the batch
   // DineroBook made for it goes with it.
   if (isEdit && detail.isError && !pullOpen) {
     return (
-      <PageShell maxWidth="62rem">
-        {crumbs}
+      <PageState
+        maxWidth="62rem" {...crumbs} title={isEdit ? t("batch.editTitle") : t("batch.newTitle")}
+      >
         <ErrorState message={apiErrorMessage(detail.error, t("batch.serverNotFound"))}
           onRetry={() => { void detail.refetch(); }} />
-      </PageShell>
+      </PageState>
     );
   }
   if (isEdit && (detail.isLoading || !detail.data)) {
-    return <PageShell maxWidth="62rem"><Loading /></PageShell>;
+    return <PageState
+      maxWidth="62rem" {...crumbs} title={isEdit ? t("batch.editTitle") : t("batch.newTitle")}
+    />;
   }
   const pull = isEdit ? detail.data?.batch.pull ?? null : null;
 
   return (
     <PageShell maxWidth="62rem">
 
-      {crumbs}
+      <PageCrumbs {...crumbs} />
 
       <PageHeader
         title={isEdit ? t("batch.editNumber", { id: batchId }) : t("batch.newTitle")}

@@ -11,7 +11,7 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import {
   Alert, Button, Card, ConfirmDelete, ErrorState, Field,
-  Input, Loading, Modal, ModalActions, PageHeader, PageShell, PageSkeleton,
+  Input, Loading, Modal, ModalActions, PageHeader, PageShell, 
   PeriodStepper, Select, useToast,
 } from "../components/ui";
 import styles from "./AdminTimeClockSchedule.module.css";
@@ -21,6 +21,7 @@ import {
 } from "../lib/datetime";
 import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -66,21 +67,17 @@ export default function AdminTimeClockSchedule() {
 
   if (roster.isError && !roster.data) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Schedule")} />
+      <PageState title={navWord("Schedule")}>
         <ErrorState
           message={t("schedule.rosterFailed")}
           onRetry={() => { void roster.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
   if (roster.isLoading) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Schedule")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState title={navWord("Schedule")} />
     );
   }
   const people = onPayroll(roster.data?.employees ?? []);

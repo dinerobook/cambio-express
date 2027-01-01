@@ -317,7 +317,9 @@ describe("EditMonthly", () => {
 
   it("asks for a month when the URL has none", () => {
     renderPage("/monthly/edit");
-    expect(screen.getByText(/Missing year or month/)).toBeInTheDocument();
+    expect(screen.getByText("No month picked")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the monthly P&L" }))
+      .toHaveAttribute("href", "/monthly");
     // ...and no request for month 0 of year 0 goes out.
     expect(useMonthly).toHaveBeenCalledWith(undefined, undefined);
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();

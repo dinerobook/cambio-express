@@ -876,9 +876,27 @@ the same (owner, 2026-12-13; the owner picked the caret's side):
 Owner, 2027-01-01, after trying them on a page: the switch, the New
 button and the search move with a soft spring. Our own CSS, no library.
 
-- Two curves, both in `ui.css`: `--ds-ease` (up to 200 ms) for
-  everything, and `--ds-spring` with `--ds-dur-spring` (400 ms) only for
-  a small control that travels or opens. Never type a curve of your own.
+- **One set of speeds** (owner, 2027-01-01: "snappy, but also smooth",
+  and the same across the board), all in `ui.css`: what opens takes
+  `--ds-dur-slow` (220 ms), what closes `--ds-dur-base` (150 ms), a hover
+  `--ds-dur-fast` (100 ms), all on `--ds-ease`, off at once and soft to
+  stop. Only a small control that travels (switch, tabs) rides
+  `--ds-spring` for `--ds-dur-spring` (320 ms). Never type a speed or a
+  curve of your own; `consistencyGuards.test.ts` fails on one.
+- **What opens also closes.** Nothing that opened may simply vanish: a
+  Radix panel or menu has the class `ds-popover` (it unfolds from its
+  button and folds back into it); a popup, a sheet and the page search
+  have `ds-scrim` with `ref={leaves}` around `ds-rise` (`ds-sheet` from
+  the bottom). The real thing is gone at once and a picture of it
+  closes, so a save never waits for it and its words never change on
+  the way out.
+- **Solid, never see-through, while it unfolds or slides**: its words
+  and the page's run into each other. Clip it or move it; only a popup in
+  the middle of the screen fades.
+- **A press beside an open menu or panel only closes it**; it does not
+  also open the row under it (a menu does this itself; a popover over a
+  page gets `<PressCatcher>`, never Radix `modal`, which puts a
+  message's Undo out of reach).
 - **The click counts at once.** Nothing waits for a picture to finish,
   and closing is quicker than opening.
 - A colour never rides the spring (it runs past the end, into another
@@ -891,6 +909,9 @@ button and the search move with a soft spring. Our own CSS, no library.
   the finger is up, to whatever lies there by then: what opens over its
   own button opens on the click for a finger (`<AddMenu>`). The browser
   tests (`tests/smoke/`) have a phone page for it.
+- `<AddMenu items>` lies over its button, wherever the page put it: the
+  button's place in the menu is measured, so it opens out of the button
+  and closes back into it.
 - `<AddMenu items>`: "+ New" that opens into its menu, for a page with
   MORE THAN ONE thing to add (the Dashboard). One thing stays a plain
   "+ Add ..." button, and `AddMenu` turns into it when a person may add
@@ -1044,6 +1065,20 @@ needed if the kit had been checked first.
   literal, a fallback, an undeclared variable, a colour token with
   no light value, or a stylesheet under `static/` that no page
   links.
+- **Text can be read** (owner, 2027-01-01). Every accent and state
+  colour is 4.5:1 or better as text, on the page, on a card and on its
+  own tint, in both themes; `tests/test_theme_tokens.py` measures the
+  tokens, so a new colour goes in its list. No text is under `0.7rem`.
+  Buttons, fields and `<code>` take our fonts from `styles.css`.
+- **One height in a row.** A control beside a field is the default
+  button size (2.5rem); beside small buttons a `<Select>` takes
+  `className="ds-input--sm"`. Everything in the top bar is 2.25rem tall.
+  A small control gets a finger-sized area on a touch screen without
+  growing on the page (`ui.css`, `pointer: coarse`).
+- **One space between a page's blocks**, from `PageShell`; a page does
+  not pass `gap`. Only the two day books, where the whole day should
+  fit, are tighter. On a phone the buttons of a `PageHeader` start
+  under the title, at its left edge, on every page.
 - Tables: kit `<Table>`; the permission matrix uses the shared
   matrix component, not a per-route copy. **A table always fills its
   card**: it stays a real table at `width: 100%` and, when it is wider
@@ -1402,6 +1437,13 @@ fails on each rule below.
   its own address says `<PageCrumbs tab …>`: no Back to its own page), and a
   form that made a record is skipped. A day book has its own way back
   to the calendar (`back={false}`).
+- **Loading and failing.** A page that loads, could not load, or that
+  this login or link cannot open is `<PageState title=… current=…>`
+  (`components/PageState.tsx`): the page's own trail, way back, title
+  and width, over a grey outline or the kit's `<ErrorState>` /
+  `<EmptyState>`. Nothing jumps when the page arrives and nobody is
+  left on a red box with no way out (owner, 2027-01-01). Never a bare
+  `<PageShell>` around a `<Loading />`. The MSB daily book keeps its own.
 - **One name per role.** A built-in role is named by `roleLabel()`
   (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee",
   "Accountant", "Superadmin", "Staff"; there is no support role (those

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 
 import * as account from "../../api/account";
+import { getCurrentTheme } from "../../lib/theme";
 import ThemeToggle from "../ThemeToggle";
 import { Accordion, Disclosure } from "./Accordion";
 import { Button } from "./Button";
@@ -50,12 +52,17 @@ describe("small movements", () => {
 
   it("the sun and the moon change places", async () => {
     vi.spyOn(account, "updateProfile").mockResolvedValue({} as never);
-    render(<ThemeToggle />);
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["account", "profile"], { full_name: "Ana", theme_preference: "dark" });
+    render(<QueryClientProvider client={queryClient}><ThemeToggle /></QueryClientProvider>);
     const button = screen.getByRole("button");
     const before = button.dataset.shows;
     await userEvent.click(button);
     expect(button.dataset.shows).not.toBe(before);
     expect(button.querySelectorAll("svg")).toHaveLength(2);
+    // Settings → Profile reads the same choice, the rest untouched.
+    expect(queryClient.getQueryData(["account", "profile"]))
+      .toEqual({ full_name: "Ana", theme_preference: getCurrentTheme() });
     await userEvent.click(button);
     expect(button.dataset.shows).toBe(before);
   });

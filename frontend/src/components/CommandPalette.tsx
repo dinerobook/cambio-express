@@ -10,6 +10,7 @@ import { checksAvailable } from "../lib/workspace";
 import styles from "./CommandPalette.module.css";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
+import { leaves } from "./ui";
 
 /** The window event that opens the palette (the top bar's
  *  `SearchButton`); Ctrl / ⌘ K still toggles it. */
@@ -126,9 +127,9 @@ export function CommandPalette() {
   }
 
   return (
-    <div className={styles.overlay} onClick={() => setOpen(false)}>
+    <div ref={leaves} className={`${styles.overlay} ds-scrim`} onClick={() => setOpen(false)}>
       <div
-        className={`${styles.dialog}${origin ? ` ${styles.grows}` : ""}`}
+        className={`${styles.dialog} ds-rise${origin ? ` ${styles.grows}` : ""}`}
         style={origin ? {
           "--from-left": `${origin.left}px`,
           "--from-right": `${origin.right}px`,

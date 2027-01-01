@@ -80,6 +80,15 @@ describe("<FilterBar>", () => {
     expect(seen).toHaveBeenLastCalledWith({ ...NONE, q: "ana" });
   });
 
+  it("a press beside the open filters lands on nothing of the page", async () => {
+    render(<List />);
+    expect(document.querySelector(".ds-press-catcher")).toBeNull();
+    await openFilters();
+    await userEvent.click(document.querySelector(".ds-press-catcher")!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.querySelector(".ds-press-catcher")).toBeNull();
+  });
+
   it("asks the list for whole days only", async () => {
     const seen = vi.fn();
     render(<List seen={seen} />);

@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { act, renderHook } from "@testing-library/react";
+
 import {
   applyTheme,
   getCurrentTheme,
   reconcileTheme,
   THEME_CHROME_COLOR,
+  useTheme,
 } from "./theme";
 
 function themeColorMeta(): HTMLMetaElement {
@@ -23,6 +26,13 @@ describe("theme", () => {
 
   afterEach(() => {
     themeColorMeta()?.remove();
+  });
+
+  it("tells whoever shows the theme, whoever changed it", () => {
+    const { result } = renderHook(() => useTheme());
+    expect(result.current).toBe("dark");
+    act(() => { reconcileTheme("light"); });
+    expect(result.current).toBe("light");
   });
 
   it("defaults to dark when the attribute is missing or unknown", () => {

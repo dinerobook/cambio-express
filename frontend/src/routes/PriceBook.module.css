@@ -5,6 +5,6 @@
 /* UPCs read as machine identifiers — JetBrains Mono per the
    design system's money/dates/IDs rule. */
 .posCode {
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-family: var(--db-font-mono);
   font-size: 0.85rem;
 }

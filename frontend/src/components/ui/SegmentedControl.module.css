@@ -83,8 +83,8 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--ds-dur-fast, 100ms) ease,
-    color var(--ds-dur-fast, 100ms) ease;
+    background-color var(--ds-dur-fast) var(--ds-ease),
+    color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .option:hover:not(:disabled):not([aria-pressed="true"]) {

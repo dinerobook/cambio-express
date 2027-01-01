@@ -73,6 +73,14 @@ describe("report drill-down pages", () => {
     expect(await screen.findByText("25.0%")).toBeInTheDocument();
   });
 
+  it("counts the countries instead of an empty figure", async () => {
+    reports({ body: { rows: [ROW, { ...ROW, country: "Peru" }], totals: TOTALS } });
+    const { Page } = PAGES.find((p) => p.name === "ByDestinationCountry")!;
+    renderRoute(<Page />, { path: "/reports/x" });
+    await screen.findByRole("table");
+    expect(screen.getByText("Country count").parentElement).toHaveTextContent(/Country count\s*2$/);
+  });
+
   describe.each(PAGES)("$name", ({ Page }) => {
     it("renders the server's rows and KPIs for the signed-in store", async () => {
       const calls = reports({ body: { rows: [ROW], totals: TOTALS } });

@@ -76,6 +76,7 @@
 
 .nicknameInput {
   flex: 1;
+  min-width: 0;
   padding: 0.4rem 0.5rem;
   background: var(--db-surface);
   border: 1px solid var(--db-border);

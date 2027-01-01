@@ -355,16 +355,16 @@ def test_period_comparison_against_the_prior_period(client, test_store_id):
     by = _by_label(rows)
     assert len(rows) == 7
     assert by["Transfers"]["current"] == 1 and by["Transfers"]["prior"] == 1
-    assert by["Total Sent"]["current"] == pytest.approx(300.0)
-    assert by["Total Sent"]["prior"] == pytest.approx(100.0)
-    assert by["Total Sent"]["delta"] == pytest.approx(200.0)
-    assert by["Total Sent"]["pct"] == pytest.approx(200.0)
-    assert by["Fees Earned"]["current"] == pytest.approx(10.0)
-    assert by["Federal Tax"]["prior"] == pytest.approx(1.0)
-    assert by["Total Income"]["current"] == pytest.approx(100.0)  # 90 sales + 10 fees
-    assert by["Total Expenses"]["current"] == pytest.approx(40.0)
-    assert by["Net Income"]["current"] == pytest.approx(60.0)
-    assert by["Net Income"]["prior"] == pytest.approx(5.0)
+    assert by["Total sent"]["current"] == pytest.approx(300.0)
+    assert by["Total sent"]["prior"] == pytest.approx(100.0)
+    assert by["Total sent"]["delta"] == pytest.approx(200.0)
+    assert by["Total sent"]["pct"] == pytest.approx(200.0)
+    assert by["Fees earned"]["current"] == pytest.approx(10.0)
+    assert by["Federal tax"]["prior"] == pytest.approx(1.0)
+    assert by["Total income"]["current"] == pytest.approx(100.0)  # 90 sales + 10 fees
+    assert by["Total expenses"]["current"] == pytest.approx(40.0)
+    assert by["Net income"]["current"] == pytest.approx(60.0)
+    assert by["Net income"]["prior"] == pytest.approx(5.0)
     assert totals["prior_label"] == "Aug 02 – Aug 31, 2026"
 
 
@@ -374,7 +374,7 @@ def test_period_comparison_against_a_custom_window(client, test_store_id):
     rows, totals = _ok(client, test_store_id, "period-comparison",
                        compare_from="2025-09-30", compare_to="2025-09-01")
     by = _by_label(rows)
-    assert by["Total Sent"]["prior"] == pytest.approx(80.0)
+    assert by["Total sent"]["prior"] == pytest.approx(80.0)
     assert totals["prior_label"] == "Sep 01 – Sep 30, 2025"
 
 

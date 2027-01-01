@@ -270,3 +270,34 @@ def test_new_button_opens_with_a_tap(phone_page, smoke_server):
     menu.get_by_role("menuitem", name="New transfer").tap()
     phone_page.wait_for_url("**/app/transfers/new")
     _assert_healthy(phone_page)
+
+
+def test_new_menu_covers_its_button_on_a_phone(phone_page, smoke_server):
+    """It opens out of the button and closes back into it: the button's
+    place in the menu is measured (owner, 2027-01-01, it closed beside
+    it)."""
+    _login_via_form(phone_page, smoke_server, "admin@test.com", "testpass123!")
+    button = phone_page.get_by_role("button", name="New", exact=True)
+    was = button.bounding_box()
+    button.tap()
+    menu = phone_page.get_by_role("menu")
+    expect(menu).to_be_visible()
+    from_left, from_right = menu.evaluate(
+        "m => ['--from-left', '--from-right'].map((v) => parseFloat(m.style.getPropertyValue(v)))"
+    )
+    box = menu.bounding_box()
+    assert abs(box["x"] + from_left - was["x"]) <= 1
+    assert abs(box["x"] + box["width"] - from_right - was["x"] - was["width"]) <= 1
+
+
+def test_a_tap_beside_a_panel_only_closes_it(phone_page, smoke_server):
+    """It opened the card under the finger too."""
+    _login_via_form(phone_page, smoke_server, "admin@test.com", "testpass123!")
+    phone_page.get_by_test_id("notification-bell").tap()
+    panel = phone_page.get_by_role("dialog", name="Notifications")
+    expect(panel).to_be_visible()
+    was = phone_page.url
+    phone_page.touchscreen.tap(195, 780)
+    expect(panel).to_be_hidden()
+    assert phone_page.url == was
+    _assert_healthy(phone_page)

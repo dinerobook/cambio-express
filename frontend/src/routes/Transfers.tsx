@@ -20,6 +20,7 @@ import {
   SERVICES, STATUSES, isPayout, serviceLabel, statusLabel,
 } from "../lib/transferKinds";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { navWord } from "../i18n/navWords";
 import { t, tn, useT, type Translate } from "../i18n";
 
@@ -91,11 +92,9 @@ export default function Transfers() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageCrumbs />
-        <PageHeader title={navWord("Transfers")} />
+      <PageState title={navWord("Transfers")}>
         <Empty>{t("transfer.listSignIn")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 

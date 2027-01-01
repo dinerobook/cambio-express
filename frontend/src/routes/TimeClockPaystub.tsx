@@ -4,13 +4,14 @@ import { TIMECLOCK_STATUS_TONES, timeClockStatusLabel, usePaystub } from "../api
 import { useStoreInfo } from "../api/account";
 import { formatTimestamp } from "../lib/datetime";
 import {
-  Button, ErrorState, KpiCard, KpiGrid, Loading, PageShell, Pill,
+  Button, ErrorState, KpiCard, KpiGrid, PageShell, Pill,
 } from "../components/ui";
 import { apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import { fmtHours, fmtMoney2 } from "../lib/formatters";
 import styles from "./TimeClockPaystub.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { tNodes, useT } from "../i18n";
 
 // /app/admin/timeclock/paystub/:id?from=YYYY-MM-DD&to=YYYY-MM-DD
@@ -37,35 +38,37 @@ export default function TimeClockPaystub() {
     Number.isFinite(empId) ? empId : null, from, to, canView,
   );
 
+  const page = { current: t("paystub.title"), title: t("paystub.title") };
+
   if (!canView) {
     return (
-      <PageShell>
+      <PageState {...page}>
         <ErrorState message={t("payroll.adminOnly")} />
-      </PageShell>
+      </PageState>
     );
   }
 
   if (!from || !to) {
     return (
-      <PageShell>
+      <PageState {...page}>
         <ErrorState
           message={t("paystub.missingPeriod")}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
   if (isLoading) {
-    return <PageShell><Loading /></PageShell>;
+    return <PageState {...page} />;
   }
   if (isError || !data) {
     return (
-      <PageShell>
+      <PageState {...page}>
         <ErrorState
           message={apiErrorMessage(error, t("paystub.loadFailed"))}
           onRetry={() => { void refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 

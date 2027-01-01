@@ -210,7 +210,7 @@ export default function BankRules() {
   }
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs />
 
       <PageHeader

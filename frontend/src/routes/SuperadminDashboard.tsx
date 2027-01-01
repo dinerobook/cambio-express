@@ -24,7 +24,7 @@ export default function SuperadminDashboard() {
   const { data, isLoading, isError, error, refetch } = useSuperadminDashboard();
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs />
 
       <PageHeader

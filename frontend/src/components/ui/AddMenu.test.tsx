@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -61,6 +61,27 @@ describe("<AddMenu>", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Close" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("knows where the button lies in it, wherever the page put the button", async () => {
+    // A phone: the button stands left, so the menu cannot end where it
+    // does and is moved over. It opened and closed beside the button
+    // (owner's phone, 2027-01-01).
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(390);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(224);
+    const at = vi.spyOn(HTMLButtonElement.prototype, "getBoundingClientRect");
+    const placed = async (left: number, right: number) => {
+      at.mockReturnValue({ left, right } as DOMRect);
+      const { unmount } = show(ALL);
+      await userEvent.click(screen.getByRole("button", { name: "New" }));
+      const { style } = screen.getByRole("menu");
+      const where = [style.getPropertyValue("--from-left"), style.getPropertyValue("--from-right")];
+      unmount();
+      return where;
+    };
+    expect(await placed(104, 190)).toEqual(["96px", "42px"]);
+    expect(await placed(280, 366)).toEqual(["138px", "0px"]);
+    vi.restoreAllMocks();
   });
 
   it("closes from its own top row and with Escape, going nowhere", async () => {

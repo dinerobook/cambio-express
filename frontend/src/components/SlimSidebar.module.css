@@ -28,7 +28,7 @@
   width: 4.75rem;
   /* `border-box` so the explicit width includes the horizontal
      padding.  With the default content-box, total width would
-     be 4.75rem + 0.4rem + 0.4rem = 5.55rem — wider than the
+     be 4.75rem + 0.25rem + 0.25rem = 5.25rem — wider than the
      grid cell, so flex-stretched buttons paint their hover
      background past the sidebar's right border. */
   box-sizing: border-box;
@@ -37,7 +37,7 @@
      group buttons. Background + border live on `.app-sidebar`
      (styles.css) so the dark column fills the full viewport
      height regardless of group count. */
-  padding: 0 0.4rem 0.6rem;
+  padding: 0 0.25rem 0.6rem;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -66,7 +66,7 @@
   min-height: var(--db-topbar-h);
   box-sizing: border-box;
   padding: 0;
-  margin: 0 -0.4rem 0.4rem;
+  margin: 0 -0.25rem 0.4rem;
   border-bottom: 1px solid var(--db-border);
 }
 
@@ -108,7 +108,7 @@
      them looking like the button groups, no link underline. */
   text-decoration: none;
   position: relative;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease), color var(--ds-dur-fast) var(--ds-ease);
 }
 
 /* Hover only changes the background — no transform, no color
@@ -142,9 +142,9 @@
 }
 
 .groupLabel {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0;
+  letter-spacing: -0.02em;
   line-height: 1;
   text-align: center;
   /* A long single word ("Configuración", "Administración") wider
@@ -172,7 +172,7 @@
   cursor: pointer;
   text-decoration: none;
   margin-top: auto;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease), color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .supportBtn:hover {
@@ -235,7 +235,8 @@
   gap: 0.6rem;
   padding: 0.9rem 0.55rem;
   overflow-y: auto;
-  animation: db-flyout-in 160ms ease-out;
+  --ds-come: translateX(-12px);
+  --ds-go: translateX(-12px);
 }
 
 .flyoutHeader {
@@ -249,7 +250,7 @@
   text-decoration: none;
   padding: 0.3rem 0.4rem 0.55rem;
   border-bottom: 1px solid var(--db-border);
-  transition: color var(--ds-dur-base, 150ms) var(--ds-ease, ease);
+  transition: color var(--ds-dur-base) var(--ds-ease);
 }
 
 .flyoutHeaderTitle {
@@ -265,7 +266,7 @@
   display: inline-flex;
   align-items: center;
   color: var(--db-text-muted);
-  transition: color var(--ds-dur-base, 150ms) var(--ds-ease, ease);
+  transition: color var(--ds-dur-base) var(--ds-ease);
 }
 
 .flyoutHeader:hover,
@@ -312,7 +313,7 @@
   font-size: 0.85rem;
   font-weight: 500;
   line-height: 1.2;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease), color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .itemRow:hover {
@@ -342,11 +343,6 @@
   width: 1.25rem;
   height: 1.25rem;
   flex-shrink: 0;
-}
-
-@keyframes db-flyout-in {
-  from { transform: translateX(-12px); opacity: 0; }
-  to   { transform: translateX(0);     opacity: 1; }
 }
 
 /* ── Mobile drawer ─────────────────────────────────────

@@ -6,11 +6,12 @@ import {
 } from "../api/developer";
 import {
   Alert, AppLink, ButtonLink, Card, CopyButton, ErrorState, KpiCard, KpiGrid,
-  Loading, PageHeader, PageShell, Pill, Section, tokens,
+  PageHeader, PageShell, Pill, Section, tokens,
 } from "../components/ui";
 import { DevImportPill } from "../components/DevImportPill";
 import { DevRepeatPill } from "../components/DevRepeatPill";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { XmlLines } from "../components/XmlLines";
 import { homePathFor } from "../lib/home";
 import { getCurrentIdentity } from "../lib/auth";
@@ -41,21 +42,17 @@ export default function DeveloperFile() {
   }
   if (!session.data || query.isLoading) {
     return (
-      <PageShell maxWidth="76rem">
-        <PageCrumbs />
-        <Loading />
-      </PageShell>
+      <PageState maxWidth="76rem" current={t("dev.colFile")} title={t("dev.colFile")} />
     );
   }
   if (query.isError || !query.data) {
     return (
-      <PageShell maxWidth="76rem">
-        <PageCrumbs />
+      <PageState maxWidth="76rem" current={t("dev.colFile")} title={t("dev.colFile")}>
         <ErrorState
           message={t("dev.loadFileFailed")}
           onRetry={() => { void query.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 

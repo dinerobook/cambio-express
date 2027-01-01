@@ -12,10 +12,11 @@ import { fmtMoney, fmtMoney2 } from "../lib/formatters";
 import { tn, useT, type MessageKey, type Translate } from "../i18n";
 import {
   Alert, AppLink, Button, Card, Empty, ErrorState, PageHeader,
-  PageShell, PageSkeleton, Pill,
+  PageShell, Pill,
 } from "../components/ui";
 import styles from "./Subscribe.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 
 // Plan picker at /app/subscribe.  Two flows:
 //
@@ -104,19 +105,19 @@ export default function Subscribe() {
 
   if (identity == null) {
     return (
-      <PageShell maxWidth="62rem">
-        <PageHeader title={t("subscribe.title")} />
+      <PageState
+        maxWidth="62rem" under="/settings" current={t("subscribe.title")} title={t("subscribe.title")}
+      >
         <Empty>{t("subscribe.signInFirst")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
   if (summaryQuery.isLoading || pricing.isLoading) {
     return (
-      <PageShell maxWidth="62rem">
-        <PageHeader title={t("subscribe.choosePlan")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState
+        maxWidth="62rem" under="/settings" current={t("subscribe.title")} title={t("subscribe.choosePlan")}
+      />
     );
   }
 

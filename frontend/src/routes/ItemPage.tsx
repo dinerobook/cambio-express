@@ -20,6 +20,7 @@ import { ItemForm } from "../components/ItemForm";
 import { ItemPurchases } from "../components/ItemPurchases";
 import { ItemStockCard } from "../components/ItemStockCard";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { ScanBox, ScanNotice } from "../components/ScanBox";
 import {
   Button, Card, DataTable, ErrorState, FormActions, PageHeader, PageShell,
@@ -50,13 +51,12 @@ export default function ItemPage() {
   if (!item.data) {
     if (!item.isError) return <PageSkeleton />;
     return (
-      <PageShell>
-        <PageCrumbs current={t("item.title")} />
+      <PageState current={t("item.title")} title={t("item.title")}>
         <ErrorState
           message={apiErrorMessage(item.error, t("item.loadFailed"))}
           onRetry={() => { void item.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
   // A later refresh that failed takes no half-typed item away.

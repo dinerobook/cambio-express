@@ -302,7 +302,7 @@ export default function RoleEdit() {
     || (needsBuiltin && builtin.isError);
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs current={title} />
       <PageHeader title={title} />
 

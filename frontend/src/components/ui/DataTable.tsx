@@ -21,7 +21,7 @@ import { Table } from "./Table";
 import { TableStates } from "./TableStates";
 import { useToast } from "./Toast";
 import { tdStyle, thStyle } from "./tokens";
-import { useLeavingRow } from "./useLeavingRow";
+import { moves, useLeavingRow } from "./useLeavingRow";
 import styles from "./DataTable.module.css";
 
 /** One column of a ``<DataTable>``. ``render`` draws the cell;
@@ -193,11 +193,16 @@ export function DataTable<T, K extends string = string>({
   const list = rows ?? NO_ROWS as T[];
   const { shown, gap, leavingRow } = useLeavingRow(list, rowKey);
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string | number>>(() => new Set());
-  const toggleKey = (k: string | number) => setOpenKeys((cur) => {
-    const next = new Set(cur);
-    if (next.has(k)) next.delete(k); else next.add(k);
-    return next;
-  });
+  // The panel just closed: drawn until it has folded away.
+  const [folds, setFolds] = useState<string | number | null>(null);
+  const toggleKey = (k: string | number) => {
+    setFolds(openKeys.has(k) && moves() ? k : null);
+    setOpenKeys((cur) => {
+      const next = new Set(cur);
+      if (next.has(k)) next.delete(k); else next.add(k);
+      return next;
+    });
+  };
   // Back from a record: its row is brought into view and marked for a
   // moment (lib/places.ts), once, when the rows are first here.
   const [marked, setMarked] = useState<string | null>(null);
@@ -309,7 +314,8 @@ export function DataTable<T, K extends string = string>({
                 open();
               }
             };
-            const panel = isOpen ? expandable.render(row) : null;
+            const folding = expandable != null && !leaves && !isOpen && folds === key;
+            const panel = isOpen || folding ? expandable.render(row) : null;
             const rowClasses = [
               clickable || togglesOnClick ? styles.clickable : "",
               isOpen ? styles.openRow : "",
@@ -364,9 +370,22 @@ export function DataTable<T, K extends string = string>({
                   </td>
                 ))}
               </tr>
-              {isOpen && (
-                <tr className={closes ? `${styles.panelRow} ${styles.closes}` : styles.panelRow}>
-                  <td colSpan={columns.length + 1} className={styles.panel}>{panel}</td>
+              {(isOpen || folding) && (
+                <tr
+                  className={closes ? `${styles.panelRow} ${styles.closes}` : styles.panelRow}
+                  inert={folding || undefined}
+                  aria-hidden={folding || undefined}
+                >
+                  <td colSpan={columns.length + 1} className={styles.panel}>
+                    <div
+                      className={folding ? `${styles.panelBody} ${styles.folds}` : styles.panelBody}
+                      onAnimationEnd={folding ? (e) => {
+                        if (e.target === e.currentTarget) setFolds(null);
+                      } : undefined}
+                    >
+                      {panel}
+                    </div>
+                  </td>
                 </tr>
               )}
               </Fragment>

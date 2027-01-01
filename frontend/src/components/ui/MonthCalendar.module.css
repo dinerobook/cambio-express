@@ -31,7 +31,7 @@
 }
 
 .weekHeaderCell {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--db-text-muted);
@@ -79,7 +79,7 @@
      total must never paint past the cell border. */
   container-type: inline-size;
   overflow: hidden;
-  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease), border-color var(--ds-dur-fast) var(--ds-ease), transform var(--ds-dur-fast) var(--ds-ease);
 }
 
 @media (min-width: 36rem) {

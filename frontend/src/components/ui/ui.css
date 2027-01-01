@@ -13,23 +13,24 @@
  * Duration scale (kept tight, see frontend/CLAUDE.md "Motion"):
  *   --ds-dur-fast: 100ms  — cell hover, focus glow
  *   --ds-dur-base: 150ms  — buttons, cards, links
- *   --ds-dur-slow: 200ms  — page entry, modal fade-scale
- *   --ds-dur-spring: 400ms — with --ds-spring, a small control that
- *                     moves and settles (switch, add menu, search).
+ *   --ds-dur-slow: 220ms  — what opens: a menu, a popup, a section
+ *                     (it closes in --ds-dur-base)
+ *   --ds-dur-spring: 320ms — with --ds-spring, a small control that
+ *                     moves and settles (switch, tabs).
  *                     The click counts at once; only the picture is
  *                     still moving.
  *
  * Easing:
- *   --ds-ease:        ease-out
+ *   --ds-ease:        off at once, then a soft stop
  *   --ds-spring:      goes a little past the end and settles
  */
 
 :root {
   --ds-dur-fast:   100ms;
   --ds-dur-base:   150ms;
-  --ds-dur-slow:   200ms;
-  --ds-dur-spring: 400ms;
-  --ds-ease:        cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-dur-slow:   220ms;
+  --ds-dur-spring: 320ms;
+  --ds-ease:        cubic-bezier(0.25, 0.7, 0.2, 1);
   --ds-spring:      linear(0, .36 13%, .78 27%, 1.02 40%, 1.09 50%, 1.06 62%, 1 78%, .99 88%, 1);
 }
 
@@ -164,8 +165,16 @@
   .ds-btn--sm {
     min-height: 2.5rem !important;
   }
-  .ds-btn[class*="ds-iconbtn--"] {
+  .ds-input.ds-input--sm { min-height: 2.5rem; }
+  .ds-btn[class*="ds-iconbtn--"],
+  .ds-btn--ghost {
     position: relative;
+  }
+  /* A button that is only words, on a line of text. */
+  .ds-btn--ghost::after {
+    content: "";
+    position: absolute;
+    inset: -0.65rem -0.25rem;
   }
   .ds-btn[class*="ds-iconbtn--"]::after {
     content: "";
@@ -215,6 +224,13 @@
     border-color var(--ds-dur-base) var(--ds-ease),
     box-shadow var(--ds-dur-base) var(--ds-ease),
     background var(--ds-dur-base) var(--ds-ease);
+}
+
+/* As tall as a small button, for a box in a row of them. */
+.ds-input.ds-input--sm {
+  width: auto !important;
+  min-height: 2rem;
+  padding-block: 0.3rem;
 }
 
 .ds-input::placeholder {
@@ -367,7 +383,7 @@
 
 /* Found missing on Save (Field.tsx): its box gives one small nudge. */
 .ds-field[data-nudge] .ds-field__main > :not(.ds-field__label) {
-  animation: ds-nudge 340ms var(--ds-ease);
+  animation: ds-nudge var(--ds-dur-spring) linear;
 }
 
 @keyframes ds-nudge {
@@ -888,17 +904,77 @@
   transition: color var(--ds-dur-base) var(--ds-ease);
 }
 
-/* ── Popovers / dropdowns: fade-scale in ───────────────────── */
+/* ── What opens, and how it closes again ─────────────────────
+ *
+ * Every menu, panel, popup and sheet moves by these, so they all have
+ * one speed: in --ds-dur-slow, out --ds-dur-base. Nothing that opens
+ * may simply vanish, and nothing on its way out catches a press. */
 
-@keyframes ds-popover-in {
-  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
-  to   { opacity: 1; transform: translateY(0)    scale(1);    }
+/* A panel under its button (Radix popovers and menus): it unfolds from
+ * the button's edge, and back into it. It is solid all the way: seen
+ * through, its words and the page's run into each other. Radix keeps it
+ * until the closing one is done. */
+.ds-popover[data-state="open"] { animation: ds-unfold var(--ds-dur-slow) var(--ds-ease); }
+
+.ds-popover[data-state="closed"] {
+  pointer-events: none;
+  animation: ds-fold var(--ds-dur-base) var(--ds-ease) forwards;
 }
 
-.ds-popover {
-  animation: ds-popover-in var(--ds-dur-base) var(--ds-ease) both;
-  transform-origin: top center;
+/* Opened upwards, where there is no room below. */
+.ds-popover[data-side="top"] { --ds-from: inset(100% 0 0 0); --ds-lift: 8px; }
+
+@keyframes ds-unfold {
+  from { clip-path: var(--ds-from, inset(0 0 100% 0)); transform: translateY(var(--ds-lift, -8px)); }
+  to { clip-path: inset(-4rem); transform: none; }
 }
+
+@keyframes ds-fold {
+  from { clip-path: inset(0); }
+  to { clip-path: var(--ds-from, inset(0 0 100% 0)); transform: translateY(var(--ds-lift, -8px)); }
+}
+
+/* <PressCatcher>: over the page, under the panels (200) and the messages. */
+.ds-press-catcher { position: fixed; inset: 0; z-index: 150; }
+
+/* The veil behind a popup, with the popup in it. It has `ref={leaves}`
+ * (overlay.ts), which leaves the picture that closes. */
+.ds-scrim { animation: ds-veil var(--ds-dur-slow) var(--ds-ease); }
+
+/* Its colour, not its opacity: that would fade the popup in it too. */
+@keyframes ds-veil { from { background-color: transparent; } }
+
+.ds-rise { animation: ds-rise var(--ds-dur-slow) var(--ds-ease); }
+
+/* Anchored to the bottom edge: all the way up, all the way down. */
+.ds-sheet { --ds-far: 1; --ds-come: translateY(100%); --ds-go: translateY(100%); }
+
+@keyframes ds-rise { from { opacity: var(--ds-far, 0); transform: var(--ds-come, translateY(8px) scale(0.98)); } }
+
+[data-leaves],
+[data-leaves] * { pointer-events: none !important; }
+
+/* Inside the picture nothing starts over. */
+[data-leaves] *:not(.ds-rise) { animation: none !important; transition: none !important; }
+
+[data-leaves].ds-scrim { animation: ds-unveil var(--ds-dur-base) var(--ds-ease) forwards; }
+
+[data-leaves] > .ds-rise,
+[data-leaves].ds-rise { animation: ds-sink var(--ds-dur-base) var(--ds-ease) forwards; }
+
+@keyframes ds-fade-out { to { opacity: 0; } }
+
+@keyframes ds-unveil { to { background-color: transparent; } }
+
+@keyframes ds-sink { to { opacity: var(--ds-far, 0); transform: var(--ds-go, translateY(8px) scale(0.98)); } }
+
+/* The words of an (i) or an icon. */
+.ds-tip { animation: ds-tip var(--ds-dur-base) var(--ds-ease); }
+.ds-tip[data-side="bottom"] { --ds-lift: -4px; }
+
+.ds-tip[data-state="closed"] { animation: ds-fade-out var(--ds-dur-fast) var(--ds-ease) forwards; }
+
+@keyframes ds-tip { from { opacity: 0; transform: translateY(var(--ds-lift, 4px)); } }
 
 /* ── Fallback motion baseline ──────────────────────────────────
  *
@@ -1034,7 +1110,7 @@ textarea:not(.ds-input):focus-visible {
   line-height: 1.35;
   color: var(--ds-series);
   background: color-mix(in srgb, var(--ds-series) 15%, transparent);
-  transition: opacity var(--ds-dur-base, 160ms) var(--ds-ease, ease);
+  transition: opacity var(--ds-dur-base) var(--ds-ease);
 }
 
 .ds-breakdown__pill[data-series="2"] { --ds-series: var(--db-series-2); }
@@ -1052,7 +1128,7 @@ textarea:not(.ds-input):focus-visible {
 .ds-breakdown__amount {
   white-space: nowrap;
   font-family: var(--db-font-mono);
-  font-size: 0.69rem;
+  font-size: 0.7rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
