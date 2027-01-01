@@ -5,8 +5,11 @@ import { fontSize, space, tokens } from "./tokens";
 
 /** Section header — h2 in the display font. Used standalone or
  *  inside ``<Section>``. */
-export function SectionTitle({ children, tip }: {
+export function SectionTitle({ children, tip, quiet = false }: {
   children: ReactNode;
+  /** Small and muted: over a figure that says more than the title
+   *  does (a Dashboard card). */
+  quiet?: boolean;
   /** The explanation, behind the (i) after the title. */
   tip?: string;
 }) {
@@ -17,9 +20,10 @@ export function SectionTitle({ children, tip }: {
     <h2
       className="ds-section-title"
       style={{
-        fontFamily: tokens.fontDisplay,
-        fontSize: fontSize.lg,
-        fontWeight: 600,
+        fontFamily: quiet ? tokens.fontBody : tokens.fontDisplay,
+        fontSize: quiet ? fontSize.base : fontSize.lg,
+        fontWeight: quiet ? 500 : 600,
+        color: quiet ? tokens.textMuted : undefined,
         // margin lives in the class (ui.css) so the in-card spacing
         // rule can add to it; an inline margin would beat it.
       }}

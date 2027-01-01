@@ -1,0 +1,116 @@
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  flex: 1 1 auto;
+}
+
+.ring {
+  position: relative;
+  width: 100%;
+  max-width: 16.5rem;
+  margin: auto;
+}
+
+.ring svg {
+  display: block;
+  width: 100%;
+}
+
+.ring path { fill: var(--db-ring-other); fill-rule: evenodd; }
+.ring path[data-series="1"] { fill: var(--db-ring-1); }
+.ring path[data-series="2"] { fill: var(--db-ring-2); }
+.ring path[data-series="3"] { fill: var(--db-ring-3); }
+.ring path[data-series="4"] { fill: var(--db-ring-4); }
+.ring path[data-series="5"] { fill: var(--db-ring-5); }
+
+/* The wall under the top face: the same colours, in the shade. */
+.sides {
+  filter: brightness(0.66);
+}
+
+.ring .face {
+  transition: opacity var(--ds-dur-base) var(--ds-ease);
+}
+
+.ring .face[data-dim] {
+  opacity: 0.35;
+}
+
+/* In the hole of the ring, which sits above the middle of the picture. */
+.middle {
+  position: absolute;
+  top: 50%;
+  left: 27%;
+  right: 27%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  pointer-events: none;
+}
+
+.middle span {
+  overflow: hidden;
+  color: var(--db-text-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.middle strong {
+  font-family: var(--db-font-display);
+  font-size: 1.3rem;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 -0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+  transition: background var(--ds-dur-base) var(--ds-ease);
+}
+
+.legend li[data-lit] {
+  background: var(--db-fill-subtle);
+}
+
+.dot {
+  flex: none;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 0.2rem;
+  background: var(--db-ring-other);
+}
+
+.dot[data-series="1"] { background: var(--db-ring-1); }
+.dot[data-series="2"] { background: var(--db-ring-2); }
+.dot[data-series="3"] { background: var(--db-ring-3); }
+.dot[data-series="4"] { background: var(--db-ring-4); }
+.dot[data-series="5"] { background: var(--db-ring-5); }
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.share {
+  flex: none;
+  width: 2.75rem;
+  color: var(--db-text-muted);
+  text-align: right;
+}

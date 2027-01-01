@@ -4498,6 +4498,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Dashboard Cards
+         * @description A person's own choice of cards, on their own login only. It says
+         *     what to draw; what may be seen stays with each card's box.
+         */
+        put: operations["save_dashboard_cards_dashboard_cards_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/profit-months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard Profit Months
+         * @description The finished months for the bars of a profit card. Asked only by
+         *     a page that shows the card: each month is a whole P&L. The same box
+         *     and module as the card itself.
+         */
+        get: operations["dashboard_profit_months_dashboard_profit_months_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/summary": {
         parameters: {
             query?: never;
@@ -13542,6 +13585,17 @@ export interface components {
             /** Variance */
             variance: number;
         };
+        /**
+         * DashboardCards
+         * @description What a person changed on the standard Dashboard: the cards they
+         *     added and the ones they took off. Both empty: the standard one.
+         */
+        DashboardCards: {
+            /** Hide */
+            hide: ("transfers" | "companies" | "sales" | "todo" | "profit" | "retail_profit" | "store_sales" | "register" | "purchases" | "clocked_in" | "bank" | "hourly_sales" | "departments" | "receipts" | "recent_transfers" | "recent_batches" | "today_transfers")[];
+            /** Show */
+            show: ("transfers" | "companies" | "sales" | "todo" | "profit" | "retail_profit" | "store_sales" | "register" | "purchases" | "clocked_in" | "bank" | "hourly_sales" | "departments" | "receipts" | "recent_transfers" | "recent_batches" | "today_transfers")[];
+        };
         /** DashboardKpis */
         DashboardKpis: {
             /** Pending Ach */
@@ -13576,6 +13630,7 @@ export interface components {
         };
         /** DashboardSummaryResponse */
         DashboardSummaryResponse: {
+            cards: components["schemas"]["DashboardCards"];
             /** Clocked In */
             clocked_in: components["schemas"]["ClockedInRow"][] | null;
             /** Company Stats */
@@ -13597,12 +13652,16 @@ export interface components {
             store_sales: components["schemas"]["DaySales"] | null;
             /** Stripe Accounts */
             stripe_accounts: components["schemas"]["DashboardBankAccount"][] | null;
+            /** To Reconcile */
+            to_reconcile: number | null;
             /** Today */
             today: string;
             /** Today Transfers */
             today_transfers: components["schemas"]["TodayTransferRow"][] | null;
             top_departments: components["schemas"]["TopDepartments"] | null;
             totals: components["schemas"]["TodayTransferTotals"] | null;
+            /** Transfer Days */
+            transfer_days: components["schemas"]["TransferDay"][] | null;
             transfers_rollup: components["schemas"]["TransfersRollup"] | null;
             /**
              * View
@@ -18789,6 +18848,20 @@ export interface components {
             /** Timezone */
             timezone?: string | null;
         };
+        /** ProfitMonth */
+        ProfitMonth: {
+            /** Month */
+            month: number;
+            /** Net Profit */
+            net_profit: number | null;
+            /** Year */
+            year: number;
+        };
+        /** ProfitMonthsResponse */
+        ProfitMonthsResponse: {
+            /** Months */
+            months: components["schemas"]["ProfitMonth"][];
+        };
         /**
          * ProfitOwnerShare
          * @description One owner of the store and their share of the profit.
@@ -23712,6 +23785,20 @@ export interface components {
              * @default 0
              */
             payouts: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * TransferDay
+         * @description One day's sends with one company; none sent, no row.
+         */
+        TransferDay: {
+            /** Company */
+            company: string;
+            /** Count */
+            count: number;
+            /** Date */
+            date: string;
             /** Total */
             total: number;
         };
@@ -33570,6 +33657,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DailyReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_dashboard_cards_dashboard_cards_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardCards"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardCards"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dashboard_profit_months_dashboard_profit_months_get: {
+        parameters: {
+            query: {
+                statement: "monthly" | "retail";
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfitMonthsResponse"];
                 };
             };
             /** @description Validation Error */

@@ -1252,6 +1252,7 @@ def export_my_data_route(
         "timezone": getattr(user, "timezone", "") or "",
         "theme_preference": getattr(user, "theme_preference", "") or "",
         "language": getattr(user, "language", "") or "",
+        "dashboard_cards": getattr(user, "dashboard_cards", "") or "",
         "is_active": bool(user.is_active),
         "created_at": _iso(getattr(user, "created_at", None)),
         "last_login_at": _iso(getattr(user, "last_login_at", None)),

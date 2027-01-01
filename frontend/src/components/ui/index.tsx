@@ -129,4 +129,5 @@ export {
 export { leaves } from "./overlay";
 export { searchRows, SHORT_LIST } from "./wholeList";
 /* eslint-enable react-refresh/only-export-components */
+export { PanelButton } from "./PanelButton";
 export { PressCatcher } from "./PressCatcher";

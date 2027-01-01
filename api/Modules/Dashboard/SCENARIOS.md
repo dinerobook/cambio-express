@@ -21,22 +21,39 @@ giving someone transfers to type never gives them the month's money.
 
 | Card | Shown with | Store has |
 |---|---|---|
-| Monthly P&L (first) | `monthly` View | Money services |
-| Retail P&L (beside it; first at a store without money services) | `retail_pl` View | Day close |
-| Sales today, yesterday, this month, 14 days, by hour, By period, Top departments, Latest receipts | numbers + `day_close` View | Day close |
+| Monthly P&L, with its finished months | `monthly` View | Money services |
+| Retail P&L, with its finished months | `retail_pl` View | Day close |
+| Sales (today, yesterday, this month, 14 days), Hourly sales, Top departments, Latest receipts | numbers + `day_close` View | Day close |
 | Store sales on the last day | `day_close` View, for someone without numbers | Day close |
 | Receipts, Total rung, Voided transactions, Refunds, Fuel | `day_close` View | Day close |
-| Purchases, and its column of By period | `purchases` View | Price book |
+| Purchases | `purchases` View | Price book |
 | Clocked in now, and who | numbers + `time_clock` View | – |
 | Bank accounts | `bank_sync` View | Bank sync |
-| Total transfers, by company, Recent transfers, its column of By period | numbers + `transfers` View | Money services |
-| Today's transfers, the count | `transfers` View | Money services |
+| Transfers by day, By company, Recent transfers | numbers + `transfers` View | Money services |
 | Today's transfers, the list and its totals | my day + `transfers` View | Money services |
-| Unreconciled ACH, Recent ACH batches | `batches` View | Money services |
-| Today's MSB daily book | numbers + `daily_book` View | Money services |
+| Recent ACH batches | `batches` View | Money services |
+| To do: bank rows to reconcile | `bank_sync` Edit | Bank sync |
+| To do: ACH batches to reconcile | `batches` View | Money services |
+| To do: today's MSB daily book | numbers + `daily_book` View, and may open its page | Money services |
+| To do: purchase invoices to pay | `purchases` View | Price book |
 
 `CARDS` in `tests/Modules/Dashboard/test_one_dashboard.py` is this
 table; a new card joins both.
+
+## Which of them are on the page
+
+Everybody starts with the standard cards (owner, 2027-01-01): Transfers,
+By company, Sales once there are some, To do, and the P&L cards. The
+rest wait in **Customize**, where each person turns any card of theirs on
+or off for themselves. Someone without the store's numbers, or with none
+of those big cards, has few cards, so all of them are standard. An empty
+Retail P&L beside a Monthly one is not. The rules are `cardsOf`
+(`frontend/src/components/dashboard/cards.tsx`).
+
+Only what differs from the standard is kept, as a few words on the
+person's own login (`dashboard_cards`; empty = standard). It says what to
+draw and never what may be seen. No resizing and no order of one's own
+(owner, 2027-01-01: "that will just complicate things").
 
 ## Who sees what on the Dashboard
 
@@ -54,6 +71,14 @@ table; a new card joins both.
 | 10 | Numbers, but not transfers (or batches, or the MSB daily book) | no "0 transfers", no "All clear", no "Pending": those cards are not there (before: false zeros) | `Dashboard.one: shows no zero for a card that is not theirs` |
 | 11 | ACH batches without transfers | the batches cards (before: hidden with transfers) | `test_each_box_shows_its_own_cards` |
 | 12 | A box that opens a card's figure but not the page its link leads to | the card, without the link | `Dashboard.plTile: hides links the person cannot open` |
+
+| 12a | Someone who changed nothing | the standard cards, nothing stored | `test_back_to_standard_stores_nothing`, `Dashboard.customize: starts everybody on the same four cards` |
+| 12b | Someone without the store's numbers | every card they have, as before | `Dashboard.customize: keeps every card of someone without the store's numbers` |
+| 12c | A card turned on or off | at once, on their own login only, still there next time | `test_a_person_changes_their_own_dashboard_only`, `Dashboard.customize: adds a card, takes one off and goes back, saving only what differs` |
+| 12d | A card chosen without its box (a box taken away later) | no figure from the server, and it is not offered | `test_choosing_a_card_opens_nothing`, `Dashboard.customize: offers only the cards the server sent` |
+| 12e | The save is refused (a trial that ended) | the card goes back, and the reason is said | `Dashboard.customize: puts the card back when the save is refused, and says why` |
+| 12f | Every card turned off | the page says so and points to Customize | `Dashboard.customize: says how to get cards back when every one is off` |
+| 12g | The past months of a profit card | the same box and module as the card; a month with nothing entered is empty, not zero | `test_past_months_need_the_statements_own_box_and_module`, `test_past_months_are_the_monthly_pls_own` |
 
 ## The store's modules
 

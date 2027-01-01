@@ -36,6 +36,7 @@ CARDS: dict[str, tuple[str | None, set[str]]] = {
     "clocked_in": (None, {NUMBERS, "time_clock"}),
     "stripe_accounts": (None, {"bank_sync"}),
     "transfers_rollup": (MSB, {NUMBERS, "transfers"}),
+    "transfer_days": (MSB, {NUMBERS, "transfers"}),
     "company_stats": (MSB, {NUMBERS, "transfers"}),
     "recent_transfers": (MSB, {NUMBERS, "transfers"}),
     "kpis.total_transfers": (MSB, {NUMBERS, "transfers"}),
@@ -48,7 +49,8 @@ CARDS: dict[str, tuple[str | None, set[str]]] = {
 }
 BOXES = sorted(set().union(*(boxes for _, boxes in CARDS.values())) - {MY_DAY, NUMBERS})
 # Not a card: what the payload says about itself.
-NOT_CARDS = {"view", "today", "modules", "kpis"}
+# ``to_reconcile`` asks for more than View (``test_cards_and_charts``).
+NOT_CARDS = {"view", "today", "modules", "kpis", "cards", "to_reconcile"}
 
 
 def _expected(boxes: set[str], modules: set[str]) -> set[str]:

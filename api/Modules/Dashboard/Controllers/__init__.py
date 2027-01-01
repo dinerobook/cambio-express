@@ -1,8 +1,10 @@
 """Dashboard module — Controllers (FastAPI router).
 
-Mounts at `/api/v2/dashboard/*`. Single read-only endpoint:
+Mounts at `/api/v2/dashboard/*`:
 
-    GET /dashboard/summary  → the store's Dashboard
+    GET /dashboard/summary        → the store's Dashboard
+    GET /dashboard/profit-months  → the past months of a profit card
+    PUT /dashboard/cards          → the person's own choice of cards
 
 One Dashboard for everybody (owner, 2026-12-30: "jis k pass role k
 ander permission hongi usko dikhenga ... subka dashboard same"). Either
@@ -22,8 +24,13 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import local_today
 from api.Core.Database import get_db
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.Dashboard.Requests import DashboardSummaryResponse
-from typing import Any
+from api.Modules.Dashboard.Requests import (
+    DashboardCards, DashboardSummaryResponse, ProfitMonthsResponse,
+)
+from api.Modules.Dashboard.Services.cards import read_cards, save_cards
+from api.Modules.Dashboard.Services.profit_months import profit_months
+from api.Modules.Dashboard.Services.transfers import rollup, transfer_days
+from typing import Any, Literal
 
 
 router = APIRouter()
@@ -307,52 +314,6 @@ def _sales_block(
     }
 
 
-def _transfers_rollup(
-    db: Session, store_id: int, today: date,
-) -> dict[str, float]:
-    """Money-transfer volume over the same windows the sales and
-    purchase blocks use, so the period table can put all three
-    side by side.
-
-    Cancelled and rejected transfers are excluded through the
-    shared ``EXCLUDED_TRANSFER_STATUSES`` list rather than a literal
-    here — money that never moved does not belong in a volume
-    figure, and the spelling of "cancelled" is exactly the thing
-    that has gone wrong before.
-    """
-    from datetime import timedelta
-
-    from sqlalchemy import func
-
-    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
-    from api.Modules.Transfers.Models import Transfer
-
-    def _sum_since(start: date) -> float:
-        # send_amount is a DollarView property, not a column —
-        # SQL has to sum the cents column (P0-3 convention).
-        cents = (
-            db.query(func.coalesce(
-                func.sum(Transfer.send_amount_cents), 0,
-            ))
-            .filter(
-                Transfer.store_id == store_id,
-                Transfer.send_date >= start,
-                Transfer.send_date <= today,
-                Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
-                Transfer.is_send,  # a payout is cash out, not volume
-            )
-            .scalar()
-        )
-        return float(cents or 0) / 100.0
-
-    return {
-        "today": _sum_since(today),
-        "d7": _sum_since(today - timedelta(days=6)),
-        "d15": _sum_since(today - timedelta(days=14)),
-        "d30": _sum_since(today - timedelta(days=29)),
-    }
-
-
 def _hourly_block(db: Session, store_id: int) -> dict[str, Any] | None:
     """Hourly-sales chart data (G-3): the two most recent business
     days with hour buckets — "current" is live for an in-progress
@@ -508,8 +469,8 @@ def _to_reconcile(db: Session, store: Any, claims: dict[str, Any]) -> int | None
 
 
 def _pl_cards(
-    db: Session, store: Any, claims: dict[str, Any], today: date,
-    *, monthly: bool, retail: bool,
+    db: Session, store: Any, today: date,
+    *, monthly: bool, retail: bool, to_reconcile: int | None,
 ) -> dict[str, Any]:
     """The two profit cards: the Monthly P&L's, and the Retail P&L's. A
     store that does both businesses has both statements, and no money is
@@ -524,7 +485,7 @@ def _pl_cards(
     }
     first = next((card for card in cards.values() if card is not None), None)
     if first is not None:
-        first["to_reconcile"] = _to_reconcile(db, store, claims)
+        first["to_reconcile"] = to_reconcile
     return cards
 
 
@@ -711,6 +672,35 @@ def _for_an_old_page(summary: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _person(db: Session, claims: dict[str, Any]) -> Any:
+    """The login this Dashboard is for."""
+    from api.Modules.Tenancy.Models import User
+    user = db.get(User, int(claims["sub"]))
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found.")
+    return user
+
+
+def _dashboard_store(claims: dict[str, Any]) -> int:
+    """The signed-in person's store, for whoever holds one of the two
+    boxes that open the Dashboard."""
+    from api.Modules.Auth.Services.principal import has_permission
+    store_id = claims.get("store_id")
+    if not store_id:
+        raise HTTPException(
+            status_code=400,
+            detail="No store context — sign in to a store first.",
+        )
+    if not (
+        has_permission(claims, "dashboard", "read")
+        or has_permission(claims, "dashboard_overview", "read")
+    ):
+        raise HTTPException(
+            status_code=403, detail="Missing permission: dashboard.read",
+        )
+    return int(store_id)
+
+
 def _summary(
     db: Session, store_id: int, claims: dict[str, Any],
 ) -> dict[str, Any]:
@@ -751,12 +741,14 @@ def _summary(
         _todays_transfers(db, store_id, today)
         if transfers and my_day else (None, None)
     )
+    days = transfer_days(db, store_id, today) if transfers and numbers else None
+    waiting = _to_reconcile(db, store, claims)
     return {
         "view": "overview" if numbers else "day",
         "today": today.isoformat(),
         "modules": modules,
         **_pl_cards(
-            db, store, claims, today,
+            db, store, today, to_reconcile=waiting,
             monthly=money_services and _can("monthly"),
             retail="module_day_close" in modules and _can("retail_pl"),
         ),
@@ -791,10 +783,9 @@ def _summary(
             if _can("bank_sync")
             and store_feature_enabled(db, store, "bank_sync") else None
         ),
-        "transfers_rollup": (
-            _transfers_rollup(db, store_id, today)
-            if transfers and numbers else None
-        ),
+        "transfers_rollup": None if days is None else rollup(days, today),
+        "transfer_days": days,
+        "to_reconcile": waiting,
         "kpis": {
             "total_transfers": (
                 db.query(Transfer).filter_by(store_id=store_id).count()
@@ -828,6 +819,7 @@ def _summary(
         "recent_batches": _recent_batches(db, store_id) if batches else None,
         "today_transfers": todays,
         "totals": totals,
+        "cards": read_cards(_person(db, claims).dashboard_cards),
     }
 
 
@@ -846,19 +838,47 @@ def dashboard_summary(
     asks its own (``_summary``), never the login's role name (owner,
     2026-12-08 and 2026-12-30). ``one`` is how today's page asks; a page
     opened before it existed does not (``_for_an_old_page``)."""
-    from api.Modules.Auth.Services.principal import has_permission
-    store_id = claims.get("store_id")
-    if not store_id:
-        raise HTTPException(
-            status_code=400,
-            detail="No store context — sign in to a store first.",
-        )
-    if not (
-        has_permission(claims, "dashboard", "read")
-        or has_permission(claims, "dashboard_overview", "read")
-    ):
-        raise HTTPException(
-            status_code=403, detail="Missing permission: dashboard.read",
-        )
-    summary = _summary(db, int(store_id), claims)
+    summary = _summary(db, _dashboard_store(claims), claims)
     return summary if one else _for_an_old_page(summary)
+
+
+@router.get("/profit-months", response_model=ProfitMonthsResponse)
+def dashboard_profit_months(
+    statement: Literal["monthly", "retail"],
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+):
+    """The finished months for the bars of a profit card. Asked only by
+    a page that shows the card: each month is a whole P&L. The same box
+    and module as the card itself."""
+    from api.Modules.Auth.Services.principal import has_permission
+    from api.Modules.Billing.Services.feature_flags import enabled_module_flags
+    from api.Modules.Tenancy.Models import Store
+
+    store_id = _dashboard_store(claims)
+    box, module = {
+        "monthly": ("monthly", "module_money_services"),
+        "retail": ("retail_pl", "module_day_close"),
+    }[statement]
+    if not has_permission(claims, box, "read"):
+        raise HTTPException(
+            status_code=403, detail=f"Missing permission: {box}.read",
+        )
+    store = db.get(Store, store_id)
+    if store is None or module not in enabled_module_flags(db, store):
+        raise HTTPException(status_code=404, detail="Not on for this store.")
+    return {"months": profit_months(
+        db, store_id, statement, local_today(store.timezone),
+    )}
+
+
+@router.put("/cards", response_model=DashboardCards)
+def save_dashboard_cards(
+    body: DashboardCards,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+):
+    """A person's own choice of cards, on their own login only. It says
+    what to draw; what may be seen stays with each card's box."""
+    _dashboard_store(claims)
+    return save_cards(db, _person(db, claims), body)

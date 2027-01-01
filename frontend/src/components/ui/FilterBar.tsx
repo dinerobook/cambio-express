@@ -1,5 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
-import * as Popover from "@radix-ui/react-popover";
+import { useState, type ReactNode } from "react";
 
 import { isIsoDay } from "../../lib/datetime";
 import { fmtNumber } from "../../lib/formatters";
@@ -9,7 +8,7 @@ import { Checkbox } from "./Checkbox";
 import { DateInput } from "./DateInput";
 import { Field } from "./Field";
 import { chipText } from "./filterWords";
-import { PressCatcher } from "./PressCatcher";
+import { PanelButton } from "./PanelButton";
 import { SearchInput } from "./SearchInput";
 import { Select } from "./Select";
 import styles from "./FilterBar.module.css";
@@ -141,11 +140,13 @@ function FilterPanel({ state, filters, count, onClearAll }: {
   onClearAll: () => void;
 }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
+    <PanelButton
+      title={t("filter.button")}
+      head={count > 0 && (
+        <Button tone="ghost" size="sm" onClick={onClearAll}>{t("filter.clearAll")}</Button>
+      )}
+      trigger={
         <Button
           tone="secondary" className={styles.trigger}
           aria-label={count > 0
@@ -159,30 +160,12 @@ function FilterPanel({ state, filters, count, onClearAll }: {
           {t("filter.button")}
           {count > 0 && <span className={styles.count}>{fmtNumber(count)}</span>}
         </Button>
-      </Popover.Trigger>
-      {open && <PressCatcher />}
-      <Popover.Portal>
-        <Popover.Content
-          ref={panel}
-          className={`${styles.panel} ds-popover`}
-          side="bottom" align="start" sideOffset={6} collisionPadding={8}
-          aria-label={t("filter.button")}
-          // The panel itself takes the focus: landing on a date box
-          // would open its calendar over the other filters.
-          onOpenAutoFocus={(e) => { e.preventDefault(); panel.current?.focus(); }}
-        >
-          <div className={styles.head}>
-            <strong>{t("filter.button")}</strong>
-            {count > 0 && (
-              <Button tone="ghost" size="sm" onClick={onClearAll}>{t("filter.clearAll")}</Button>
-            )}
-          </div>
-          {filters.map((f) => (
-            <FilterControl key={keysOf(f)[0]} filter={f} state={state} />
-          ))}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+      }
+    >
+      {filters.map((f) => (
+        <FilterControl key={keysOf(f)[0]} filter={f} state={state} />
+      ))}
+    </PanelButton>
   );
 }
 

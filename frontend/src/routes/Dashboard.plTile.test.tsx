@@ -4,27 +4,39 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Dashboard from "./Dashboard";
+import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
 import { dashboard } from "../test/dashboard";
 import type { DashboardPLMonth, DashboardSummary } from "../api/dashboard";
 
-// The Monthly P&L tile on the Dashboard (owner, 2026-11-27):
+// The profit card on the Dashboard (owner, 2026-11-27 and 2027-01-01):
 //   - grant: the answer of whoever holds the Monthly P&L carries
-//     `pl_month` (2026-12-30; Admins only before), the tile renders
-//     FIRST with net profit, income, expenses and the days entered,
+//     `pl_month` (2026-12-30; Admins only before), the card renders
+//     with net profit, income, expenses and the days entered,
 //     and links to the full P&L;
-//   - the "to reconcile" pill shows only when there is something to
-//     reconcile, and opens Bank transactions;
+//   - the finished months stand beside it as bars, each as its own P&L
+//     says it, a month with nothing entered left empty;
+//   - the bank rows to reconcile are said once, on the To do card;
 //   - an empty month says so instead of showing $0 figures;
 //   - deny: no `pl_month` = no tile at all; a person who cannot open /monthly or
 //     /bank-transactions never sees those links.
 
 const useDashboardSummary = vi.fn();
+const useProfitMonths = vi.fn();
+const bars = vi.fn();
+
+vi.mock("react-chartjs-2", () => ({
+  Line: () => <div data-testid="line" />,
+  Bar: (props: { data: unknown }) => { bars(props.data); return <div data-testid="bars" />; },
+}));
 
 vi.mock("../api/dashboard", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/dashboard")>();
-  return { ...real, useDashboardSummary: () => useDashboardSummary() };
+  return {
+    ...real, useDashboardSummary: () => useDashboardSummary(),
+    useProfitMonths: (statement: string) => useProfitMonths(statement),
+  };
 });
 
 vi.mock("../api/account", async (importOriginal) => {
@@ -37,7 +49,17 @@ const PL: DashboardPLMonth = {
   net_profit: 9345.07, days_entered: 26, to_reconcile: 5,
 };
 
+const PAST = [
+  { year: 2026, month: 9, net_profit: 500 }, { year: 2026, month: 10, net_profit: null },
+];
+
+beforeEach(() => {
+  bars.mockClear();
+  useProfitMonths.mockReset().mockReturnValue({ data: undefined });
+});
+
 const admin = (pl: DashboardPLMonth | null) => dashboard({
+  view: "overview",
   pl_month: pl, clocked_in: [], stripe_accounts: [],
 });
 
@@ -49,14 +71,12 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>
+      <ToastProvider><MemoryRouter><Dashboard /></MemoryRouter></ToastProvider>
     </QueryClientProvider>,
   );
 }
 
-describe("Dashboard — bank accounts and ACH batches", () => {
+describe("Dashboard — bank accounts", () => {
   beforeEach(() => {
     setCurrentIdentity(TEST_ADMIN);
   });
@@ -66,14 +86,14 @@ describe("Dashboard — bank accounts and ACH batches", () => {
     last_balance: 100, last_balance_as_of: asOf,
   });
 
-  it("says how old each balance is, and the oldest on the tile", () => {
+  it("says how old each balance is", () => {
     const d = admin(PL);
+    d.cards = { show: ["bank"], hide: [] };
     d.stripe_accounts = [
       account(1, "2026-11-20T15:00:00"), account(2, "2026-09-17T18:04:00"), account(3, null),
     ] as DashboardSummary["stripe_accounts"];
     useDashboardSummary.mockReturnValue(ok(d));
     renderPage();
-    expect(screen.getByText(/^Balance as of Sep 17/)).toBeInTheDocument();
     expect(screen.getByText(/^As of Nov 20/)).toBeInTheDocument();
     expect(screen.getByText(/^As of Sep 17/)).toBeInTheDocument();
     expect(screen.getByText("Balance not yet refreshed.")).toBeInTheDocument();
@@ -86,7 +106,7 @@ describe("Dashboard — Monthly P&L tile", () => {
     setCurrentIdentity(TEST_ADMIN);
   });
 
-  it("shows the month's net, income, expenses and days, first in the row", () => {
+  it("shows the month's net, income, expenses and days", () => {
     useDashboardSummary.mockReturnValue(ok(admin(PL)));
     renderPage();
     const tile = screen.getByTestId("pl-month-tile");
@@ -97,8 +117,18 @@ describe("Dashboard — Monthly P&L tile", () => {
     expect(within(tile).getByText("Built from 26 days entered")).toBeInTheDocument();
     expect(within(tile).getByRole("link", { name: "Open P&L →" }))
       .toHaveAttribute("href", "/monthly");
-    // First tile of the KPI row.
-    expect(tile.parentElement?.firstElementChild).toBe(tile);
+    expect(useProfitMonths).toHaveBeenCalledWith("monthly");
+    expect(screen.queryByTestId("bars")).not.toBeInTheDocument();
+  });
+
+  it("puts the finished months beside this one", () => {
+    useProfitMonths.mockReturnValue({ data: { months: PAST } });
+    useDashboardSummary.mockReturnValue(ok(admin(PL)));
+    renderPage();
+    expect(bars.mock.calls[0][0]).toMatchObject({
+      labels: ["Sep", "Oct", "Nov"], datasets: [{ data: [500, null, 9345.07] }],
+    });
+    expect(screen.getByRole("img", { name: "Profit by month" })).toBeInTheDocument();
   });
 
   it("shows a shop its Retail P&L", () => {
@@ -110,6 +140,7 @@ describe("Dashboard — Monthly P&L tile", () => {
     expect(within(tile).getByText(/Gross profit/)).toBeInTheDocument();
     expect(within(tile).getByRole("link", { name: "Open P&L →" }))
       .toHaveAttribute("href", "/retail-pl");
+    expect(useProfitMonths).toHaveBeenCalledWith("retail");
   });
 
   it("shows a store with both businesses both, side by side", () => {
@@ -118,38 +149,22 @@ describe("Dashboard — Monthly P&L tile", () => {
     })));
     renderPage();
     const monthly = screen.getByTestId("pl-month-tile");
-    expect(monthly.nextElementSibling).toBe(screen.getByTestId("retail-pl-month-tile"));
+    expect(monthly.closest("[data-card]")?.nextElementSibling)
+      .toBe(screen.getByTestId("retail-pl-month-tile").closest("[data-card]"));
     expect(within(monthly).getByText("$9,345.07")).toBeInTheDocument();
     expect(screen.getByText("$120.00")).toBeInTheDocument();
   });
 
-  it("links the bank rows still to reconcile", () => {
-    useDashboardSummary.mockReturnValue(ok(admin(PL)));
-    renderPage();
-    const link = screen.getByRole("link", { name: /5 bank transactions to reconcile/ });
-    expect(link).toHaveAttribute("href", "/bank-transactions");
-  });
-
-  it("lets the reconcile pill wrap inside the tile on a phone", () => {
-    // Owner, 2026-12-01: "320 bank transactions to reconcile" ran out
-    // of the tile. The pill is the kit <Pill>, and the link around it
-    // may shrink with it.
-    useDashboardSummary.mockReturnValue(ok(admin({ ...PL, to_reconcile: 320 })));
-    renderPage();
-    const link = screen.getByRole("link", { name: /320 bank transactions to reconcile/ });
-    expect(link.querySelector(".ds-pill")).not.toBeNull();
-    expect(getComputedStyle(link).minWidth).toBe("0px");
-    expect(getComputedStyle(link).maxWidth).toBe("100%");
-  });
-
-  it("hides the pill when nothing is left, or the person cannot tag bank rows", () => {
-    useDashboardSummary.mockReturnValue(ok(admin({ ...PL, to_reconcile: 0 })));
+  it("leaves an empty Retail P&L to Customize beside a Monthly one", () => {
+    const nothing = { ...PL, total_income: 0, total_expenses: 0, net_profit: 0, days_entered: 0 };
+    useDashboardSummary.mockReturnValue(ok(dashboard({ pl_month: PL, retail_pl_month: nothing })));
     const { unmount } = renderPage();
-    expect(screen.queryByText(/to reconcile/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("retail-pl-month-tile")).not.toBeInTheDocument();
     unmount();
-    useDashboardSummary.mockReturnValue(ok(admin({ ...PL, to_reconcile: null })));
+    // A shop has no other: it says nothing is entered yet.
+    useDashboardSummary.mockReturnValue(ok(dashboard({ retail_pl_month: nothing })));
     renderPage();
-    expect(screen.queryByText(/to reconcile/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("retail-pl-month-tile")).toBeInTheDocument();
   });
 
   it("says nothing is entered yet instead of $0 figures", () => {
