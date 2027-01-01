@@ -10,20 +10,27 @@
  * per class. Don't write inline `style={{transition: ...}}` that
  * bypasses that rule.
  *
- * Duration scale (kept tight — ≤200ms per CLAUDE.md):
+ * Duration scale (kept tight, see frontend/CLAUDE.md "Motion"):
  *   --ds-dur-fast: 100ms  — cell hover, focus glow
  *   --ds-dur-base: 150ms  — buttons, cards, links
  *   --ds-dur-slow: 200ms  — page entry, modal fade-scale
+ *   --ds-dur-spring: 400ms — with --ds-spring, a small control that
+ *                     moves and settles (switch, add menu, search).
+ *                     The click counts at once; only the picture is
+ *                     still moving.
  *
  * Easing:
  *   --ds-ease:        ease-out
+ *   --ds-spring:      goes a little past the end and settles
  */
 
 :root {
   --ds-dur-fast:   100ms;
   --ds-dur-base:   150ms;
   --ds-dur-slow:   200ms;
+  --ds-dur-spring: 400ms;
   --ds-ease:        cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-spring:      linear(0, .36 13%, .78 27%, 1.02 40%, 1.09 50%, 1.06 62%, 1 78%, .99 88%, 1);
 }
 
 /* ── Cards: subtle hover affordance on interactive cards ──── */
@@ -372,9 +379,75 @@
   padding-top: calc(0.6rem + 1px);
 }
 
-/* ── Switch (kit <Switch>): keyboard focus ring ───────────────
- * The real checkbox is invisible over the track, so the ring is
- * drawn on the track when the input inside has keyboard focus. */
+/* ── Switch (kit <Switch>) ────────────────────────────────────
+ * The real checkbox is invisible over the track and keeps the click
+ * and the keyboard; the track and the thumb are painted from its
+ * state. The thumb's front edge leaves first and its back edge
+ * catches up, so it stretches as it crosses; it squeezes a little
+ * while pressed. */
+.ds-switch__track {
+  --off: 0.2rem;
+  --far: 1.35rem;
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 2.6rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  background: var(--db-surface-3);
+  /* The off track is the card's own colour in the light theme: the
+     ring draws its edge in both. */
+  box-shadow: inset 0 0 0 1px var(--db-border-strong);
+  transition: background var(--ds-dur-slow) var(--ds-ease);
+}
+
+.ds-switch__track > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.ds-switch__thumb {
+  position: absolute;
+  inset: 0.2rem var(--far) 0.2rem var(--off);
+  border-radius: 999px;
+  background: var(--db-text);
+  pointer-events: none;
+  transition:
+    left var(--ds-dur-base) var(--ds-ease),
+    right var(--ds-dur-spring) var(--ds-spring),
+    top var(--ds-dur-slow) var(--ds-ease),
+    bottom var(--ds-dur-slow) var(--ds-ease),
+    background var(--ds-dur-slow) var(--ds-ease);
+}
+
+.ds-switch__track:has(> input:checked) {
+  background: var(--db-accent);
+  box-shadow: none;
+}
+
+.ds-switch__track > input:checked + .ds-switch__thumb {
+  left: var(--far);
+  right: var(--off);
+  background: var(--db-on-accent);
+  transition:
+    right var(--ds-dur-base) var(--ds-ease),
+    left var(--ds-dur-spring) var(--ds-spring),
+    top var(--ds-dur-slow) var(--ds-ease),
+    bottom var(--ds-dur-slow) var(--ds-ease),
+    background var(--ds-dur-slow) var(--ds-ease);
+}
+
+.ds-switch__track > input:active:not(:disabled) + .ds-switch__thumb {
+  top: 0.32rem;
+  bottom: 0.32rem;
+}
+
 .ds-switch__track:has(> input:focus-visible) {
   outline: 2px solid var(--db-accent);
   outline-offset: 2px;

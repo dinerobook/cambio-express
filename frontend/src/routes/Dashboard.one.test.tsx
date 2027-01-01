@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Dashboard from "./Dashboard";
@@ -114,5 +115,18 @@ describe("The one Dashboard", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("adds what the store's modules have, from one New button", async () => {
+    setCurrentIdentity(TEST_ADMIN);
+    const { unmount } = show({ modules: ["module_money_services", "module_price_book"] });
+    await userEvent.click(screen.getByRole("button", { name: "New" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent).slice(1)).toEqual([
+      "New transfer", "New ACH batch", "New returned check", "New purchase invoice",
+    ]);
+    unmount();
+    // Retail alone has one thing to add here: its page has the button.
+    show({ modules: ["module_price_book"] });
+    expect(screen.queryByRole("button", { name: "New" })).not.toBeInTheDocument();
   });
 });

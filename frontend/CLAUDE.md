@@ -200,7 +200,10 @@ Non-negotiables:
   transitions between states: cards lift on hover, buttons scale-press,
   inputs glow on focus, dropdowns + modals fade-scale on open, tab
   content slides in, flash banners slide down, page navigations fade up.
-  Durations ≤200 ms.
+  Durations ≤200 ms, except a small control that moves and settles
+  (`--ds-dur-spring` with `--ds-spring`, 400 ms: switch, `<AddMenu>`,
+  the phone's page search): the click counts at once, and a colour
+  never rides the spring. UI-STANDARDS §5 "Motion".
   - New dropdown / modal / tab / popover: reuse `Modal` /
     `ConfirmDialog` / `ConfirmDelete` (keyframes in `Modal.module.css`), `TabsBar` +
     `TabsLink` / `TabsButton`, `DateInput`'s popover, `RowActions`'

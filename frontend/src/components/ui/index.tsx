@@ -106,6 +106,7 @@ export {
   type RowActionItem,
   type RowActionTone,
 } from "./RowActions";
+export { AddMenu, type AddMenuItem } from "./AddMenu";
 export { FormActions } from "./FormActions";
 export { TabsBar, TabsLink, TabsButton } from "./Tabs";
 export {
