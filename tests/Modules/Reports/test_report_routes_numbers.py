@@ -365,7 +365,7 @@ def test_period_comparison_against_the_prior_period(client, test_store_id):
     assert by["Total expenses"]["current"] == pytest.approx(40.0)
     assert by["Net income"]["current"] == pytest.approx(60.0)
     assert by["Net income"]["prior"] == pytest.approx(5.0)
-    assert totals["prior_label"] == "Aug 02 – Aug 31, 2026"
+    assert totals["prior_label"] == "Aug 2 – Aug 31, 2026"
 
 
 def test_period_comparison_against_a_custom_window(client, test_store_id):
@@ -375,7 +375,7 @@ def test_period_comparison_against_a_custom_window(client, test_store_id):
                        compare_from="2025-09-30", compare_to="2025-09-01")
     by = _by_label(rows)
     assert by["Total sent"]["prior"] == pytest.approx(80.0)
-    assert totals["prior_label"] == "Sep 01 – Sep 30, 2025"
+    assert totals["prior_label"] == "Sep 1 – Sep 30, 2025"
 
 
 def test_employee_activity(client, test_store_id, test_admin_id):

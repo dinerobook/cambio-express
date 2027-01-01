@@ -197,8 +197,8 @@ export default function DeveloperFiles() {
             isError={list.isError} error={list.error}
             onRetry={() => { void list.refetch(); }}
             errorMessage={t("dev.loadFailed")}
-            emptyTitle={data?.summary.files === 0 ? t("dev.none") : t("dev.empty")}
-            emptyBody={data?.summary.files === 0 ? t("dev.noneBody") : t("dev.emptyBody")}
+            emptyTitle={t("dev.none")}
+            emptyBody={t("dev.noneBody")}
             page={data && {
               page: data.page, totalPages: data.total_pages, total: data.total,
               onPage: filters.setPage,

@@ -157,7 +157,7 @@ describe("AccountActivity", () => {
   it("shows the empty state", async () => {
     mockFetch({ "GET /api/v2/auth/activity": { body: { ...ACT, rows: [], total: 0 } } });
     renderRoute(<AccountActivity />);
-    expect(await screen.findByText(/Nothing here yet/)).toBeInTheDocument();
+    expect(await screen.findByText("No activity yet")).toBeInTheDocument();
   });
 
   it("offers a retry on a failed load", async () => {

@@ -151,7 +151,7 @@ export default function Transfers() {
           rowKey={(r) => r.id}
           onRowClick={(r) => navigate(`/transfers/${r.id}`)}
           rowLabel={(r) => t("transfer.openFrom", { name: r.sender_name })}
-          emptyTitle={t("transfer.noMatches")}
+          emptyTitle={t("dash.noTransfers")}
           isLoading={isLoading}
           isError={isError}
           error={error}

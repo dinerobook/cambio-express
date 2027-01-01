@@ -16,6 +16,7 @@ import { useT } from "../../i18n";
 import { Button } from "./Button";
 import { Caret } from "./Caret";
 import { FilterBar, type FilterBarProps } from "./FilterBar";
+import { isNarrowed } from "./filterWords";
 import { Pager } from "./Pager";
 import { Table } from "./Table";
 import { TableStates } from "./TableStates";
@@ -161,11 +162,16 @@ interface TableProps<T> {
   error?: unknown;
   onRetry?: () => void;
   errorMessage?: string;
+  /** What a list with nothing in it says, and its next step: its Add
+   *  button. While its own search or a filter is on, the table says
+   *  "Nothing matches" by itself instead: never ask that here. */
   emptyTitle: string;
   emptyBody?: ReactNode;
-  /** The next step from an empty list: its Add button (not when a
-   *  search matched nothing). */
   emptyCta?: ReactNode;
+  /** Only where "Nothing matches" says too little ("Nothing is
+   *  running low"). */
+  noMatchTitle?: string;
+  noMatchBody?: ReactNode;
   page?: DataTablePage;
   sort?: DataTableSort;
   /** Rows that open to a full-width panel under them. */
@@ -186,7 +192,7 @@ export type DataTableProps<T, K extends string = string> =
 export function DataTable<T, K extends string = string>({
   columns, rows, rowKey, onRowClick, rowOpens, rowLabel, rowClassName,
   isLoading = false, isError = false, error, onRetry,
-  errorMessage, emptyTitle, emptyBody, emptyCta, page, sort, expandable, footer,
+  errorMessage, emptyTitle, emptyBody, emptyCta, noMatchTitle, noMatchBody, page, sort, expandable, footer,
   exportCsv, controls, search, searchLabel, filters, tools, actions,
 }: DataTableProps<T, K>) {
   const t = useT();
@@ -252,6 +258,12 @@ export function DataTable<T, K extends string = string>({
     />
   ) : null;
   if (showStates) {
+    const empty = isNarrowed({ controls, search, filters })
+      ? {
+        emptyTitle: noMatchTitle ?? t("table.noMatch"),
+        emptyBody: noMatchBody ?? (noMatchTitle ? undefined : t("table.noMatchBody")),
+      }
+      : { emptyTitle, emptyBody, emptyCta };
     return (
       <>
         {bar}
@@ -262,9 +274,7 @@ export function DataTable<T, K extends string = string>({
           isEmpty={!waits && !isError && list.length === 0}
           onRetry={onRetry ?? (() => {})}
           errorMessage={errorMessage}
-          emptyTitle={emptyTitle}
-          emptyBody={emptyBody}
-          emptyCta={emptyCta}
+          {...empty}
           cols={Math.min(columns.length, 6)}
         />
       </>

@@ -125,7 +125,8 @@ export function StockTab({ add }: {
           error={stock.error}
           errorMessage={t("stock.loadFailed")}
           onRetry={() => { void stock.refetch(); }}
-          emptyTitle={t(low && !q && !departmentId ? "stock.noneLow" : "pb.noMatch")}
+          emptyTitle={t("pb.none")}
+          noMatchTitle={low && !q && !departmentId ? t("stock.noneLow") : undefined}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
             onPage: filters.setPage,

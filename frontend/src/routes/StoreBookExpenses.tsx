@@ -110,7 +110,6 @@ export default function StoreBookExpenses() {
     && (!paid || r.paid_by === paid)
   );
   const found = expenses.filter(shows);
-  const filtering = Boolean(needle || category || paid);
   const named = [...names].sort((a, b) => a[1].localeCompare(b[1]));
 
   // A new one starts on today at the store, or on the last day of
@@ -201,10 +200,9 @@ export default function StoreBookExpenses() {
                   options: HOW_PAID.map((h) => ({ value: h.value, label: t(h.label) })),
                 },
               ]}
-              emptyTitle={filtering && expenses.length > 0
-                ? t("exp.noMatches") : t("exp.empty", inMonth)}
-              emptyBody={expenses.length === 0 && mayAdd ? t("exp.emptyBody") : undefined}
-              emptyCta={expenses.length === 0 && add("expense")}
+              emptyTitle={t("exp.empty", inMonth)}
+              emptyBody={mayAdd ? t("exp.emptyBody") : undefined}
+              emptyCta={add("expense")}
               exportCsv={{ filename: "expenses", allRows: found }}
             />
           </Card>

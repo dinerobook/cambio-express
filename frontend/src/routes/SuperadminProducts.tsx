@@ -116,9 +116,9 @@ export default function SuperadminProducts() {
           error={list.error}
           errorMessage={t("prod.loadFailed")}
           onRetry={() => { void list.refetch(); }}
-          emptyTitle={t(narrowed ? "prod.noMatch" : "prod.none")}
-          emptyBody={t(narrowed ? "pb.noMatchBody" : "prod.noneBody")}
-          emptyCta={!narrowed && add}
+          emptyTitle={t("prod.none")}
+          emptyBody={t("prod.noneBody")}
+          emptyCta={add}
           sort={filters.sort}
           page={list.data && {
             page: list.data.page, totalPages: list.data.total_pages,

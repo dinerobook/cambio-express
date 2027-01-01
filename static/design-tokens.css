@@ -162,8 +162,9 @@
   --db-shadow-pop:    0 12px 32px rgba(0, 0, 0, 0.45); /* popovers, menus */
   --db-shadow-modal:  0 24px 80px rgba(0, 0, 0, 0.5);  /* dialogs, auth card */
 
-  /* Text on a solid --db-negative fill (unread badges). */
-  --db-on-negative:   #ffffff;
+  /* Text on a solid --db-negative fill (unread badges): dark on the
+     bright red of the dark theme, white on the light theme's. */
+  --db-on-negative:   #0b0d12;
 
   /* Brand-mark colors — FIXED across both themes. The DineroBook
      logo badge is brand identity; it must look the same on a
@@ -253,6 +254,7 @@
      every --db-tone-* tint is built from the light value too. */
   --db-positive: #137436;
   --db-negative: #c81e1e;
+  --db-on-negative: #ffffff;
   --db-warning:  #a34a08;
   --db-info:     #1d4ed8;
   --db-positive-rgb: 19, 116, 54;

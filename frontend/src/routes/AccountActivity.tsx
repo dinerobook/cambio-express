@@ -51,7 +51,7 @@ export default function AccountActivity() {
           rows={data?.rows}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={t(msb ? "audit.myEmpty" : "audit.myEmptyShop")}
+          emptyTitle={t("audit.logEmpty")} emptyBody={t("audit.myEmptyBody")}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
             onPage: filters.setPage,

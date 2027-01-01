@@ -1,14 +1,14 @@
 import { useRef, useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 
-import { isIsoDay, formatDate } from "../../lib/datetime";
-import { rangeLabel } from "../../lib/dateRanges";
+import { isIsoDay } from "../../lib/datetime";
 import { fmtNumber } from "../../lib/formatters";
-import { t as translate, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { DateInput } from "./DateInput";
 import { Field } from "./Field";
+import { chipText } from "./filterWords";
 import { PressCatcher } from "./PressCatcher";
 import { SearchInput } from "./SearchInput";
 import { Select } from "./Select";
@@ -67,26 +67,6 @@ export interface FilterBarProps<K extends string = string> {
 }
 
 const keysOf = (f: ListFilter): string[] => (f.type === "dates" ? [f.from, f.to] : [f.key]);
-
-/** What a filter that is on says ("Status: Sent"), else null. */
-function chipText(f: ListFilter, params: Record<string, string>): string | null {
-  if (f.type === "dates") {
-    const [from, to] = [params[f.from], params[f.to]].map((d) => (isIsoDay(d) ? d : ""));
-    if (!from && !to) return null;
-    const days = from && to ? rangeLabel({ from, to })
-      : from ? translate("filter.since", { date: formatDate(from) })
-        : translate("filter.until", { date: formatDate(to) });
-    return `${f.label}: ${days}`;
-  }
-  const value = params[f.key];
-  if (!value) return null;
-  if (f.type === "tick") return f.label;
-  const picked = f.options
-    .flatMap((o) => ("group" in o ? o.options : [o]))
-    .find((o) => o.value === value);
-  // The options may still be loading (a store's departments).
-  return picked ? `${f.label}: ${picked.label}` : f.label;
-}
 
 export function FilterBar<K extends string = string>({
   controls, search, searchLabel, filters: typedFilters = [], tools, actions, className,

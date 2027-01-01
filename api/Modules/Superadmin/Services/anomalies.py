@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from api.Core.Clock import local_today, utc_now
+from api.Core.Clock import day_label, local_today, utc_now
 
 from api.Modules.Billing.Models import Store
 
@@ -138,7 +138,7 @@ def quiet_store_anomalies(db: Session, today: date | None = None) -> list[dict]:
             "description": (
                 f"{count} transfers in the last 30 days but "
                 f"none in {days_silent} days — last on "
-                f"{last_date.strftime('%b %d')}."
+                f"{day_label(last_date, year=False)}."
             ),
             "href":        _store_href(store),
         })
@@ -192,7 +192,7 @@ def big_over_short_anomalies(db: Session, today: date | None = None) -> list[dic
             ),
             "store":       store,
             "description": (
-                f"Daily book on {day.strftime('%b %d')}"
+                f"Daily book on {day_label(day, year=False)}"
                 f" closed ${magnitude:,.2f} {'over' if cents > 0 else 'short'}."
             ),
             "href":        _store_href(store),
@@ -227,7 +227,7 @@ def cancellation_spike_anomalies(
         return []
     out: list[dict] = []
     for s in recent:
-        when = s.canceled_at.strftime("%b %d %H:%M UTC")
+        when = f"{day_label(s.canceled_at, year=False)} {s.canceled_at:%H:%M} UTC"
         out.append({
             "kind":        "cancellation_spike",
             "severity":    "high",

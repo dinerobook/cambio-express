@@ -347,7 +347,7 @@ describe("the Daily book's Expenses tab", () => {
     await pickFilter("Expense", "Electricity");
     await waitFor(() => expect(names()).toEqual(["Electricity"]));
     await pickFilter("How paid", "Check");
-    expect(await screen.findByText("No expenses match")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing matches")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Remove filter: Expense: Electricity" }),
     );
@@ -363,7 +363,7 @@ describe("the Daily book's Expenses tab", () => {
     // One with nothing this month says so, by its name.
     mockFetch(routes(ROWS.filter((r) => r.slug !== "rec_2")));
     show(`${DEC}&category=rec_2`);
-    expect(await screen.findByText("No expenses match")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing matches")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove filter: Expense: Electricity" })).toBeInTheDocument();
   });
 

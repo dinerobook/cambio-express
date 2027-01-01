@@ -208,7 +208,7 @@ function CreateForm({ onCreated, onClose }: { onCreated: () => void; onClose: ()
       : t("saAnn.post");
 
   return (
-    <Modal open onClose={onClose} title={t("saAnn.newBanner")} size="lg" disabled={busy}>
+    <Modal open onClose={onClose} title={t("saAnn.newTitle")} size="lg" disabled={busy}>
       <form onSubmit={onSubmit} className="ds-form">
         <Field label={t("saAnn.message")}>
           <Textarea

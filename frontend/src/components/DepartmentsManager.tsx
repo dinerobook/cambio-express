@@ -278,8 +278,7 @@ export default function DepartmentsManager() {
             rowKey={(d) => d.id}
             onRowClick={canEdit ? (d) => setEditing(d) : undefined}
             rowLabel={(d) => t("common.openNamed", { name: d.name })}
-            emptyTitle={t("dept.noMatch")}
-            emptyBody={t("dept.noMatchBody")}
+            emptyTitle={t("dept.empty")}
             sort={{
               key: sort.key,
               direction: sort.direction,
