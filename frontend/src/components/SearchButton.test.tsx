@@ -31,4 +31,23 @@ describe("<SearchButton>", () => {
     await userEvent.click(button);
     expect(await screen.findByRole("combobox")).toBeInTheDocument();
   });
+
+  it("grows out of its button, and not when Ctrl K opened it", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter><SearchButton /><CommandPalette /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const button = screen.getByRole("button", { name: "Search pages" });
+    button.getBoundingClientRect = () => ({ left: 60, right: 94, height: 34 }) as DOMRect;
+    const from = () => screen.getByRole("combobox")
+      .closest<HTMLElement>("[style*='--from-left']")?.style.getPropertyValue("--from-left");
+    await userEvent.click(button);
+    expect(from()).toBe("60px");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(from()).toBeUndefined();
+  });
 });

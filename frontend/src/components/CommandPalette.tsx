@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { Command } from "cmdk";
 
@@ -14,6 +14,9 @@ import { navWord } from "../i18n/navWords";
 /** The window event that opens the palette (the top bar's
  *  `SearchButton`); Ctrl / ⌘ K still toggles it. */
 export const OPEN_COMMAND_PALETTE = "db:open-command-palette";
+
+/** Where on the screen the palette opens from: the button pressed. */
+export interface PaletteOrigin { left: number; right: number; height: number }
 
 /** The key cap, printed as on the keyboard in every language. */
 const ESC_KEY = "esc";
@@ -77,6 +80,9 @@ function buildItems(
 export function CommandPalette() {
   const t = useT();
   const [open, setOpen] = useState(false);
+  // On a phone the search box grows out of its icon (the CSS reads
+  // these); Ctrl K has no icon to grow from.
+  const [origin, setOrigin] = useState<PaletteOrigin | null>(null);
   const navigate = useNavigate();
   const identity = getCurrentIdentity();
   const { data: sessionStatus } = useSessionStatus();
@@ -88,11 +94,15 @@ export function CommandPalette() {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
+        setOrigin(null);
         setOpen((v) => !v);
       }
       if (e.key === "Escape") setOpen(false);
     }
-    function onOpen() { setOpen(true); }
+    function onOpen(e: Event) {
+      setOrigin((e as CustomEvent<PaletteOrigin | null>).detail ?? null);
+      setOpen(true);
+    }
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener(OPEN_COMMAND_PALETTE, onOpen);
     return () => {
@@ -117,7 +127,15 @@ export function CommandPalette() {
 
   return (
     <div className={styles.overlay} onClick={() => setOpen(false)}>
-      <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`${styles.dialog}${origin ? ` ${styles.grows}` : ""}`}
+        style={origin ? {
+          "--from-left": `${origin.left}px`,
+          "--from-right": `${origin.right}px`,
+          "--from-height": `${origin.height}px`,
+        } as CSSProperties : undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
         <Command label={t("palette.label")}>
           <Command.Input
             className={styles.input}

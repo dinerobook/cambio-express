@@ -871,6 +871,30 @@ the same (owner, 2026-12-13; the owner picked the caret's side):
   normal text, a border) and words that say what a click does now.
   The muted line stays for rarely used controls.
 
+### Motion — small controls that settle
+
+Owner, 2027-01-01, after trying them on a page: the switch, the New
+button and the search move with a soft spring. Our own CSS, no library.
+
+- Two curves, both in `ui.css`: `--ds-ease` (up to 200 ms) for
+  everything, and `--ds-spring` with `--ds-dur-spring` (400 ms) only for
+  a small control that travels or opens. Never type a curve of your own.
+- **The click counts at once.** Nothing waits for a picture to finish,
+  and closing is quicker than opening.
+- A colour never rides the spring (it runs past the end, into another
+  colour); give it `--ds-ease`.
+- Nothing on the page moves to make room: what opens lies over the page.
+- The global `prefers-reduced-motion` rule switches all of it off.
+- `<Switch>`: the thumb stretches as it crosses. It is painted from the
+  input's own state, never from a prop.
+- `<AddMenu items>`: "+ New" that opens into its menu, for a page with
+  MORE THAN ONE thing to add (the Dashboard). One thing stays a plain
+  "+ Add ..." button, and `AddMenu` turns into it when a person may add
+  only one. Never put a daily action only behind it: today's transfers
+  keep their own "+ New transfer".
+- Search grows out of its icon on a phone's top bar. A list's search box
+  is always open.
+
 ## 6. Reuse before you build — MANDATORY
 
 **Before writing any component, hook, helper or CSS block, check
@@ -946,6 +970,7 @@ Known shared components, and what they own:
 | `useApiErrorToast` | `toast({ message: err instanceof ApiError ? … , tone: "error" })` |
 | `*_STATUS_TONES` in `api/` (`BATCH_`, `TRANSFER_`, `RETURN_CHECK_`, `TICKET_`) | a per-route status → tone map |
 | `fmtMoney2` / `formatDate` / `formatTimestamp` | `toFixed(2)`, `.slice(0, 10)`, `toLocaleDateString()` |
+| `AddMenu` | a page's own menu behind an add button, or a row of add buttons beside a title |
 | `Modal`, `Tooltip`, `Switch`, `Checkbox`, `Pill` | hand-rolled equivalents (a page's own rounded `.statusPill` / `.chip` / `.tag` class) |
 | `.ds-table-scroll` (`ui.css`), kit `<Table>` | a page's `tableWrap` / `scroll` class, an inline `overflowX: "auto"` div, a global `table { display: block }` |
 | `Accordion` (kit) | a page's own `<details>` + `<summary>` card with its caret, hover and open animation (the Reports center categories, the superadmin store page's modules, roles and people). Its header holds only text and pills: a button inside `<summary>` would toggle it too, so actions go at the top of the body |

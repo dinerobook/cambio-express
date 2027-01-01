@@ -55,7 +55,9 @@
   padding: 0.5rem;
 }
 
-.groupHeading {
+/* The heading alone: on the whole group it put every page's name in
+   capitals. */
+.groupHeading :global([cmdk-group-heading]) {
   font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -123,4 +125,31 @@
   font-family: var(--db-font-mono);
   font-size: 0.65rem;
   margin: 0 0.15rem;
+}
+
+/* A phone: the box opens at the top, over the bar its icon is in, so
+   the keyboard never covers it, and grows out of that icon. */
+@media (max-width: 48rem) {
+  .overlay {
+    box-sizing: border-box;
+    padding: 0.5rem 0.5rem 0;
+  }
+
+  .grows {
+    animation: grow var(--ds-dur-spring) var(--ds-spring);
+  }
+
+  .grows > * { animation: fadeIn var(--ds-dur-slow) var(--ds-ease); }
+
+  .list { max-height: 50dvh; }
+
+  /* There is no keyboard to teach shortcuts for. */
+  .footer { display: none; }
+
+  @keyframes grow {
+    from {
+      clip-path: inset(0 calc(var(--from-right) - 0.5rem) calc(100% - var(--from-height)) calc(var(--from-left) - 0.5rem) round 0.55rem);
+    }
+    to { clip-path: inset(-2rem -2rem -2rem -2rem round 0.75rem); }
+  }
 }
