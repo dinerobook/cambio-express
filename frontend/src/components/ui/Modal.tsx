@@ -7,6 +7,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Alert } from "./Alert";
 import { Button, type ButtonTone } from "./Button";
 import { FieldContext } from "./fieldContext";
+import { leaves } from "./overlay";
 
 import styles from "./Modal.module.css";
 
@@ -117,10 +118,10 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className={styles.backdrop}>
+        <Dialog.Overlay ref={leaves} className={`${styles.backdrop} ds-scrim`}>
           <Dialog.Content
             ref={grow}
-            className={`${styles.card} ${sizeClass(size)}`}
+            className={`${styles.card} ${sizeClass(size)} ds-rise`}
             // The body is free-form content, not a single
             // description — suppress Radix's aria-describedby
             // wiring (and its dev warning) explicitly.

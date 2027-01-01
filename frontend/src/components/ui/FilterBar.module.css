@@ -111,29 +111,6 @@
   outline: none;
 }
 
-/* It unfolds from its button, and is gone quicker than it came. Radix
- * waits for the closing one before it takes the panel away. */
-.panel[data-state="open"] {
-  animation: unfold var(--ds-dur-slow) var(--ds-ease), drop var(--ds-dur-spring) var(--ds-spring);
-}
-
-.panel[data-state="closed"] {
-  pointer-events: none;
-  animation: fold var(--ds-dur-base) var(--ds-ease) forwards;
-}
-
-/* Opened upwards, where there is no room below. */
-.panel[data-side="top"] { --from: inset(100% 0 0 0); --lift: 8px; }
-
-@keyframes unfold {
-  from { opacity: 0; clip-path: var(--from, inset(0 0 100% 0)); }
-  to { opacity: 1; clip-path: inset(-4rem); }
-}
-
-@keyframes drop { from { transform: translateY(var(--lift, -8px)); } }
-
-@keyframes fold { to { opacity: 0; transform: translateY(var(--lift, -8px)); } }
-
 .head {
   display: flex;
   align-items: center;

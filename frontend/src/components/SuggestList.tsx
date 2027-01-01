@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 
 import styles from "./SuggestList.module.css";
@@ -30,6 +30,11 @@ export function SuggestList({
   children: ReactNode;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
+  // It folds away as it was: a pick empties the search, and the list
+  // would say "Searching…" on its way out.
+  const [last, setLast] = useState({ children, footer });
+  if (open && (last.children !== children || last.footer !== footer)) setLast({ children, footer });
+  const shown = open ? { children, footer } : last;
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Anchor asChild>
@@ -50,8 +55,8 @@ export function SuggestList({
             if (anchor.current?.contains(e.target as Node)) e.preventDefault();
           }}
         >
-          <div role="listbox" id={id} aria-label={label}>{children}</div>
-          {footer != null && <div className={styles.footer}>{footer}</div>}
+          <div role="listbox" id={id} aria-label={label}>{shown.children}</div>
+          {shown.footer != null && <div className={styles.footer}>{shown.footer}</div>}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

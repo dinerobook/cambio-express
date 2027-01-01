@@ -21,9 +21,9 @@
   color: var(--db-accent);
   cursor: pointer;
   transition:
-    background 120ms ease,
-    border-color 120ms ease,
-    transform 100ms ease;
+    background var(--ds-dur-fast) var(--ds-ease),
+    border-color var(--ds-dur-fast) var(--ds-ease),
+    transform var(--ds-dur-fast) var(--ds-ease);
 }
 
 .avatarBtn:hover {
@@ -93,8 +93,8 @@
   text-align: left;
   width: 100%;
   transition:
-    background 120ms ease,
-    color 120ms ease;
+    background var(--ds-dur-fast) var(--ds-ease),
+    color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .item:hover,

@@ -731,3 +731,41 @@ describe("nothing too small, nothing stranded", () => {
       .map(([p]) => p)).toEqual([]);
   });
 });
+
+describe("one set of speeds", () => {
+  // Owner, 2027-01-01: "the speed and everything also needs to be
+  // consistent across the board". UI-STANDARDS §5 "Motion".
+  const sheets = import.meta.glob(["../**/*.css"],
+    { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  // Drawings and examples with a pace of their own, not controls.
+  const scenes = /\/(StoreScene|DeskAuthChrome|DayExample)\.module\.css$/;
+  // What turns for as long as it takes, and marks that fade slowly.
+  const own = /infinite|ds-busy-words|db-left-here|\bring\b|0\.001ms/;
+
+  it("types no speed and no curve of its own", () => {
+    const bad = Object.entries(sheets).filter(([p]) => !scenes.test(p)).flatMap(([p, src]) => (
+      [...src.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[\s;{])((?:transition|animation)(?:-[a-z-]+)?:[^;}]*)/g)]
+        .map((m) => m[1])
+        .filter((rule) => !own.test(rule))
+        .filter((rule) => (
+          // A wait before it starts may be typed (the last time in a layer).
+          /cubic-bezier|\bease(-in|-out)?\b(?<!--ds-ease)/.test(rule)
+          || rule.split(",").some((layer) => /\d(ms|s)\b/.test(layer) && !layer.includes("var(--ds-dur-"))
+        ))
+        .map((rule) => `${p}: ${rule}`)
+    ));
+    expect(bad).toEqual([]);
+  });
+
+  it("opens every panel and menu by the kit's movement, so each one also closes", () => {
+    const contents = routeFiles.flatMap(([p, src]) => (
+      [...src.matchAll(/<(?:Popover|DropdownMenu)\.Content([\s\S]*?)>\n/g)].map((m) => [p, m[1]])
+    ));
+    expect(contents.length).toBeGreaterThan(5);
+    expect(contents.filter(([p, props]) => !p.endsWith("/AddMenu.tsx") && !props.includes("ds-popover"))
+      .map(([p]) => p)).toEqual([]);
+    const veils = routeFiles.filter(([, src]) => src.includes("ds-scrim"));
+    expect(veils.length).toBeGreaterThan(3);
+    expect(veils.filter(([, src]) => !src.includes("ref={leaves}")).map(([p]) => p)).toEqual([]);
+  });
+});

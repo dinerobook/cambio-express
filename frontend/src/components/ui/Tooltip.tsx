@@ -65,7 +65,8 @@ export function Tooltip({
             side={placement}
             sideOffset={6}
             collisionPadding={8}
-            style={tipStyle(placement, multiline)}
+            className="ds-tip"
+            style={tipStyle(multiline)}
           >
             {label}
           </TooltipPrimitive.Content>
@@ -75,15 +76,7 @@ export function Tooltip({
   );
 }
 
-function tipStyle(
-  placement: "top" | "bottom", multiline = false,
-): CSSProperties {
-  // Small offset for the slide-from-direction effect — the tip
-  // starts shifted toward the trigger then settles into place,
-  // matching the shadcn / sonner motion vocabulary. Radix's
-  // popper wrapper owns the positioning transform, so the
-  // keyframe below only animates the content node itself.
-  const slideFrom = placement === "top" ? "4px" : "-4px";
+function tipStyle(multiline = false): CSSProperties {
   return {
     background: tokens.surface3,
     color: tokens.text,
@@ -98,38 +91,5 @@ function tipStyle(
     boxShadow: "var(--db-shadow-pop)",
     pointerEvents: "none",
     zIndex: 200,
-    // Smooth fade + tiny slide-in.  Sub-150ms keeps it responsive.
-    // CSS animations are stripped by the global prefers-reduced-
-    // motion rule for opt-in users.
-    animation: "db-tooltip-in 140ms ease-out",
-    // Internal animation variable — deliberately NOT prefixed with
-    // `--db-` since it's a component-internal slide-from offset, not
-    // a design-system token (the theme-token CI test treats every
-    // `--db-*` reference as a DS token that must be declared in
-    // static/design-tokens.css).
-    ["--tooltip-slide-from" as string]: slideFrom,
   };
-}
-
-// Inject the keyframe once on first mount.  Living in a module
-// scoped <style> tag inside the Tooltip would re-mount per-tooltip;
-// global injection is simpler and dedups via the id check.
-if (typeof document !== "undefined") {
-  const id = "db-tooltip-keyframes";
-  if (!document.getElementById(id)) {
-    const style = document.createElement("style");
-    style.id = id;
-    style.textContent = `
-@keyframes db-tooltip-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--tooltip-slide-from, 4px));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}`;
-    document.head.appendChild(style);
-  }
 }

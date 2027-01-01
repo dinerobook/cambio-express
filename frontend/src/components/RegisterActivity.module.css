@@ -21,7 +21,7 @@
   height: 100%;
   /* Its padding inside that height: it stood over the row below. */
   box-sizing: border-box;
-  transition: transform 140ms ease, border-color 140ms ease;
+  transition: transform var(--ds-dur-base) var(--ds-ease), border-color var(--ds-dur-base) var(--ds-ease);
 }
 
 .receiptLink:hover .receipt {

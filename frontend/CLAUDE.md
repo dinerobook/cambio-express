@@ -198,14 +198,13 @@ Non-negotiables:
   the landing hero's `$` mark.
 - **Motion is part of the design system.** Every interactive surface
   transitions between states: cards lift on hover, buttons scale-press,
-  inputs glow on focus, dropdowns + modals fade-scale on open, tab
-  content slides in, flash banners slide down, page navigations fade up.
-  Durations ≤200 ms, except a small control that moves and settles
-  (`--ds-dur-spring` with `--ds-spring`, 400 ms: switch, `<AddMenu>`,
-  the phone's page search): the click counts at once, and a colour
-  never rides the spring. UI-STANDARDS §5 "Motion".
+  inputs glow on focus, tab content slides in, page navigations fade up,
+  and everything that opens also closes (`ds-popover`, or `ds-scrim` with
+  `ref={leaves}`). One set of speeds, in `ui.css`: never type a speed or
+  a curve. A small control that travels (switch, tabs) rides
+  `--ds-spring`, a colour never does. UI-STANDARDS §5 "Motion".
   - New dropdown / modal / tab / popover: reuse `Modal` /
-    `ConfirmDialog` / `ConfirmDelete` (keyframes in `Modal.module.css`), `TabsBar` +
+    `ConfirmDialog` / `ConfirmDelete` (movement in `ui.css`), `TabsBar` +
     `TabsLink` / `TabsButton`, `DateInput`'s popover, `RowActions`'
     sheet, `Toast`. `UserMenu.tsx` is the dropdown example.
   - Honor `prefers-reduced-motion: reduce` (the global rule in `src/styles.css`);

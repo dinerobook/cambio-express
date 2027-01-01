@@ -9,6 +9,9 @@
      default form controls) matches the page. The data-theme="light"
      override below flips it for light mode. */
   color-scheme: dark;
+  /* A press already shows on the thing itself; the phone's own blue
+     box over it, square on round corners, looked like a fault. */
+  -webkit-tap-highlight-color: transparent;
   font-family: var(--db-font-body);
   background: var(--db-surface);
   color: var(--db-text);
@@ -150,19 +153,20 @@ body {
   cursor: pointer;
   align-items: center;
   justify-content: center;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), background var(--ds-dur-fast) var(--ds-ease);
 }
 .app-hamburger:hover { background: var(--db-surface); }
 .app-backdrop {
-  display: none;
   position: fixed;
   inset: 0;
   background: var(--db-scrim);
   z-index: 40;
   opacity: 0;
-  transition: opacity 180ms ease;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--ds-dur-slow) var(--ds-ease), visibility var(--ds-dur-slow);
 }
-.app-backdrop.is-open { display: block; opacity: 1; }
+.app-backdrop.is-open { visibility: visible; opacity: 1; pointer-events: auto; }
 
 /* Mobile: collapse the grid to a single column, slide the sidebar
    in from the left, push the topbar to the top. */
@@ -183,7 +187,7 @@ body {
     max-width: 86vw;
     z-index: 50;
     transform: translateX(-100%);
-    transition: transform 200ms ease;
+    transition: transform var(--ds-dur-slow) var(--ds-ease);
     grid-row: auto;
     grid-column: auto;
     box-shadow: var(--db-shadow-pop);
@@ -307,7 +311,7 @@ body {
   font-size: 0.78rem;
   text-decoration: none;
   white-space: nowrap;
-  transition: border-color 140ms ease, background 140ms ease;
+  transition: border-color var(--ds-dur-base) var(--ds-ease), background var(--ds-dur-base) var(--ds-ease);
 }
 
 .app-trial-chip:hover {

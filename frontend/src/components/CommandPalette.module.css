@@ -9,12 +9,6 @@
   align-items: flex-start;
   justify-content: center;
   padding-top: 20vh;
-  animation: fadeIn 120ms ease-out;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
 }
 
 .dialog {
@@ -25,12 +19,6 @@
   border-radius: 0.75rem;
   overflow: hidden;
   box-shadow: var(--db-shadow-modal);
-  animation: slideUp 160ms ease-out;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(12px); opacity: 0; }
-  to   { transform: translateY(0);    opacity: 1; }
 }
 
 .input {
@@ -75,7 +63,7 @@
   cursor: pointer;
   font-size: 0.9rem;
   color: var(--db-text);
-  transition: background 80ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease);
 }
 
 .item[data-selected="true"] {
@@ -135,11 +123,12 @@
     padding: 0.5rem 0.5rem 0;
   }
 
-  .grows {
-    animation: grow var(--ds-dur-spring) var(--ds-spring);
-  }
+  .overlay > .grows { animation: grow var(--ds-dur-slow) var(--ds-ease); }
 
-  .grows > * { animation: fadeIn var(--ds-dur-slow) var(--ds-ease); }
+  /* And back into it. */
+  .overlay[data-leaves] > .grows {
+    animation: shrink var(--ds-dur-base) var(--ds-ease) forwards;
+  }
 
   .list { max-height: 50dvh; }
 
@@ -151,5 +140,10 @@
       clip-path: inset(0 calc(var(--from-right) - 0.5rem) calc(100% - var(--from-height)) calc(var(--from-left) - 0.5rem) round 0.55rem);
     }
     to { clip-path: inset(-2rem -2rem -2rem -2rem round 0.75rem); }
+  }
+
+  @keyframes shrink {
+    from { clip-path: inset(0 round 0.75rem); }
+    to { clip-path: inset(0 calc(var(--from-right) - 0.5rem) calc(100% - var(--from-height)) calc(var(--from-left) - 0.5rem) round 0.55rem); }
   }
 }

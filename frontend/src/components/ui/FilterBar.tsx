@@ -9,6 +9,7 @@ import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { DateInput } from "./DateInput";
 import { Field } from "./Field";
+import { PressCatcher } from "./PressCatcher";
 import { SearchInput } from "./SearchInput";
 import { Select } from "./Select";
 import styles from "./FilterBar.module.css";
@@ -179,6 +180,7 @@ function FilterPanel({ state, filters, count, onClearAll }: {
           {count > 0 && <span className={styles.count}>{fmtNumber(count)}</span>}
         </Button>
       </Popover.Trigger>
+      {open && <PressCatcher />}
       <Popover.Portal>
         <Popover.Content
           ref={panel}

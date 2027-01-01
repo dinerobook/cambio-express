@@ -14,7 +14,7 @@
   font: inherit;
   font-size: 0.86rem;
   cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .search:hover {

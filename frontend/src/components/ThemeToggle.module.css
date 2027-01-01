@@ -21,8 +21,8 @@
   color: var(--db-text);
   cursor: pointer;
   line-height: 0;
-  transition: background-color 120ms ease, transform 120ms ease,
-              border-color 120ms ease;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease), transform var(--ds-dur-fast) var(--ds-ease),
+              border-color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .button:hover {

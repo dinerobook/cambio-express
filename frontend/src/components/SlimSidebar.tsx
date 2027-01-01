@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 
-import { CountBadge } from "./ui";
+import { CountBadge, leaves } from "./ui";
 import { sectionSlug } from "./navConfig";
 import { canAccess } from "../lib/access";
 import { START_HERE } from "../lib/places";
@@ -241,7 +241,8 @@ export function SlimSidebar({
           />
           <div
             id={`group-flyout-${activeGroup.title.toLowerCase()}`}
-            className={styles.flyoutPanel}
+            ref={leaves}
+            className={`${styles.flyoutPanel} ds-rise`}
             role="menu"
           >
             {/* Header doubles as a link into the section's tile

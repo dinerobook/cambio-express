@@ -22,8 +22,8 @@
 }
 
 /* Two names of one motion: the same line scanned again shows it again. */
-.line[data-flash="0"] { animation: landed-a 200ms ease-out 3 alternate; }
-.line[data-flash="1"] { animation: landed-b 200ms ease-out 3 alternate; }
+.line[data-flash="0"] { animation: landed-a var(--ds-dur-slow) var(--ds-ease) 3 alternate; }
+.line[data-flash="1"] { animation: landed-b var(--ds-dur-slow) var(--ds-ease) 3 alternate; }
 
 @keyframes landed-a { from { background-color: var(--db-neon-glow-25); } }
 @keyframes landed-b { from { background-color: var(--db-neon-glow-25); } }

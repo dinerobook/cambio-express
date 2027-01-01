@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
 
 import { canAccess, canDo, isAppPath } from "../../lib/access";
@@ -32,6 +32,7 @@ export function Button({
   /** "resource.action" the click needs. The button renders nothing
    *  when the signed-in person lacks it — no access, no control. */
   perm?: string;
+  ref?: Ref<HTMLButtonElement>;
 } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>,
          "style" | "children" | "type" | "className">) {
   if (perm && !canDo(perm)) return null;

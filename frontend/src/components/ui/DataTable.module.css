@@ -13,7 +13,7 @@
 
 /* A deleted row slides out, then the ones below close the gap
  * (useLeavingRow.ts, which waits as long as ``leaves`` takes). */
-.leaves { animation: leaves 180ms var(--ds-ease) forwards; }
+.leaves { animation: leaves var(--ds-dur-base) var(--ds-ease) forwards; }
 .closes { animation: closes var(--ds-dur-slow) var(--ds-ease); }
 
 @keyframes leaves { to { opacity: 0; transform: translateX(1.5rem); } }
@@ -68,9 +68,28 @@
 
 /* The panel under an opened row. */
 .panel {
-  padding: 0.25rem 0.9rem 1rem 3.15rem !important;
+  padding: 0 !important;
   background: var(--db-surface-2);
   border-bottom: 1px solid var(--db-border);
+}
+
+.panelBody {
+  interpolate-size: allow-keywords;
+  padding: 0.25rem 0.9rem 1rem 3.15rem;
+  animation: unfold var(--ds-dur-slow) var(--ds-ease);
+}
+
+.folds { animation: fold var(--ds-dur-base) var(--ds-ease) forwards; }
+
+/* Clipped only while it moves. */
+@keyframes unfold {
+  from { height: 0; padding-block: 0; opacity: 0; overflow: clip; }
+  to { height: auto; overflow: clip; }
+}
+
+@keyframes fold {
+  from { height: auto; overflow: clip; }
+  to { height: 0; padding-block: 0; opacity: 0; overflow: clip; }
 }
 
 .srOnly {
@@ -96,7 +115,7 @@
   letter-spacing: inherit;
   cursor: pointer;
   user-select: none;
-  transition: color 120ms ease;
+  transition: color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .sortBtn:hover {
@@ -161,6 +180,8 @@
     border-bottom: 1px solid var(--db-border);
   }
 
+  .root tbody > tr.panelRow { padding: 0; }
+
   .root tbody > tr > td {
     display: flex;
     justify-content: space-between;
@@ -186,6 +207,7 @@
 
   .root tbody > tr.panelRow > td {
     display: block;
+    padding: 0 !important;
     text-align: left !important;
   }
 
@@ -215,9 +237,7 @@
     background: transparent;
   }
 
-  .expandable tbody > tr.panelRow > td.panel {
-    padding: 0.25rem 0.25rem 0.75rem 2rem !important;
-  }
+  .panelBody { padding: 0.25rem 0.25rem 0.75rem 2rem; }
 
   .root tbody > tr > td[data-label=""]::before {
     content: none;
