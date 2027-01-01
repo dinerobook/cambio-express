@@ -887,6 +887,10 @@ button and the search move with a soft spring. Our own CSS, no library.
 - The global `prefers-reduced-motion` rule switches all of it off.
 - `<Switch>`: the thumb stretches as it crosses. It is painted from the
   input's own state, never from a prop.
+- **Try it with a finger, not only a mouse.** A tap sends its click after
+  the finger is up, to whatever lies there by then: what opens over its
+  own button opens on the click for a finger (`<AddMenu>`). The browser
+  tests (`tests/smoke/`) have a phone page for it.
 - `<AddMenu items>`: "+ New" that opens into its menu, for a page with
   MORE THAN ONE thing to add (the Dashboard). One thing stays a plain
   "+ Add ..." button, and `AddMenu` turns into it when a person may add

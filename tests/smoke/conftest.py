@@ -176,7 +176,19 @@ def page(browser):
     network failures in sandboxed test environments, and those
     aren't bugs in our code. `pageerror` only fires for genuine
     uncaught JS exceptions, which is what we care about."""
-    ctx = browser.new_context()
+    yield from _watched_page(browser.new_context())
+
+
+@pytest.fixture
+def phone_page(browser):
+    """`page` on a phone, for what a finger does (`.tap()`): a tap's
+    click lands where the finger WAS, on whatever lies there by then."""
+    yield from _watched_page(browser.new_context(
+        viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True,
+    ))
+
+
+def _watched_page(ctx):
     ctx.set_default_timeout(15_000)
     p = ctx.new_page()
     js_errors = []

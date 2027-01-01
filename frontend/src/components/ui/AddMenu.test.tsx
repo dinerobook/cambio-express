@@ -49,6 +49,20 @@ describe("<AddMenu>", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
   });
 
+  // jsdom does no hit testing, so the click of a tap is sent to where a
+  // phone sends it: to whatever lies there once the finger is up.
+  it("a tap opens it on the click, not before, and it stays open", () => {
+    show(ALL);
+    const button = screen.getByRole("button", { name: "New" });
+    fireEvent.pointerDown(button, { button: 0, pointerType: "touch" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    fireEvent.pointerUp(button, { button: 0, pointerType: "touch" });
+    fireEvent.click(button);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Close" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
   it("closes from its own top row and with Escape, going nowhere", async () => {
     show(ALL);
     const button = screen.getByRole("button", { name: "New" });
