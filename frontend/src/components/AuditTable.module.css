@@ -21,9 +21,3 @@
   max-width: 30rem;
 }
 
-.monoMuted {
-  font-family: var(--db-font-mono);
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-  white-space: nowrap;
-}

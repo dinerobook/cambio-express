@@ -11,7 +11,7 @@ export function StoreBookMonthStepper({ book }: { book: BookMonth }) {
   const { year, month, goTo, shift } = book;
   return (
     <PeriodStepper
-      unit="month" variant="chevrons"
+      unit="month"
       onPrev={() => shift(-1)}
       onNext={() => shift(1)}
     >

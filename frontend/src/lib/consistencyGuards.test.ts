@@ -503,19 +503,13 @@ describe("Add opens a popup, not a page", () => {
 });
 
 describe("filters are built into the table", () => {
-  // UI-STANDARDS §7. The check cashing desk's lists have big status
-  // buttons over a fixed window.
-  const DESK = [
-    "components/CheckPartyList.tsx", "routes/BadChecks.tsx",
-    "routes/CheckChecks.tsx", "routes/CheckCompliance.tsx",
-  ].map((f) => `../${f}`);
-
+  // UI-STANDARDS §7, the check cashing desk's lists too.
   it("only the kit's row types into a list's search", () => {
     const own = Object.entries(sources)
       .filter(([path, src]) => !["../components/ui/FilterBar.tsx", "./useUrlFilterState.ts"].includes(path)
         && /\.debounced\("/.test(src))
       .map(([path]) => path);
-    expect(own.sort()).toEqual(DESK);
+    expect(own).toEqual([]);
   });
 });
 
@@ -637,5 +631,63 @@ describe("explanations go behind the (i)", () => {
 
   it("drops a swept text from the lists above", () => {
     expect([...LATER, ...KEEP].filter((k) => !found.includes(k))).toEqual([]);
+  });
+});
+
+// The second round of the 2026-12-31 sweep (owner: "We need consistency
+// across the software so nothing feels off"). UI-STANDARDS §7, §7b.
+describe("one look for the same thing", () => {
+  /** Every opening tag of `name` in `src`, its attributes whole. */
+  function tags(src: string, name: string): string[] {
+    const out: string[] = [];
+    for (const m of src.matchAll(new RegExp(`<${name}\\b`, "g"))) {
+      let depth = 0;
+      let i = m.index + m[0].length;
+      for (; i < src.length; i += 1) {
+        if (src[i] === "{") depth += 1;
+        else if (src[i] === "}") depth -= 1;
+        else if (src[i] === ">" && depth === 0 && src[i - 1] !== "=") break;
+      }
+      out.push(src.slice(m.index, i));
+    }
+    return out;
+  }
+  // The counter's own pickers: a scan gun and a cashier type into them.
+  const isCounterPicker = (p: string) => /\/(CashCheck|CheckPartyPicker)\.tsx$/.test(p);
+
+  it("gives the buttons beside a page title one size", () => {
+    expect(routeFiles.filter(([, src]) =>
+      tags(src, "PageHeader").some((h) => h.includes('size="sm"'))).map(([p]) => p)).toEqual([]);
+  });
+
+  it("starts every add button beside a page title with a plus", () => {
+    const bad = routeFiles.flatMap(([p, src]) => tags(src, "PageHeader")
+      .flatMap((h) => [...h.matchAll(/\bt\("([^"]+)"\)\}\s*<\/(?:Button|ButtonLink)>/g)])
+      .map((m) => (en as Record<string, string>)[m[1]] ?? "")
+      .filter((text) => /^(Add|New)\b/.test(text))
+      .map((text) => `${p}: ${text}`));
+    expect(bad).toEqual([]);
+  });
+
+  it("ends no empty title with a full stop", () => {
+    const keys = routeFiles.flatMap(([, src]) =>
+      [...src.matchAll(/(?:emptyTitle|<EmptyState\s+title)=\{t\("([^"]+)"/g)].map((m) => m[1]));
+    expect(keys.length).toBeGreaterThan(40);
+    expect(keys.filter((k) =>
+      [en, es].some((words) => (words as Record<string, string>)[k]?.endsWith(".")))).toEqual([]);
+  });
+
+  it("shows a day in a list only through the column's kind", () => {
+    const bad = routeFiles.flatMap(([p, src]) =>
+      [...src.matchAll(/render: \(\w+\) => (?:<span[^>]*>\{)?format(?:Date|DateTime|Timestamp|DayLabel)\(/g)]
+        .filter((m) => !src.slice(Math.max(0, m.index - 14), m.index).includes('kind: "date"'))
+        .map(() => p));
+    expect(bad).toEqual([]);
+  });
+
+  it("draws every search box with the kit SearchInput", () => {
+    expect(routeFiles.filter(([p, src]) => !isCounterPicker(p)
+      && p !== "../components/ui/SearchInput.tsx" && /type="search"/.test(src)).map(([p]) => p))
+      .toEqual([]);
   });
 });

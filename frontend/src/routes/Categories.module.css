@@ -2,7 +2,6 @@
  * and buttons are the kit's. */
 
 .name {
-  margin-right: 0.5rem;
   overflow-wrap: anywhere;
   font-weight: 600;
 }
@@ -10,14 +9,8 @@
 /* A sub-category sits under its parent, indented. */
 .sub {
   display: inline-block;
-  margin-right: 0.5rem;
   padding-left: 1.5rem;
   overflow-wrap: anywhere;
-}
-
-/* Hidden or archived: still listed, read quieter. */
-.muted td:first-child {
-  color: var(--db-text-muted);
 }
 
 .help {
@@ -25,4 +18,10 @@
   color: var(--db-text-muted);
   font-size: 0.92rem;
   line-height: 1.5;
+}
+
+/* The "Hidden" or "Archived" pill after a name. */
+.name + *,
+.sub + * {
+  margin-left: 0.5rem;
 }

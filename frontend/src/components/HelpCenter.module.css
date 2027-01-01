@@ -132,27 +132,6 @@
   border-bottom: 1px solid var(--db-border);
 }
 
-.searchInput {
-  width: 100%;
-  appearance: none;
-  background: var(--db-surface);
-  border: 1px solid var(--db-border);
-  color: var(--db-text);
-  font-size: 0.95rem;
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.55rem;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-/* `:focus-visible` (keyboard nav) gets the neon glow; click-focus
- * shows just the caret, matching the rest of the kit's input
- * vocabulary (Phase 1). */
-.searchInput:focus-visible {
-  outline: 0;
-  border-color: var(--db-accent);
-  box-shadow: 0 0 0 3px var(--db-neon-glow-25);
-}
-
 .results {
   flex: 1;
   overflow-y: auto;

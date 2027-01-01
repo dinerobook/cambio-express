@@ -48,7 +48,7 @@ const columns = (): DataColumn<TicketRow>[] => [
       </Pill>
     ),
   },
-  { key: "created", header: t("support.colCreated"), render: (row) => formatDateTime(row.created_at) },
+  { key: "created", header: t("support.colCreated"), kind: "date", render: (row) => formatDateTime(row.created_at) },
 ];
 
 export default function SupportTickets() {
@@ -109,8 +109,7 @@ function SupportTicketsInner() {
         title={t("ticket.support")}
         tip={t("support.subtitle")}
         actions={
-          <Button
-            size="sm" perm="support_tickets.create"
+          <Button perm="support_tickets.create"
             onClick={() => { setShowForm(true); setError(null); }}
           >
             {t("support.newTicket")}

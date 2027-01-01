@@ -49,7 +49,7 @@ const columns = (): DataColumn<DevBoInBoxRow>[] => [
   },
   {
     key: "received", header: t("dev.colReceived"), sortKey: "received", sortFirst: "desc",
-    render: (r) => formatTimestamp(r.received_at),
+    kind: "date", render: (r) => formatTimestamp(r.received_at),
   },
 ];
 

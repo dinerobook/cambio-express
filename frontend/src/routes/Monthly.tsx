@@ -185,7 +185,7 @@ export default function Monthly() {
             {range && (
               <DateRangePicker value={range} onChange={pickRange} aria-label={t("pl.period")} />
             )}
-            <ButtonLink to="/account/categories" tone="secondary" size="sm">
+            <ButtonLink to="/account/categories" tone="secondary">
               {t("pl.categoriesButton")}
             </ButtonLink>
             {year && month && detail.data?.can_close && !closed && (
@@ -195,7 +195,6 @@ export default function Monthly() {
               <ButtonLink
                 to={`/monthly/edit?year=${year}&month=${month}`}
                 tone="primary"
-                size="sm"
               >
                 {t("common.edit")}
               </ButtonLink>

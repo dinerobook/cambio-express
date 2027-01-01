@@ -60,6 +60,7 @@ export { Caret } from "./Caret";
 export { Section, SectionTitle } from "./Section";
 export { Field } from "./Field";
 export { Input } from "./Input";
+export { SearchInput } from "./SearchInput";
 export { PasswordInput, PasswordRules } from "./PasswordInput";
 export { CopyButton, CopyField } from "./CopyField";
 export {
@@ -85,7 +86,7 @@ export {
   type DataTableSort, type DataTableExport, type CsvColumn,
 } from "./DataTable";
 export {
-  PeriodStepper, type PeriodStepperVariant, type PeriodUnit,
+  PeriodStepper, type PeriodUnit,
 } from "./PeriodStepper";
 export { Pill, type PillTone } from "./Pill";
 export { BreakdownPills, type BreakdownPart } from "./BreakdownPills";

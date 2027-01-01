@@ -251,20 +251,20 @@ export default function SuperadminStoreDrill() {
             actions={(
               <div className={styles.actions}>
                 <Button
-                  tone="secondary" size="sm" perm="sa_store_email.update"
+                  tone="secondary" perm="sa_store_email.update"
                   onClick={() => setShowEmail(true)}
                 >
                   {t("saDrill.emailAdmin")}
                 </Button>
                 <Button
-                  tone="secondary" size="sm" perm="sa_stores.update"
+                  tone="secondary" perm="sa_stores.update"
                   onClick={() => setEditing(true)}
                 >
                   {t("common.edit")}
                 </Button>
                 {data.store.frozen ? (
                   <Button
-                    tone="secondary" size="sm" busy={actionBusy}
+                    tone="secondary" busy={actionBusy}
                     perm="sa_store_freeze.update"
                     onClick={() => { void doUnfreeze(data.store.id); }}
                   >
@@ -272,14 +272,14 @@ export default function SuperadminStoreDrill() {
                   </Button>
                 ) : (
                   <Button
-                    tone="danger" size="sm" perm="sa_store_freeze.update"
+                    tone="danger" perm="sa_store_freeze.update"
                     onClick={() => { setShowFreeze(true); setFreezeError(null); }}
                   >
                     {t("saDrill.freeze")}
                   </Button>
                 )}
                 <Button
-                  tone="secondary" size="sm"
+                  tone="secondary"
                   busy={actionBusy} perm="sa_store_active.update"
                   onClick={async () => {
                     // Disabling locks every user out: confirm first.

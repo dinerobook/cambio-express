@@ -35,6 +35,12 @@
   transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
 }
 
+/* As tall as the default button beside it. */
+.moreTriggerMd {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
 .moreTrigger:hover,
 .moreTrigger[data-state="open"] {
   color: var(--db-text);

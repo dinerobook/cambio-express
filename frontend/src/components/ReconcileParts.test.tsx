@@ -247,7 +247,7 @@ describe("ExpectedTable", () => {
       data: { enabled: true, rows: [] }, isLoading: false, isError: false, refetch: vi.fn(),
     });
     wrap(<ExpectedTable />);
-    expect(screen.getByText("Nothing is waiting for the bank.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing is waiting for the bank")).toBeInTheDocument();
   });
 
   it("reads in Spanish", () => {

@@ -248,7 +248,7 @@ describe("Monthly P&L", () => {
   it("points a month with nothing in it at the daily book", () => {
     useMonthly.mockReturnValue(ok({ report: null, labels: {} }));
     renderPage();
-    expect(screen.getByText("Nothing recorded for Mar 2020 yet.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing recorded for Mar 2020 yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the daily book" }))
       .toHaveAttribute("href", "/daily");
     expect(screen.queryByText("Total income")).not.toBeInTheDocument();

@@ -229,3 +229,11 @@
   0%, 45% { background: var(--db-neon-glow-15); }
   100% { background: transparent; }
 }
+
+/* A day or a moment (`kind: "date"`). The class sits on the cell, whose
+   size is inline, so the look is on what is inside it. */
+.date {
+  font-family: var(--db-font-mono);
+  color: var(--db-text-muted);
+  white-space: nowrap;
+}

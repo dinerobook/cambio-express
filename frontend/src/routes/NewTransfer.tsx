@@ -31,7 +31,7 @@ export default function NewTransfer() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell>
+      <PageShell maxWidth="62rem">
         <PageHeader title={t("transfer.newTitle")} />
         <p style={{ color: tokens.textMuted, textAlign: "center", padding: "1.5rem 0" }}>
           {t("transfer.newSignIn")}
@@ -41,7 +41,7 @@ export default function NewTransfer() {
   }
 
   return (
-    <PageShell>
+    <PageShell maxWidth="62rem">
       <PageCrumbs current={t("transfer.newTitle")} />
       <PageHeader
         title={t("transfer.newTitle")}

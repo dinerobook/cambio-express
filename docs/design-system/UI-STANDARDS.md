@@ -589,7 +589,7 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
 2026-11-22.
 
 - `<DayToolbar>`: sticky; the trail on the left, the kit
-  `PeriodStepper` (`variant="chevrons"`, `arrowKeys`, `onCalendar` back
+  `PeriodStepper` (`arrowKeys`, `onCalendar` back
   to the month) with a `<DayStepLabel>` dead centre, and on the right
   `<OverShortReadout>`, one pill (Locked · when, else Saved · when) and
   `<LockButton>`. It stays on screen while a day loads.
@@ -935,6 +935,7 @@ Known shared components, and what they own:
 | `ConfirmDelete` | a page's own "Delete this …?" dialog, its busy flag, toast and error. `item` is the row waiting for a yes; a refusal ("2 packs are still in the store") shows inside the dialog, where the person is looking (owner's rule, one Delete everywhere, 2026-12-25) |
 | `ModalActions` | a `.modalActions` CSS class or an inline right-aligned button row inside a popup |
 | `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail, or a page's own Back link |
+| `SearchInput` (`components/ui/SearchInput.tsx`; `FilterBar` draws it) | an `<Input type="search">` of a page or popup: the magnifier, the name for a screen reader and Enter that sends nothing |
 | `FilterBar` (`components/ui/FilterBar.tsx`; a `<DataTable>` draws it from its own props) | a page's own row of search and filters |
 | `tn("key", n, fmtNumber)` (`i18n`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
 | `useUnsavedGuard` / `useDirtyBaseline` + `<FormActions guard>` | your own `beforeunload`, "Unsaved changes" label, leave-confirm dialog, baseline-vs-draft compare, or save bar — see "Unsaved changes" in §2 |
@@ -1174,7 +1175,15 @@ needed if the kit had been checked first.
   - **The page header** keeps its actions on the title's row: the title
     takes the spare room and a long subtitle wraps inside it. A page's
     own buttons ("Add team member", "+ New transfer") go in
-    `PageHeader actions`, never in a row of their own under it.
+    `PageHeader actions`, never in a row of their own under it, all in
+    the one default size (never `size="sm"`; a `<RowActions>` there is
+    `size="md"`), and a button that adds
+    starts with a plus ("+ Add bank").
+  - **A day or a moment** in a list is `kind: "date"` on its column,
+    with `render: (r) => formatDate(r.day)`: one look and one line in
+    every list, never a page's own styled span.
+  - **An empty list's title** has no full stop; the sentence under it
+    has one.
   - **Every box counts its padding in its width** (`border-box` for
     everything, `styles.css`): never `box-sizing: content-box`, and no
     rule needs to say `border-box` again. Tabs over a card's content
@@ -1377,7 +1386,7 @@ Departments and Chart of accounts) does the same thing in the same way;
 | Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title |
 | Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand; where only some tabs have one, the others pass `tip=""`, so the strip stays the same one and the cursor on it |
 | Width | `<PageShell>` with no `maxWidth` |
-| Day by day, month by month | `<PeriodStepper variant="chevrons">`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
+| Day by day, month by month | `<PeriodStepper>`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
 | A list's tools | one row (§7 "Filter bar"): "Search" over the box, its hint says what it looks through ("UPC or name"), with no "Search ..." and no dots; each filter has its label and starts with "All" |
 | Tab counts | `<TabsButton count>`, `todo` when they wait for the person; never "(3)" typed into the name |
 | Empty lists | a title with no full stop, one sentence of what to do, the button. A list that never had anything shows no search or filters over it |

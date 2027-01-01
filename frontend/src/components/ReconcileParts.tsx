@@ -351,7 +351,7 @@ export function ExpectedTable() {
   const columns: DataColumn<ExpectedRow>[] = [
     {
       key: "day", header: t("reconcile.colDay"),
-      render: (r) => formatDate(r.day),
+      kind: "date", render: (r) => formatDate(r.day),
       csv: (r) => csvDate(r.day),
     },
     {

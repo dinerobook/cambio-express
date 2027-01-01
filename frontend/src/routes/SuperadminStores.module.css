@@ -16,12 +16,6 @@
   color: var(--db-text-muted);
 }
 
-.monoMuted {
-  font-family: var(--db-font-mono);
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-}
-
 .trialRetention {
   color: var(--db-negative);
   font-size: 0.85rem;

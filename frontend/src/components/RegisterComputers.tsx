@@ -72,11 +72,11 @@ export function RegisterComputers() {
     },
     {
       key: "connected", header: t("regPc.colConnected"),
-      render: (k) => formatDate(k.created_at),
+      kind: "date", render: (k) => formatDate(k.created_at),
     },
     {
       key: "last", header: t("regPc.colLastUpload"),
-      render: (k) => (k.last_used_at ? formatDateTime(k.last_used_at) : t("regPc.never")),
+      kind: "date", render: (k) => (k.last_used_at ? formatDateTime(k.last_used_at) : t("regPc.never")),
     },
     {
       key: "status", header: t("common.status"),

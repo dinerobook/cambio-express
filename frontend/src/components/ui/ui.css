@@ -236,6 +236,12 @@
 
 /* A <select> focused by a click doesn't match :focus-visible, so its
  * list opened over a box with no sign of focus; :focus covers it. */
+/* The browser draws a select's line 2px taller than a text box's; this
+ * brings it back level with the boxes and buttons beside it. */
+.ds-select {
+  padding-block: 0.55rem;
+}
+
 .ds-select:focus {
   border-color: var(--db-accent);
 }

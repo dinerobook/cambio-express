@@ -72,7 +72,7 @@ export function StockTab({ add }: {
     },
     {
       key: "counted", header: t("stock.lastCount"),
-      render: (s) => formatTimestamp(s.counted_at),
+      kind: "date", render: (s) => formatTimestamp(s.counted_at),
       csv: (s) => csvTimestamp(s.counted_at),
     },
     {

@@ -107,7 +107,7 @@ describe("SuperadminStores", () => {
 
   it("adds a store in a popup, not on a page of its own", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "New store" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ New store" }));
     expect(screen.getByRole("dialog", { name: "Add store" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Business name/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -145,7 +145,7 @@ describe("SuperadminStores", () => {
     expect(screen.getByTestId("search")).toHaveTextContent("q=brav");
     await userEvent.clear(screen.getByRole("searchbox", { name: "Search stores" }));
     await userEvent.type(screen.getByRole("searchbox", { name: "Search stores" }), "zzz");
-    expect(await screen.findByText("No stores match these filters.")).toBeInTheDocument();
+    expect(await screen.findByText("No stores match these filters")).toBeInTheDocument();
   });
 
   it("reads the search from a shared link", () => {

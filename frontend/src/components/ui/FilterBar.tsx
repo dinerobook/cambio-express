@@ -9,7 +9,7 @@ import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { DateInput } from "./DateInput";
 import { Field } from "./Field";
-import { Input } from "./Input";
+import { SearchInput } from "./SearchInput";
 import { Select } from "./Select";
 import styles from "./FilterBar.module.css";
 
@@ -110,18 +110,10 @@ export function FilterBar<K extends string = string>({
       <div className={styles.row}>
         {state && search != null && (
           <div className={styles.search}>
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-              <circle cx="11" cy="11" r="7" />
-              <line x1="16.5" y1="16.5" x2="21" y2="21" />
-            </svg>
-            <Input
-              type="search"
-              aria-label={searchLabel ?? t("filter.search")}
-              placeholder={search}
+            <SearchInput
+              label={searchLabel} placeholder={search}
               value={state.draft.q ?? state.params.q ?? ""}
-              onChange={(e) => state.debounced("q", e.target.value)}
-              // Enter looks; it does not send the form the list sits in.
-              onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+              onChange={(q) => state.debounced("q", q)}
             />
           </div>
         )}

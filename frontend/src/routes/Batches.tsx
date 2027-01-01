@@ -31,7 +31,7 @@ export default function Batches() {
       <PageHeader
         title={navWord("ACH batches")}
         actions={(
-          <ButtonLink to="/batches/new" tone="primary" size="sm">
+          <ButtonLink to="/batches/new" tone="primary">
             {t("batch.newButton")}
           </ButtonLink>
         )}

@@ -219,7 +219,7 @@ describe("Batches list", () => {
       data: { rows: [] }, isLoading: false, isError: false, refetch: vi.fn(),
     });
     renderPage();
-    expect(screen.getByText("No ACH batches yet.")).toBeInTheDocument();
+    expect(screen.getByText("No ACH batches yet")).toBeInTheDocument();
   });
 
   it("opens Reconcile's ACH batches tab for someone who has the bank", () => {

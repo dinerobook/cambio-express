@@ -56,7 +56,7 @@ describe("Paystub", () => {
       },
     }));
     renderRoute(<TimeClockPaystub />, { path: PATH, at: AT });
-    expect(await screen.findByText("No shifts in this window.")).toBeInTheDocument();
+    expect(await screen.findByText("No shifts in this window")).toBeInTheDocument();
     expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
   });
 
@@ -64,7 +64,7 @@ describe("Paystub", () => {
     signInAs({ role: "employee", without: ["payroll.update"] });
     const calls = mockFetch(routes());
     renderRoute(<TimeClockPaystub />, { path: PATH, at: AT });
-    expect(screen.getByText("This needs the Payroll & shifts permission.")).toBeInTheDocument();
+    expect(screen.getByText("This needs the Payroll & shifts permission")).toBeInTheDocument();
     expect(screen.queryByText("Ana Pérez")).not.toBeInTheDocument();
     // A refusal is not a failure: retrying cannot change it.
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();

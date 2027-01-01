@@ -184,7 +184,7 @@ export default function BankTransactions() {
         tip={t("reconcile.subtitle")}
         actions={
           <RowActions
-            label={t("reconcile.more")}
+            size="md" label={t("reconcile.more")}
             actions={[
               {
                 label: busy === "sync" ? t("bankTxn.syncing") : t("bankTxn.sync"),
@@ -395,7 +395,7 @@ function TxnTable({
       ...tickColumn,
       {
         key: "posted", header: t("bankTxn.posted"), sortKey: "posted", sortFirst: "desc",
-        render: (r) => <span className={styles.dateCell}>{formatDate(r.posted_at)}</span>,
+        kind: "date", render: (r) => formatDate(r.posted_at),
         csv: (r) => csvDate(r.posted_at),
       },
       {
