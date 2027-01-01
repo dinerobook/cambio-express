@@ -22,7 +22,7 @@ engine (2026-12-22). Every total is worked out on each read
   `retail_pl_entry`, box `expenses`): what for, amount, date, how it was
   paid (check, bank, card, other cash), note. They reach the statement
   by themselves and **never move a day's over / short**: cash that left
-  the register is the day's own (a Custom field, Cash purchases). A
+  the register is the day's own (a Custom field, Cash Purchases). A
   locked day still takes one.
 - The statement keeps only "Change", a month's figure in place of the
   automatic one (rule 3), and "Leave out" on a bank name.
@@ -77,8 +77,8 @@ engine (2026-12-22). Every total is worked out on each read
 | Part | From |
 |---|---|
 | Sales, cost, expenses | the Daily book's lines by their category (`BUILTIN_CATEGORY`, a store's own by the chart of accounts); sales tax and other liabilities are not sales |
-| Cost of goods | also Retail → Purchases by invoice date, paid or not, once **verified**; until then it is named under "Not counted" (`to_verify`). One paid from the register's cash is already the Daily book's Cash purchases, verified or not (`paid_from_register`) |
-| For store use (Expenses) | the invoice lines a person marked so (`Services/invoices.py`): off the cost of goods, never on top of it, so the two are always the invoice's whole money. Of a register-cash invoice it comes off that day's Cash purchases, goods first: the Daily book keeps the whole |
+| Cost of goods | also Retail → Purchases by invoice date, paid or not, once **verified**; until then it is named under "Not counted" (`to_verify`). One paid from the register's cash is already the Daily book's Cash Purchases, verified or not (`paid_from_register`) |
+| For store use (Expenses) | the invoice lines a person marked so (`Services/invoices.py`): off the cost of goods, never on top of it, so the two are always the invoice's whole money. Of a register-cash invoice it comes off that day's Cash Purchases, goods first: the Daily book keeps the whole |
 | Fuel | the Daily book's fuel sales; the cost is the tanks' weighted average (`api/Modules/Fuel/Services/cost.py`) |
 | Lottery | the commission only: a Daily book commission line, else typed, else the estimate |
 | Other commissions | the estimate, on their own line |
@@ -87,7 +87,7 @@ engine (2026-12-22). Every total is worked out on each read
 
 - **Every vendor invoice is on the statement once, and
   `Services/invoices.py` alone says on which line and day.** Cash
-  purchases is what a day
+  Purchases is what a day
   comes to (`cash_days`, StoreBook), not what its box holds: a locked
   sheet cannot take an invoice that came later. The day's over / short
   moves with it, and the page names the day (`cash_days_differ`).

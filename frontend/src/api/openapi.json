@@ -10184,6 +10184,163 @@
         "title": "DecidePriceRequest",
         "type": "object"
       },
+      "DefaultDepartmentPick": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "pattern": "^[a-z0-9_]{1,30}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "pos_codes": {
+            "items": {
+              "pattern": "^[0-9A-Za-z]{1,20}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Pos Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "DefaultDepartmentPick",
+        "type": "object"
+      },
+      "DefaultDepartmentRow": {
+        "additionalProperties": false,
+        "description": "A ready-made department as the store may take it. `pos_codes` is\nwhat its number box starts with: `fixed` when the number is the same\nin every store, else the one the register calls `register_name`.\n`existing_name`: the store has it already, under this name.\n`deleted`: the store had it and deleted it.",
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "existing_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Name"
+          },
+          "fixed": {
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pos_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pos Codes",
+            "type": "array"
+          },
+          "register_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Register Name"
+          },
+          "side": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "type_group": {
+            "pattern": "^[a-z0-9_]{1,20}$",
+            "title": "Type Group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "type_group",
+          "side",
+          "pos_codes",
+          "fixed",
+          "register_name",
+          "existing_name",
+          "deleted"
+        ],
+        "title": "DefaultDepartmentRow",
+        "type": "object"
+      },
+      "DefaultDepartmentsAdded": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created"
+        ],
+        "title": "DefaultDepartmentsAdded",
+        "type": "object"
+      },
+      "DefaultDepartmentsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultDepartmentPick"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "title": "Departments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "departments"
+        ],
+        "title": "DefaultDepartmentsRequest",
+        "type": "object"
+      },
+      "DefaultDepartmentsResponse": {
+        "additionalProperties": false,
+        "description": "`places`: what is made goes In or Out on the Daily book at once\n(the register fills it, and this person may say so).",
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultDepartmentRow"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "places": {
+            "title": "Places",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "departments",
+          "places"
+        ],
+        "title": "DefaultDepartmentsResponse",
+        "type": "object"
+      },
       "DepartmentImportCheckRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12991,6 +13148,26 @@
         "title": "ExpenseCategoryRow",
         "type": "object"
       },
+      "ExpenseCategorySaved": {
+        "additionalProperties": false,
+        "description": "``name``: as it was written down, every word with a capital.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "name"
+        ],
+        "title": "ExpenseCategorySaved",
+        "type": "object"
+      },
       "ExpenseChangeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -13321,6 +13498,26 @@
           "ratio"
         ],
         "title": "FeesVsTaxTotals",
+        "type": "object"
+      },
+      "FittingDepartment": {
+        "additionalProperties": false,
+        "description": "A department of the store without a number, that a number the\nregister sold under looks like.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "FittingDepartment",
         "type": "object"
       },
       "ForgotPasswordRequest": {
@@ -19182,7 +19379,7 @@
       },
       "MissingDepartmentNumber": {
         "additionalProperties": false,
-        "description": "A department number the register sold under that no department\nholds. `name` is the register's own name for it; `last_amount` is\nwhat it sold on `last_day` (dollars, after refunds and promotions).",
+        "description": "A department number the register sold under that no department\nholds. `name` is the register's own name for it; `last_amount` is\nwhat it sold on `last_day` (dollars, after refunds and promotions).\n`fits`: the department it most likely is, null = none or not sure.",
         "properties": {
           "code": {
             "title": "Code",
@@ -19191,6 +19388,16 @@
           "first_day": {
             "title": "First Day",
             "type": "string"
+          },
+          "fits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FittingDepartment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_amount": {
             "title": "Last Amount",
@@ -19210,7 +19417,8 @@
           "name",
           "first_day",
           "last_day",
-          "last_amount"
+          "last_amount",
+          "fits"
         ],
         "title": "MissingDepartmentNumber",
         "type": "object"
@@ -28659,7 +28867,7 @@
       },
       "StoreBookCardBrandList": {
         "additionalProperties": false,
-        "description": "A card line (Cards, Gas POS cards) by brand, read-only (P5).\n`register_cents` is the register's figure for the line (null when\nthe day close is not ready); `difference_cents` = the brands' total\nless it (null with no register figure).",
+        "description": "A card line (Cards, Gas POS Cards) by brand, read-only (P5).\n`register_cents` is the register's figure for the line (null when\nthe day close is not ready); `difference_cents` = the brands' total\nless it (null with no register figure).",
         "properties": {
           "difference_cents": {
             "anyOf": [
@@ -28715,7 +28923,7 @@
       },
       "StoreBookCashInvoices": {
         "additionalProperties": false,
-        "description": "The vendor invoices paid from the register's cash that day, and\nthe box they stand under: Cash purchases, or the deleted field that\nis that line on this day.",
+        "description": "The vendor invoices paid from the register's cash that day, and\nthe box they stand under: Cash Purchases, or the deleted field that\nis that line on this day.",
         "properties": {
           "cents": {
             "title": "Cents",
@@ -29982,7 +30190,7 @@
       },
       "StoreBookUpdateRequest": {
         "additionalProperties": false,
-        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24), Cash purchases the vendors'\ncash invoices too. 0 is a number a person typed.",
+        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24), Cash Purchases the vendors'\ncash invoices too. 0 is a number a person typed.",
         "properties": {
           "counts": {
             "anyOf": [
@@ -56656,6 +56864,146 @@
         ]
       }
     },
+    "/dayclose/departments/defaults": {
+      "get": {
+        "description": "The ready-made departments (Fuel, Lottery Sales, Money Order...),\neach with the number the register's own name gives it, and the ones\nthe store has already. Writes nothing.",
+        "operationId": "default_departments_route_dayclose_departments_defaults_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultDepartmentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Default Departments Route",
+        "tags": [
+          "dayclose"
+        ]
+      },
+      "post": {
+        "description": "Make the ready-made departments a person ticked, with the\nregister numbers they saw. All or nothing: one the store has by now,\nor a number of another department, is a 409 and nothing is saved.\nEach then goes In or Out as its row said, where the person may say\nthat (``places``); else it waits on the Chart of accounts like any\nnew department.",
+        "operationId": "add_default_departments_route_dayclose_departments_defaults_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultDepartmentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultDepartmentsAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Default Departments Route",
+        "tags": [
+          "dayclose"
+        ]
+      }
+    },
     "/dayclose/departments/import/modisoft": {
       "post": {
         "description": "Create or update the rows the person kept after the check, each\nwith the type they chose. All or nothing: one refused row (a\nregister number another department holds, a name taken) is a 409\nand nothing is saved. Adding needs Departments Add; a row that\nchanges a department the store has also needs Edit.",
@@ -58181,7 +58529,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
+                  "$ref": "#/components/schemas/ExpenseCategorySaved"
                 }
               }
             },
@@ -58341,7 +58689,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
+                  "$ref": "#/components/schemas/ExpenseCategorySaved"
                 }
               }
             },

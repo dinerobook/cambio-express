@@ -1,0 +1,93 @@
+/* Setup → Departments → "Import default departments": a tick, In or Out
+   and the register number, one row each. */
+
+.lead {
+  margin: 0;
+  color: var(--db-text-muted);
+  line-height: 1.5;
+}
+
+.list {
+  --columns: minmax(0, 1fr) 5.5rem 9rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.noSide {
+  --columns: minmax(0, 1fr) 9rem;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: 0.25rem 0.75rem;
+}
+
+.head {
+  align-items: end;
+  padding-bottom: 0.35rem;
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.group {
+  margin: 0;
+  padding: 0.75rem 0 0.35rem;
+  color: var(--db-text);
+  font-family: var(--db-font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  align-items: center;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--db-border);
+}
+
+.name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.there .name {
+  color: var(--db-text-muted);
+}
+
+/* Under the word of its box, not under the box. */
+.note {
+  padding-left: 2rem;
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+}
+
+.note:empty {
+  display: none;
+}
+
+.number {
+  min-width: 0;
+}
+
+.code {
+  font-family: var(--db-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 540px) {
+  .list { --columns: minmax(0, 1fr) 3.25rem 5.5rem; }
+  .noSide { --columns: minmax(0, 1fr) 6.5rem; }
+  .head, .row { column-gap: 0.5rem; }
+}

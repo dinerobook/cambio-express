@@ -343,7 +343,7 @@ def test_a_switched_off_or_deleted_line_leaves_them_in_the_sales():
         with pytest.raises(StoreBookError):
             _save(sid, dept, refund_line="refunds")
         db.session.rollback()
-        # Pay-ins starts switched off: the discounts stay in the sales.
+        # Pay-Ins starts switched off: the discounts stay in the sales.
         _save(sid, dept, line=sales_line, discount_line="pay_ins")
         values = register_day(db.session, sid, DAY).values
         assert values[sales_line] == NET

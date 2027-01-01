@@ -39,7 +39,7 @@ class Owed:
 @dataclass(frozen=True)
 class Paid:
     invoices: list[PurchaseInvoice]
-    # The days whose Cash purchases in the Daily book it changed.
+    # The days whose Cash Purchases in the Daily book it changed.
     book_days: list[date]
 
 

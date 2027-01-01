@@ -59,7 +59,7 @@ const LAYOUT = [
         { key: "money_order", label: "Money order" },
         { key: "money_order_fee", label: "Money order fee" },
       ] },
-      { key: "fuel_sales", label: "Fuel sales", fields: [
+      { key: "fuel_sales", label: "Fuel Sales", fields: [
         { key: "fuel_amount", label: "Fuel" },
       ] },
       { key: "check_fees", label: "Check fees", fields: [
@@ -209,8 +209,8 @@ describe("Store daily book: a line that is off", () => {
 describe("Store daily book: opening balance", () => {
   const layout = [{
     column: "sales", label: "In",
-    sections: [{ key: "opening_balance", label: "Opening balance", fields: [
-      { key: "opening_balance", label: "Opening balance" },
+    sections: [{ key: "opening_balance", label: "Opening Balance", fields: [
+      { key: "opening_balance", label: "Opening Balance" },
     ] }],
   }];
   const opening = (cents: number, over: Record<string, unknown> = {}) => sheet({
@@ -224,10 +224,10 @@ describe("Store daily book: opening balance", () => {
     fetchDay.mockResolvedValue(opening(0));
     updateStoreBookDay.mockResolvedValue(opening(50_000));
     renderPage();
-    expect(await screen.findByText(/^Closing cash .*: \$500\.00$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Closing Cash .*: \$500\.00$/)).toBeInTheDocument();
     // Never filled by itself: a person counted, a person says so.
     expect(updateStoreBookDay).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: /^Use: Closing cash/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Use: Closing Cash/ }));
     await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
       DAY, { values: { opening_balance: 50_000 } },
     ));
@@ -238,23 +238,23 @@ describe("Store daily book: opening balance", () => {
   it("offers no button on a locked day, and nothing with no day before", async () => {
     fetchDay.mockResolvedValue(opening(0, { is_locked: true }));
     const { unmount } = renderPage();
-    expect(await screen.findByText(/^Closing cash .*: \$500\.00$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Closing Cash .*: \$500\.00$/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
     unmount();
     fetchDay.mockResolvedValue(opening(0, { previous_closing: null }));
     renderPage();
-    await screen.findByLabelText("Opening balance");
-    expect(screen.queryByText(/^Closing cash/)).not.toBeInTheDocument();
+    await screen.findByLabelText("Opening Balance");
+    expect(screen.queryByText(/^Closing Cash/)).not.toBeInTheDocument();
   });
 });
 
-describe("Store daily book: Cash purchases", () => {
+describe("Store daily book: Cash Purchases", () => {
   const LINE = "paid_out_purchases";
   const layout = [LAYOUT[0], {
     column: "tenders", label: "Out",
-    sections: [{ key: "paid_out", label: "Paid out", fields: [
+    sections: [{ key: "paid_out", label: "Paid Out", fields: [
       { key: "paid_out_expenses", label: "Expenses" },
-      { key: LINE, label: "Cash purchases" },
+      { key: LINE, label: "Cash Purchases" },
     ] }],
   }];
   /** The box, what the register rang and what the invoices come to. */
@@ -271,7 +271,7 @@ describe("Store daily book: Cash purchases", () => {
   const show = async (data: unknown) => {
     fetchDay.mockResolvedValue(data);
     renderPage();
-    return screen.findByLabelText("Cash purchases");
+    return screen.findByLabelText("Cash Purchases");
   };
   const uses = () => screen.queryAllByRole("button", { name: /^Use: / }).map(
     (b) => b.getAttribute("aria-label"));
@@ -290,8 +290,8 @@ describe("Store daily book: Cash purchases", () => {
     await show({
       ...data,
       layout: [{ ...layout[0], sections: [{
-        key: "store_lines", label: "Your lines",
-        fields: [{ key: theirs, label: "Cash purchases" }],
+        key: "store_lines", label: "Your Lines",
+        fields: [{ key: theirs, label: "Cash Purchases" }],
       }] }],
       values: { ...data.values, [theirs]: 40_000 },
       originals: { [theirs]: 20_000 },
@@ -398,7 +398,7 @@ describe("Store daily book: a line kept out of the total", () => {
       {
         column: "tenders", label: "Out",
         sections: [
-          { key: "taken_off_sales", label: "Taken off sales", fields: [
+          { key: "taken_off_sales", label: "Taken Off Sales", fields: [
             { key: "refunds", label: "Refunds", default_off: true, in_total: false },
           ] },
           { key: "cards", label: "Cards", fields: [{ key: "cards", label: "Cards" }] },
@@ -444,7 +444,7 @@ describe("Store daily book: taking the register's day close", () => {
     fetchDay.mockResolvedValue(PENDING);
     pullStoreBookRegister.mockRejectedValue(new Error("read only"));
     renderPage();
-    await screen.findByText("Register day close");
+    await screen.findByText("Register Day Close");
     await waitFor(() => expect(pullStoreBookRegister).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Couldn't take the register's numbers — press Refresh."))
       .toBeInTheDocument();
@@ -510,7 +510,7 @@ describe("Store daily book: taking the register's day close", () => {
   });
 
   it("shows a shortage in red and says the closing cash is missing", async () => {
-    const note = "Closing cash not typed yet";
+    const note = "Closing Cash not typed yet";
     fetchDay.mockResolvedValue(TAKEN);
     const { unmount } = renderPage();
     const said = await screen.findByText(note);
@@ -520,7 +520,7 @@ describe("Store daily book: taking the register's day close", () => {
     unmount();
     const layout = LAYOUT.map((c) => (c.column !== "tenders" ? c : {
       ...c, sections: [...c.sections, { key: "cash", label: "Cash", fields: [
-        { key: "closing_cash", label: "Closing cash" },
+        { key: "closing_cash", label: "Closing Cash" },
       ] }],
     }));
     fetchDay.mockResolvedValue({ ...TAKEN, layout });
@@ -587,7 +587,7 @@ describe("Store daily book: taking the register's day close", () => {
     fetchDay.mockResolvedValue(sheet({ register_day: null }));
     renderPage();
     await screen.findByLabelText("Lottery sales");
-    expect(screen.queryByText("Register day close")).not.toBeInTheDocument();
+    expect(screen.queryByText("Register Day Close")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
   });
 });
@@ -748,14 +748,14 @@ describe("Store daily book: the register's figure under a line", () => {
 });
 
 describe("Store daily book: expected closing cash", () => {
-  // Owner, 2026-12-15: Closing cash is what a person counted; the
+  // Owner, 2026-12-15: Closing Cash is what a person counted; the
   // cash the day needs to balance shows under it, never in it.
   const WITH_CASH = [
     {
       column: "sales", label: "In",
       sections: [
-        { key: "opening_balance", label: "Opening balance", fields: [
-          { key: "opening_balance", label: "Opening balance" },
+        { key: "opening_balance", label: "Opening Balance", fields: [
+          { key: "opening_balance", label: "Opening Balance" },
         ] },
         { key: "sales", label: "Sales", fields: [
           { key: "taxable_sales", label: "Taxable" },
@@ -765,8 +765,8 @@ describe("Store daily book: expected closing cash", () => {
     {
       column: "tenders", label: "Out",
       sections: [
-        { key: "closing_cash", label: "Closing cash", fields: [
-          { key: "closing_cash", label: "Closing cash" },
+        { key: "closing_cash", label: "Closing Cash", fields: [
+          { key: "closing_cash", label: "Closing Cash" },
         ] },
         { key: "cards", label: "Cards", fields: [{ key: "cards", label: "Cards" }] },
       ],
@@ -780,7 +780,7 @@ describe("Store daily book: expected closing cash", () => {
     }));
     const user = userEvent.setup();
     renderPage();
-    const box = await screen.findByLabelText("Closing cash");
+    const box = await screen.findByLabelText("Closing Cash");
     // In 1,200 − cards 600 = 600 expected; 540 counted (60 short).
     expect(screen.getByText("Expected $600.00")).toBeInTheDocument();
     expect(box).toHaveAttribute("aria-describedby");
@@ -795,15 +795,15 @@ describe("Store daily book: expected closing cash", () => {
   });
 });
 
-describe("Store daily book: department sums beside Taxable and Non tax", () => {
+describe("Store daily book: department sums beside Taxable and Non Tax", () => {
   // Owner, 2026-12-15: the figures come from the tax report; a button
   // shows what the departments add up to, and never replaces them.
   const SPLIT_LAYOUT = [{
     column: "sales", label: "In",
     sections: [{ key: "sales", label: "Sales", fields: [
       { key: "taxable_sales", label: "Taxable" },
-      { key: "non_taxable_sales", label: "Non tax" },
-      { key: "sales_tax", label: "Sales tax" },
+      { key: "non_taxable_sales", label: "Non Tax" },
+      { key: "sales_tax", label: "Sales Tax" },
     ] }],
   }];
   const SPLIT_VALUES = { taxable_sales: 49_700, non_taxable_sales: 4_000, sales_tax: 4_100 };
@@ -919,7 +919,7 @@ describe("Store daily book: the store's own lines", () => {
           ...LAYOUT[1],
           sections: [
             ...LAYOUT[1].sections,
-            { key: "store_lines", label: "Your lines", fields: [
+            { key: "store_lines", label: "Your Lines", fields: [
               { key: "line:8", label: "EBT" },
               { key: "line:9", label: "Givable" },
             ] },
@@ -934,7 +934,7 @@ describe("Store daily book: the store's own lines", () => {
     const user = userEvent.setup();
     renderPage();
     const ebt = await screen.findByLabelText("EBT");
-    expect(screen.queryByText("Your lines")).not.toBeInTheDocument();
+    expect(screen.queryByText("Your Lines")).not.toBeInTheDocument();
     await user.type(ebt, "40");
     await user.tab();
     await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(1));
@@ -943,17 +943,17 @@ describe("Store daily book: the store's own lines", () => {
 });
 
 describe("Store daily book: the fuel line", () => {
-  it("is one row named Fuel sales, with no heading over it", async () => {
+  it("is one row named Fuel Sales, with no heading over it", async () => {
     fetchDay.mockResolvedValue(sheet({
       layout: [{ column: "sales", label: "In", sections: [
-        { key: "fuel_sales", label: "Fuel sales", fields: [
-          { key: "fuel_amount", label: "Fuel sales" },
+        { key: "fuel_sales", label: "Fuel Sales", fields: [
+          { key: "fuel_amount", label: "Fuel Sales" },
         ] },
       ] }],
     }));
     renderPage();
-    expect(await screen.findByLabelText("Fuel sales")).toBeInTheDocument();
-    expect(screen.getAllByText("Fuel sales")).toHaveLength(1);
+    expect(await screen.findByLabelText("Fuel Sales")).toBeInTheDocument();
+    expect(screen.getAllByText("Fuel Sales")).toHaveLength(1);
     expect(screen.queryByText("Amount")).not.toBeInTheDocument();
     // One box, the money: the gallons are on the Fuel book (owner,
     // 2026-12-28).
@@ -1062,7 +1062,7 @@ describe("Store daily book: lines worked out by the chart of accounts", () => {
       {
         column: "sales", label: "In",
         sections: [
-          { key: "store_lines", label: "Your lines", fields: [
+          { key: "store_lines", label: "Your Lines", fields: [
             { key: "line:1", label: "Lottery" },
             { key: "line:2", label: "Total in", worked: true, in_total: false },
           ] },
@@ -1071,7 +1071,7 @@ describe("Store daily book: lines worked out by the chart of accounts", () => {
       {
         column: "hidden", label: "Hidden (P&L only)",
         sections: [
-          { key: "store_lines", label: "Your lines", fields: [
+          { key: "store_lines", label: "Your Lines", fields: [
             { key: "line:3", label: "Commission", worked: true },
           ] },
         ],
@@ -1118,8 +1118,8 @@ describe("Store daily book: what the day's transactions say", () => {
     expect(screen.getByText("Visa · 1 payment")).toBeInTheDocument();
     expect(screen.getByText("Debit · 3 payments")).toBeInTheDocument();
     expect(screen.getByText("Fleet: WEX · 2 payments")).toBeInTheDocument();
-    expect(screen.getByText("Total of the brands")).toBeInTheDocument();
-    expect(screen.getByText("Difference from the register ($550.00)")).toBeInTheDocument();
+    expect(screen.getByText("Total Of The Brands")).toBeInTheDocument();
+    expect(screen.getByText("Difference From The Register ($550.00)")).toBeInTheDocument();
     expect(screen.getByText("-$370.00")).toBeInTheDocument();
     // The box keeps the register's figure.
     expect((screen.getByLabelText("Cards") as HTMLInputElement).value).toMatch(/^550/);
@@ -1130,7 +1130,7 @@ describe("Store daily book: what the day's transactions say", () => {
     renderPage();
     await screen.findByLabelText("Cards");
     expect(screen.queryByText("Show card brands")).not.toBeInTheDocument();
-    expect(screen.queryByText("Chevron Rewards (owed back)")).not.toBeInTheDocument();
+    expect(screen.queryByText("Chevron Rewards (Owed Back)")).not.toBeInTheDocument();
   });
 
   it("shows Chevron Rewards owed back, in no total", async () => {
@@ -1138,10 +1138,10 @@ describe("Store daily book: what the day's transactions say", () => {
       register_day: { ...REGISTER, chevron_rewards_cents: 1_234 },
     }));
     renderPage();
-    expect(await screen.findByText("Chevron Rewards (owed back)")).toBeInTheDocument();
+    expect(await screen.findByText("Chevron Rewards (Owed Back)")).toBeInTheDocument();
     expect(screen.getByText("$12.34")).toBeInTheDocument();
     expect(screen.getByText("Not in the total.")).toBeInTheDocument();
-    expect(tipText(screen.getByText("Chevron Rewards (owed back)"))).toMatch(/Chevron pays back/);
+    expect(tipText(screen.getByText("Chevron Rewards (Owed Back)"))).toMatch(/Chevron pays back/);
   });
 
   it("says whether the transactions add up to the register's sales", async () => {

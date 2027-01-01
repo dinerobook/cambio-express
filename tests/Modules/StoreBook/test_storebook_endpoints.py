@@ -80,7 +80,7 @@ def test_a_day_opens_without_being_started(client, test_store_id):
     assert body["is_locked"] is False
     assert body["totals"]["over_short_cents"] == 0
     # Layout ships with the data so the page can't hold a stale copy.
-    # Deposit & balance has no built-in line: shown only with a line
+    # Deposit & Balance has no built-in line: shown only with a line
     # of the store's own in it.
     assert [c["column"] for c in body["layout"]] == ["sales", "tenders"]
     fields = {

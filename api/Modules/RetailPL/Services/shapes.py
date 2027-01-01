@@ -120,7 +120,7 @@ class Checks:
     # Days nobody knows the gallons sold of, between two sticks: that
     # tank's over / short is not counted.
     fuel_sold_missing: list[DayAmount] = field(default_factory=list)
-    # Days whose Cash purchases come to something else than the Daily
+    # Days whose Cash Purchases come to something else than the Daily
     # book's box holds (amount = what is counted here minus the box): a
     # locked day, or one with cash invoices from before the box followed
     # them.

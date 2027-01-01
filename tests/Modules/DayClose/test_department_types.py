@@ -47,7 +47,7 @@ def test_a_department_follows_its_types_rules(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     # Lottery cashed: no tax, negative sales allowed.
     resp = client.post(DEPTS, headers=h, json={
-        "name": "Lottery paid out", "department_type": "lottery_cash",
+        "name": "Lottery Paid Out", "department_type": "lottery_cash",
         "is_taxable": True, "is_negative_sales": True,
     })
     assert resp.status_code == 201, resp.text
@@ -64,7 +64,7 @@ def test_a_department_follows_its_types_rules(client, test_store_id):
 
 
 # Gilbarco's Department Maintenance (Passport manual, p. 14-25): the
-# number is ``pos_codes``, the tax group is Taxable / Non taxable, the
+# number is ``pos_codes``, the tax group is Taxable / Non Taxable, the
 # restriction group the age.
 GILBARCO = {
     "name": "Tobacco", "pos_codes": ["9"], "is_taxable": True, "min_age": 21,

@@ -727,11 +727,11 @@ class TestDepartmentsMissing:
         r = client.get("/api/v2/dayclose/departments/missing", headers=admin)
         assert r.status_code == 200, r.text
         assert r.json()["numbers"] == [
-            {"code": "4", "name": "MONEY ORDER",
+            {"code": "4", "name": "Money Order", "fits": None,
              "first_day": (TODAY - timedelta(days=2)).isoformat(),
              "last_day": (TODAY - timedelta(days=1)).isoformat(),
              "last_amount": 371.0},
-            {"code": "7", "name": "LOTTO",
+            {"code": "7", "name": "Lotto", "fits": None,
              "first_day": (TODAY - timedelta(days=3)).isoformat(),
              "last_day": (TODAY - timedelta(days=3)).isoformat(),
              "last_amount": 10.0},

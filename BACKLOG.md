@@ -594,10 +594,10 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       department reports and the journal export read them.
 - [ ] A field of the store's own is matched to a built-in line by the
       line's English name (`stand_ins`). One typed in Spanish ("Compras
-      en efectivo") and deleted does not stand in for "Cash purchases";
+      en efectivo") and deleted does not stand in for "Cash Purchases";
       beside a live one only the page refuses the built-in line by its
       Spanish name, the server by the English one. Nor does one that got
-      another name: "House account" typed by hand, then renamed, is other
+      another name: "House Account" typed by hand, then renamed, is other
       money on the days before the rename too, so a day sent again fills
       the built-in line beside it.
 - [ ] Commission of money typed by hand on a field two departments share,

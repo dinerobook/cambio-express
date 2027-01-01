@@ -178,10 +178,10 @@ describe("Store daily book day stepper position", () => {
         layout: [{
           column: "sales", label: "In",
           sections: [
-            { key: "taken_off_sales", label: "Taken off sales", fields: [
+            { key: "taken_off_sales", label: "Taken Off Sales", fields: [
               { key: "refunds", label: "Refunds", default_off: true, in_total: false },
             ] },
-            { key: "fuel_sales", label: "Fuel sales", fields: [
+            { key: "fuel_sales", label: "Fuel Sales", fields: [
               { key: "fuel_amount", label: "Fuel take" },
             ] },
           ],

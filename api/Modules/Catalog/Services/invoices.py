@@ -222,7 +222,7 @@ class Saved:
     # This save verified it, or it is to be verified again since.
     verified_now: bool = False
     taken_back: bool = False
-    # The days whose Cash purchases in the Daily book this save changed.
+    # The days whose Cash Purchases in the Daily book this save changed.
     book_days: list[date] = field(default_factory=list)
 
 

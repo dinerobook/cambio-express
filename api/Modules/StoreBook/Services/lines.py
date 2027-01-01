@@ -6,7 +6,7 @@ way their current back office lets a store add fields (two of their
 stores show different sets). So, per store:
 
 * **Add a line**: a name and a column (Sales, Tenders, Deposit &
-  balance). Its key is ``line:<id>``; it is a box on the day like any
+  Balance). Its key is ``line:<id>``; it is a box on the day like any
   other, counts in its column, and a department can be put on it on
   the Chart of accounts page (Sales and Tenders lines only, like the
   built-in ones).
@@ -15,10 +15,10 @@ stores show different sets). So, per store:
   empty box off the page, it never hides money. The register never
   fills a line that is off (the store's choice, like a report unticked
   on the register).
-* Built-in lines (``FIELD_GROUPS``): Opening balance and Closing cash
+* Built-in lines (``FIELD_GROUPS``): Opening Balance and Closing Cash
   are always on, the register's extra day close lines start off
   (``DEFAULT_OFF_FIELDS``), every other line starts on. EBT, House
-  account and Loyalty rewards are on while a payment type number is on
+  Account and Loyalty Rewards are on while a payment type number is on
   them (``_starts_off``).
 * **Rename** and **delete** its own line (owner, 2026-12-30: no switch
   on it, ``delete_line``). One with nothing on it goes whole. One with
@@ -51,6 +51,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from api.Core.Names import capital_words
 from api.Modules.DayClose.Models import Department
 from api.Modules.StoreBook.Models import (
     ACCOUNT_CATEGORIES, ALWAYS_ON_FIELDS, BUILTIN_CATEGORY, BUILTIN_CODES,
@@ -78,7 +79,7 @@ HIDDEN_COLUMN_LABEL = "Hidden (P&L only)"
 NAME_MAX = 40
 # The section a store's own lines sit in, at the end of their column.
 OWN_SECTION_KEY = "store_lines"
-OWN_SECTION_LABEL = "Your lines"
+OWN_SECTION_LABEL = "Your Lines"
 
 
 class LineNotFound(StoreBookError):
@@ -110,7 +111,7 @@ def own_names(db: Session, store_id: int, column: str) -> set[str]:
 def _starts_off(db: Session, store_id: int) -> set[str]:
     """The built-in lines that are off in this store until it says
     otherwise: ``DEFAULT_OFF_FIELDS``, but a payment line (EBT, House
-    account, Loyalty rewards) is on while a payment type number is on
+    Account, Loyalty Rewards) is on while a payment type number is on
     it. Never by what the register sent: a line that comes and goes with
     the money leaves its money behind on a day sent again.
 
@@ -188,7 +189,7 @@ def layout_for(
                 "key": OWN_SECTION_KEY, "label": OWN_SECTION_LABEL,
                 "fields": mine,
             })
-        # Deposit & balance has no built-in line: it shows only with a
+        # Deposit & Balance has no built-in line: it shows only with a
         # line of the store's own in it.
         if sections or column["column"] != "deposit":
             layout.append({**column, "sections": sections})
@@ -532,9 +533,13 @@ def add_line(
     user_id: int | None, code: str | None = None,
     category: str | None = None, in_total: bool = True,
     source: str = "entry", formula: str | None = None,
-    carry_from: str | None = None,
+    carry_from: str | None = None, typed: bool = True,
 ) -> StoreBookLine:
+    """``typed`` False: the name is a department's or a payment type's,
+    written the right way there already (``capital_words``)."""
     cleaned = clean_name(name)
+    if typed:
+        cleaned = capital_words(cleaned)
     if column not in COLUMNS:
         raise StoreBookError(f"Unknown column {column!r}.")
     _assert_name_free(db, store_id, cleaned, column)
@@ -631,7 +636,9 @@ def update_line(
     if back and hidden is None and key in deleted_lines(db, store_id):
         raise LineNotFound("That field was not found. Refresh the page.")
     changes: list[str] = []
-    cleaned = clean_name(name) if name is not None else str(line.name or "")
+    cleaned = str(line.name or "")
+    if name is not None:
+        cleaned = capital_words(clean_name(name), was=cleaned)
     side = str(column or line.column or "")
     if back or cleaned != line.name or side != line.column:
         _assert_name_free(

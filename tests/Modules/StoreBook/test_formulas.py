@@ -215,10 +215,10 @@ def _entry(store_id, day=DAY):
 
 def test_a_day_works_its_lines_out_and_counts_them(test_store_id):
     with db_session():
-        lottery = add_line(db.session, test_store_id, name="Lottery sales",
+        lottery = add_line(db.session, test_store_id, name="Lottery Sales",
                            column="sales", user_id=None)
         double = add_line(
-            db.session, test_store_id, name="Double lottery", column="sales",
+            db.session, test_store_id, name="Double Lottery", column="sales",
             user_id=None, source="formula", formula="LOTTERY_SALES * 2",
         )
         entry = _entry(test_store_id)
@@ -233,10 +233,10 @@ def test_a_day_works_its_lines_out_and_counts_them(test_store_id):
 
 def test_a_carried_line_takes_the_previous_day(test_store_id):
     with db_session():
-        closing = add_line(db.session, test_store_id, name="Closing check",
+        closing = add_line(db.session, test_store_id, name="Closing Check",
                            column="deposit", user_id=None)
         opening = add_line(
-            db.session, test_store_id, name="Opening check", column="sales",
+            db.session, test_store_id, name="Opening Check", column="sales",
             user_id=None, source="carry", carry_from="closing_check",
         )
         before = _entry(test_store_id, date(2026, 9, 12))
@@ -331,22 +331,22 @@ def test_the_routes_add_a_formula_line_and_the_day_shows_it(
     r = client.post(URL, headers=h, json={"name": "Lottery", "column": "sales"})
     assert r.status_code == 200, r.text
     r = client.post(URL, headers=h, json={
-        "name": "Lottery commission", "column": "hidden",
+        "name": "Lottery Commission", "column": "hidden",
         "source": "formula", "formula": "lottery * commission(lottery_sell)",
         "category": "revenue",
     })
     assert r.status_code == 200, r.text
     rows = {x["name"]: x for x in r.json()["lines"]}
-    commission = rows["Lottery commission"]
+    commission = rows["Lottery Commission"]
     assert commission["code"] == "LOTTERY_COMMISSION"
     assert commission["column"] == "hidden"
     assert commission["source"] == "formula"
-    assert rows["Lottery"]["used_by"] == "Lottery commission"
+    assert rows["Lottery"]["used_by"] == "Lottery Commission"
     assert rows["Cards"]["code"] == "CARDS"
     assert rows["Cards"]["category"] == "tender"
     # The register's Purchases line is the cost of goods (owner,
     # 2026-12-11: the P&L shows gross profit).
-    assert rows["Cash purchases"]["category"] == "cogs"
+    assert rows["Cash Purchases"]["category"] == "cogs"
 
     lottery = rows["Lottery"]["key"]
     r = client.patch(f"/api/v2/storebook/{DAY_ISO}", headers=h,
@@ -379,7 +379,7 @@ def test_a_formula_that_does_not_work_out_is_a_422(client, test_store_id):
     assert r.status_code == 422
     assert "NOPE" in r.json()["detail"]
     r = client.post(URL, headers=h, json={
-        "name": "Bad code", "column": "sales", "code": "9X",
+        "name": "Bad Code", "column": "sales", "code": "9X",
     })
     assert r.status_code == 422
 
@@ -410,10 +410,10 @@ def test_a_line_can_be_cost_of_goods(client, test_store_id):
         _flag_on(test_store_id)
     h = _admin(client, test_store_id)
     r = client.post(URL, headers=h, json={
-        "name": "Check purchases", "column": "tenders", "category": "cogs",
+        "name": "Check Purchases", "column": "tenders", "category": "cogs",
     })
     assert r.status_code == 200, r.text
-    row = next(x for x in r.json()["lines"] if x["name"] == "Check purchases")
+    row = next(x for x in r.json()["lines"] if x["name"] == "Check Purchases")
     assert row["category"] == "cogs"
     r = client.patch(f"{URL}/{row['key']}", headers=h, json={"category": "nope"})
     assert r.status_code == 422

@@ -349,7 +349,7 @@ def test_the_boxes_are_copied_once(had, gets):
     give_admin_boxes(sid, "expenses.delete")
     _rows(sid, "user:987001", had)
     with db_session():
-        role = StoreRole(store_id=sid, name="Old role")
+        role = StoreRole(store_id=sid, name="Old Role")
         db.session.add(role)
         db.session.flush()
         role_id = int(role.id)

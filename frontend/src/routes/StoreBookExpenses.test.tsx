@@ -92,7 +92,7 @@ describe("the Daily book's Expenses tab", () => {
     const what = form.getByLabelText(/What was it for/);
     const offered = within(what).getAllByRole("option").map((o) => o.textContent);
     expect(offered).toEqual(expect.arrayContaining([
-      "Rent", "Electricity", "Goods bought for the store", "Fuel bought",
+      "Rent", "Electricity", "Goods Bought For The Store", "Fuel Bought",
     ]));
     expect(offered).not.toContain("ATM commission");
     await userEvent.selectOptions(what, "Rent");
@@ -119,10 +119,10 @@ describe("the Daily book's Expenses tab", () => {
     const form = within(await screen.findByRole("dialog", { name: "Add other income" }));
     const what = form.getByLabelText(/Where did it come from/);
     expect(within(what).getAllByRole("option").map((o) => o.textContent))
-      .toEqual(expect.arrayContaining(["ATM commission", "Lottery commission"]));
-    await userEvent.selectOptions(what, "Lottery commission");
+      .toEqual(expect.arrayContaining(["ATM commission", "Lottery Commission"]));
+    await userEvent.selectOptions(what, "Lottery Commission");
     await userEvent.type(form.getByLabelText(/^Amount/), "90");
-    await userEvent.click(form.getByRole("button", { name: "Other cash" }));
+    await userEvent.click(form.getByRole("button", { name: "Other Cash" }));
     await userEvent.click(form.getByRole("button", { name: "Add other income" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/expenses")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/expenses")[0].body)
@@ -134,7 +134,7 @@ describe("the Daily book's Expenses tab", () => {
     show();
     const form = await openAdd();
     await userEvent.click(form.getByRole("button", { name: "+ Add category" }));
-    const name = form.getByLabelText(/Name of the new category/);
+    const name = form.getByLabelText(/Name Of The New Category/);
     expect(name).toHaveFocus();
     await userEvent.type(name, "Water");
     await userEvent.type(form.getByLabelText(/^Amount/), "70");
@@ -163,9 +163,9 @@ describe("the Daily book's Expenses tab", () => {
     show();
     const form = await openAdd();
     const what = form.getByLabelText(/What was it for/);
-    await userEvent.selectOptions(what, "Goods bought for the store");
+    await userEvent.selectOptions(what, "Goods Bought For The Store");
     expect(form.getByText(/vendor’s invoice goes on Purchases/)).toBeInTheDocument();
-    await userEvent.selectOptions(what, "Fuel bought");
+    await userEvent.selectOptions(what, "Fuel Bought");
     expect(form.getByText(/fuel invoice goes on Fuel → Invoices/)).toBeInTheDocument();
   });
 
@@ -176,7 +176,7 @@ describe("the Daily book's Expenses tab", () => {
     show();
     const form = await openAdd();
     const what = form.getByLabelText(/What was it for/);
-    for (const kind of ["Goods bought for the store", "Fuel bought"]) {
+    for (const kind of ["Goods Bought For The Store", "Fuel Bought"]) {
       await userEvent.selectOptions(what, kind);
       expect(form.queryByText(/goes on (Purchases|Fuel)/)).not.toBeInTheDocument();
     }
@@ -217,12 +217,12 @@ describe("the Daily book's Expenses tab", () => {
     expect(form.getByText("Pick how it was paid.")).toBeInTheDocument();
     // A name of only spaces is no name.
     await userEvent.click(form.getByRole("button", { name: "+ Add category" }));
-    await userEvent.type(form.getByLabelText(/Name of the new category/), "   ");
+    await userEvent.type(form.getByLabelText(/Name Of The New Category/), "   ");
     await userEvent.type(form.getByLabelText(/^Amount/), "10");
     await userEvent.click(add);
     expect(form.getByText("Type a name.")).toBeInTheDocument();
     // Only the way it was paid left: that box is where the keyboard goes.
-    await userEvent.type(form.getByLabelText(/Name of the new category/), "Water");
+    await userEvent.type(form.getByLabelText(/Name Of The New Category/), "Water");
     fireEvent.change(form.getByLabelText(/^Date/), { target: { value: "" } });
     await userEvent.click(add);
     expect(form.getByText("Pick a date.")).toBeInTheDocument();
@@ -321,7 +321,7 @@ describe("the Daily book's Expenses tab", () => {
     expect(screen.getByText(/Add the rent, the light bill/)).toBeInTheDocument();
     expect(screen.getByText("No other income in December yet")).toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
-    expect(screen.queryByText("Total expenses")).not.toBeInTheDocument();
+    expect(screen.queryByText("Total Expenses")).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "+ Add expense" }).length).toBeGreaterThan(0);
     cleanup();
     // Someone who cannot add is not told to.
@@ -346,7 +346,7 @@ describe("the Daily book's Expenses tab", () => {
     await waitFor(() => expect(names()).toHaveLength(3));
     await pickFilter("Expense", "Electricity");
     await waitFor(() => expect(names()).toEqual(["Electricity"]));
-    await pickFilter("How paid", "Check");
+    await pickFilter("How Paid", "Check");
     expect(await screen.findByText("No expenses match")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Remove filter: Expense: Electricity" }),

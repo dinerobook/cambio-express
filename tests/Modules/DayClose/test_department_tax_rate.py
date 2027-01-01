@@ -1,7 +1,7 @@
 """A department's own sales tax (owner, 2026-11-20; again 2026-12-23,
 after it was taken off with the fields Gilbarco does not have).
 
-Taxable on the department form opens "Sales tax (%)", empty by default. The rate travels as a fraction (0.0825 = 8.25 %), like
+Taxable on the department form opens "Sales Tax (%)", empty by default. The rate travels as a fraction (0.0825 = 8.25 %), like
 the store's sales tax rate. Pins:
   * the rate round-trips on create and update,
   * no rate is fine (the box starts empty),
@@ -73,7 +73,7 @@ def test_a_department_that_is_not_taxable_keeps_no_rate(client, test_store_id):
 def test_zero_clears_and_omitted_leaves_the_rate(client, test_store_id):
     h = _h(client, test_store_id)
     dept = _create(client, h, name="Deli", is_taxable=True, tax_rate=0.06)
-    dept = _update(client, h, dept["id"], name="Deli counter")
+    dept = _update(client, h, dept["id"], name="Deli Counter")
     assert dept["tax_rate"] == 0.06
     dept = _update(client, h, dept["id"], tax_rate=0)
     assert dept["tax_rate"] is None

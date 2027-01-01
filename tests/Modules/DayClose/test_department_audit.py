@@ -59,7 +59,7 @@ def test_an_import_goes_through_beside_a_deleted_name(client, test_store_id):
     )).json()["rows"]
     done = client.post(IMPORT_URL, headers=h, json={"rows": _reviewed(rows)})
     assert done.json() == {"created": 1, "updated": 1, "unchanged": 0}
-    assert sorted(_rows(client, h)) == ["BEER", "CANDY"]
+    assert sorted(_rows(client, h)) == ["Beer", "Candy"]
 
 
 def test_a_department_made_again_starts_with_what_was_typed(client, test_store_id):
@@ -88,7 +88,7 @@ def test_an_untouched_row_of_an_import_still_asks(client, test_store_id):
 def test_an_import_twice_changes_nothing_the_second_time(client, test_store_id):
     """The file has a tax on lottery; the type has none."""
     h = _h(login_admin(client, test_store_id))
-    file = _file([14, "LOTTERY", "Lottery", 510, 8.25, 18, 3])
+    file = _file([14, "Lottery", "Lottery", 510, 8.25, 18, 3])
     rows = _check(client, h, file).json()["rows"]
     client.post(IMPORT_URL, headers=h, json={"rows": _reviewed(rows)})
     again = _check(client, h, file).json()["rows"][0]
@@ -150,14 +150,14 @@ def test_the_import_carries_the_negative_tick(client, test_store_id):
         ("services", True, True), ("services", False, False),
         ("misc", False, True),
     ]
-    sent = _reviewed(rows, COUPONS="merchandise")
+    sent = _reviewed(rows, Coupons="merchandise")
     done = client.post(IMPORT_URL, headers=h, json={"rows": sent})
     assert done.json()["created"] == 3
     held = _rows(client, h)
     assert {n: (d["department_type"], d["is_negative_sales"]) for n, d in held.items()} == {
-        "CHECK CASH": ("money_paid_out", True),
-        "CHECK CASH FEE": ("check_cash_fee", False),
-        "COUPONS": ("merchandise", True),
+        "Check Cash": ("money_paid_out", True),
+        "Check Cash Fee": ("check_cash_fee", False),
+        "Coupons": ("merchandise", True),
     }
     # The same file again keeps the person's answers.
     again = _check(client, h, file).json()["rows"]

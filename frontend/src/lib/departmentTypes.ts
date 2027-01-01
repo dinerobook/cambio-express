@@ -5,7 +5,7 @@
 // groups of `/dayclose/department-types` (one list for every retail
 // store); the rows inside a group are the rules behind it (a money
 // order is owed, its fee is income), which the server works out from
-// the name, the "Negative department" tick and the commission; their
+// the name, the "Negative Department" tick and the commission; their
 // own names are never shown.
 import type { DepartmentTypeGroup, DepartmentTypeInfo } from "../api/dayclose";
 import { t, type MessageKey } from "../i18n";
@@ -14,7 +14,7 @@ import { t, type MessageKey } from "../i18n";
  *  commission box. */
 export const LOTTERY = "lottery";
 export const SERVICE = "services";
-/** Opens the Taxable / Non taxable box. */
+/** Opens the Taxable / Non Taxable box. */
 export const MERCHANDISE_GROUP = "merchandise";
 
 // The words in English and Spanish. A row whose stored words are others
@@ -94,7 +94,7 @@ export function parseRatePercent(text: string): number | null {
   return Number((pct / 100).toFixed(6));
 }
 
-/** "Taxable · 8.25%", "Taxable" with no percent said, "Non taxable". */
+/** "Taxable · 8.25%", "Taxable" with no percent said, "Non Taxable". */
 export function taxText(d: { is_taxable: boolean | null; tax_rate: number | null }): string {
   if (!d.is_taxable) return t("dept.nonTaxable");
   return d.tax_rate != null

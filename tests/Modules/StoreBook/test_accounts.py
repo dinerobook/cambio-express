@@ -87,7 +87,7 @@ def test_the_type_decides_until_the_store_says_otherwise():
     for kind, line in TYPE_LINES.items():
         assert line == "merchandise" or line in TARGET_LINES, kind
     # The superadmin decides (a type's book_line): a house charge type
-    # on the built-in House account line, merchandise off the tax report.
+    # on the built-in House Account line, merchandise off the tax report.
     places = {"house_charge": "house_account"}
     assert default_target("house_charge", by_type, places=places) == Target(
         "house_account", ADD)
@@ -147,7 +147,7 @@ def test_two_departments_on_one_line_add_up():
         _put(sid, "Non-Taxable", "taxable_sales")     # sold 40.00
         values = register_day(db.session, sid, DAY).values
         assert values["taxable_sales"] == 54_000
-        # No department is on Non tax any more: not a register line.
+        # No department is on Non Tax any more: not a register line.
         assert "non_taxable_sales" not in values
 
 
@@ -206,7 +206,7 @@ def test_a_department_can_go_to_a_line_its_type_never_fills():
 
 
 def test_a_department_on_a_line_the_register_also_fills_is_added_to_it():
-    """Cards and Paid out purchases come from the register's own
+    """Cards and Paid Out purchases come from the register's own
     totals; a department put on one of them adds to it, the total is
     never put over it."""
     with db_session():
@@ -231,13 +231,13 @@ def test_none_takes_a_department_off_the_sheet_and_the_day_lists_it():
         assert ("department", "7", "Money Order Fee", 300) in [
             (i.kind, i.code, i.name, i.amount_cents) for i in figures.unplaced
         ]
-        # Still not merchandise: Non tax does not gain its 3.00.
+        # Still not merchandise: Non Tax does not gain its 3.00.
         assert figures.values["non_taxable_sales"] == BUILTIN_EXPECTED["non_taxable_sales"]
 
 
 def test_dont_show_never_takes_store_goods_out_of_taxable():
     """"Don't show" for beer: no line of its own, its sale still counted
-    in Taxable / Non tax (owner, 2026-12-24)."""
+    in Taxable / Non Tax (owner, 2026-12-24)."""
     with db_session():
         sid = _store("coa-goods")
         _setup_departments(sid)
@@ -279,7 +279,7 @@ def test_merchandise_leaves_a_department_in_the_tax_report_split():
         _put(sid, "Money Order Fee", MERCHANDISE)
         values = register_day(db.session, sid, DAY).values
         assert _line(sid, "money_order_fee") not in values
-        # Its 3.00 is in an untaxed level, so it now counts as Non tax.
+        # Its 3.00 is in an untaxed level, so it now counts as Non Tax.
         assert (
             values["non_taxable_sales"]
             == BUILTIN_EXPECTED["non_taxable_sales"] + 300
@@ -288,7 +288,7 @@ def test_merchandise_leaves_a_department_in_the_tax_report_split():
 
 
 def test_merchandise_put_on_a_line_by_hand_comes_out_of_the_tax_report():
-    """One merchandise department on Non tax by hand, the other left
+    """One merchandise department on Non Tax by hand, the other left
     to the tax report: the report's untaxed total gives up what the
     department sold and the line gets it back, so nothing moves."""
     with db_session():
@@ -507,19 +507,19 @@ def test_every_department_is_listed_and_no_deleted_one():
         _setup_departments(sid)
         # In or Out is said here only, so a department without its
         # register number yet is listed too.
-        db.session.add(Department(store_id=sid, name="No register number"))
+        db.session.add(Department(store_id=sid, name="No Register Number"))
         db.session.add(Department(store_id=sid, name="Deleted", is_active=False))
-        # Switched off before 2026-12-10, when that was not a delete: it
+        # Switched Off before 2026-12-10, when that was not a delete: it
         # kept its register number, and is deleted all the same.
-        old = Department(store_id=sid, name="Switched off", is_active=False)
+        old = Department(store_id=sid, name="Switched Off", is_active=False)
         db.session.add(old)
         db.session.flush()
         db.session.add(PosMerchandiseMap(
             store_id=sid, merchandise_code="977", department_id=old.id))
         db.session.commit()
         names = [d["name"] for d in overview(db.session, sid)["departments"]]
-        assert "No register number" in names
-        assert not {"Deleted", "Switched off"} & set(names)
+        assert "No Register Number" in names
+        assert not {"Deleted", "Switched Off"} & set(names)
         assert "Fuel 1" in names
         # No day close yet: nothing to show beside a department.
         page = overview(db.session, sid)
@@ -579,7 +579,7 @@ def test_the_page_lists_every_department_with_its_line(client, test_store_id):
     }
     detail = {f["line"]: f["detail"] for f in body["fixed"]}
     assert (detail["cards"], detail["gas_pos_cards"]) == ("3, 4", "202, 203")
-    # No Deposit & balance line of the store's own: no third column.
+    # No Deposit & Balance line of the store's own: no third column.
     assert [c["column"] for c in body["layout"]] == ["sales", "tenders"]
 
 

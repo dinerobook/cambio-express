@@ -24,7 +24,7 @@ A department goes to one of:
   minus amount; subtracting it leaves the positive figure its line
   holds.
 * ``merchandise``: its sales stay in the register's tax report split
-  (Taxable / Non tax). This is what a merchandise department does by
+  (Taxable / Non Tax). This is what a merchandise department does by
   default, because one department (Drinks, Grocery) sells taxed and
   untaxed items: on a real store's day no set of whole departments
   adds up to the tax report's non-taxable figure.
@@ -225,7 +225,7 @@ def _own_place(
     """Where the store put a department, else ``default`` (its type's
     place). Store goods are never on no line: "Don't show" for beer
     means no line of its own, and its sale stays counted in Taxable /
-    Non tax (owner, 2026-12-24)."""
+    Non Tax (owner, 2026-12-24)."""
     stored = _stored_target(row, targets)
     if stored is None or (
         stored.line == NONE and default.line == MERCHANDISE
@@ -351,11 +351,11 @@ def _stored_apart(
 
 
 def splits_by_tax_report(targets: Iterable[Target]) -> bool:
-    """True when Taxable and Non tax take the register's tax report,
+    """True when Taxable and Non Tax take the register's tax report,
     which is the normal case: some department is ``merchandise``, or
     none was put on either line by hand. False only for a store that
     put every department on a line itself, at least one of them on
-    Taxable or Non tax: the two lines are then plain sums of their
+    Taxable or Non Tax: the two lines are then plain sums of their
     departments and the tax report's split is not used."""
     seen = list(targets)
     if any(t.line == MERCHANDISE for t in seen):
@@ -624,7 +624,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
           for line in ("cards", "gas_pos_cards")),
         {"line": "paid_out_purchases", "source": "payouts", "detail": ""},
     ]
-    # EBT, House account, a line of its own...: the numbers put there.
+    # EBT, House Account, a line of its own...: the numbers put there.
     fixed += [
         {"line": line, "source": "payment_types", "detail": numbers}
         for line, numbers in payments.items()

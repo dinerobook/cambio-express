@@ -38,7 +38,7 @@ export function DepartmentTypeField({ answer, disabled = false }: {
 }
 
 /** What a department is: its type, the box that type opens, and the
- *  "Negative department" tick (owner, 2026-12-23). */
+ *  "Negative Department" tick (owner, 2026-12-23). */
 export default function DepartmentAnswerFields({
   answer, disabled = false, typeApart = false, children,
 }: {
@@ -46,7 +46,7 @@ export default function DepartmentAnswerFields({
   disabled?: boolean;
   /** The form draws `DepartmentTypeField` itself. */
   typeApart?: boolean;
-  /** The box Merchandise opens (Taxable / Non taxable), where the form
+  /** The box Merchandise opens (Taxable / Non Taxable), where the form
    *  has one. */
   children?: ReactNode;
 }) {

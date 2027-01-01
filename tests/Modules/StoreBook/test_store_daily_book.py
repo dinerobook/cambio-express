@@ -48,7 +48,7 @@ def test_field_keys_are_unique_across_the_sheet():
 
 def test_the_sheet_keeps_only_the_registers_own_lines():
     """Owner, 2026-12-10: only what the register's day close fills,
-    plus Opening balance and Closing cash; the register's other day
+    plus Opening Balance and Closing Cash; the register's other day
     close figures start off."""
     assert set(MONEY_FIELDS) == {
         "opening_balance", "taxable_sales", "non_taxable_sales",
@@ -147,7 +147,7 @@ def test_column_totals_count_each_field_once():
 
 
 def test_refunds_discounts_and_coupons_are_never_in_a_total():
-    """They are already taken off Taxable / Non tax: adding them to a
+    """They are already taken off Taxable / Non Tax: adding them to a
     column would count the same money twice."""
     with db_session():
         sid = _store("sdb-info")

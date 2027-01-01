@@ -87,7 +87,7 @@ describe("Retail P&L", () => {
     expect(rowOf("Vendor invoices").getByText("-$6,000.00")).toBeInTheDocument();
     expect(rowOf("Vendor invoices").getByText("2 invoices")).toBeInTheDocument();
     expect(rowOf("Power").getByText("Bank")).toBeInTheDocument();
-    expect(rowOf("Lottery commission").getByText("Estimate")).toBeInTheDocument();
+    expect(rowOf("Lottery Commission").getByText("Estimate")).toBeInTheDocument();
     expect(screen.getAllByText("$4,350.00").length).toBeGreaterThan(0);
   });
 
@@ -104,8 +104,8 @@ describe("Retail P&L", () => {
     mockFetch(routes({ "GET /api/v2/retail-pl": { body: estimated } }));
     const { unmount } = show();
     await screen.findAllByText("$2,050.00");
-    expect(rowOf("Lottery commission").getByText("Estimate")).toBeInTheDocument();
-    expect(rowOf("Lottery commission").getByRole("button", { name: "Change" })).toBeInTheDocument();
+    expect(rowOf("Lottery Commission").getByText("Estimate")).toBeInTheDocument();
+    expect(rowOf("Lottery Commission").getByRole("button", { name: "Change" })).toBeInTheDocument();
     expect(rowOf("Commission on other sales").getByText("$7.00")).toBeInTheDocument();
     expect(screen.getByText(/^The lottery commission is an estimate/)).toBeInTheDocument();
     expect(screen.getByText(/^The commission on other sales is an estimate/)).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe("Retail P&L", () => {
       "GET /api/v2/retail-pl": {
         body: {
           ...PL,
-          other_income: [line("line:9", "Lottery commission", 5_000, "book")],
+          other_income: [line("line:9", "Lottery Commission", 5_000, "book")],
           left_out: [{
             key: "lottery_estimate", name: "", amount_cents: 5_000,
             reason: "real_commission", bank: false,
@@ -400,8 +400,8 @@ describe("Retail P&L", () => {
     show();
     const said = async (name: string) =>
       (await screen.findByText(name)).closest("li")?.textContent;
-    expect(await said("No category")).toMatch(/Its category is not one of the store’s\..*\$5\.00/);
-    expect(await said("Bank charges"))
+    expect(await said("No Category")).toMatch(/Its category is not one of the store’s\..*\$5\.00/);
+    expect(await said("Bank Charges"))
       .toMatch(/This store’s bank charges are on the Monthly P&L\..*\$17\.00/);
   });
 
@@ -422,7 +422,7 @@ describe("Retail P&L", () => {
     ] };
     mockFetch(withPl({ checks }));
     show();
-    const note = (await screen.findByText(/On 2 days the Daily book’s Cash purchases is not/)).closest("li")!;
+    const note = (await screen.findByText(/On 2 days the Daily book’s Cash Purchases is not/)).closest("li")!;
     expect(note.textContent).toMatch(/uses the invoices as they are now/);
     expect(within(note).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
       expect.stringMatching(/store-book\/day.*2026-11-12/), expect.stringMatching(/store-book\/day.*2026-11-13/),

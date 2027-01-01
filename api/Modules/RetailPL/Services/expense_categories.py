@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
 from api.Core.Database import lock_store
+from api.Core.Names import capital_words
 from api.Modules.RetailPL.Models import RetailExpenseCategory, RetailPLEntry
 from api.Modules.RetailPL.Services.commission import is_lottery_commission
 from api.Modules.RetailPL.Services.shapes import RetailPLError
@@ -48,13 +49,13 @@ BANK_CHARGES = "bank_charges"
 # last ones: what the starting lists used to call it.
 BUILT_IN: dict[str, tuple[str, tuple[str, ...]]] = {
     GOODS: (EXPENSE, (
-        "Goods bought for the store", "Mercancía comprada para la tienda",
+        "Goods Bought For The Store", "Mercancía comprada para la tienda",
     )),
     FUEL: (EXPENSE, (
-        "Fuel bought", "Combustible comprado", "Fuel purchases",
+        "Fuel Bought", "Combustible comprado", "Fuel purchases",
     )),
-    LOTTERY: (INCOME, ("Lottery commission", "Comisión de lotería")),
-    BANK_CHARGES: (EXPENSE, ("Bank charges", "Cargos bancarios")),
+    LOTTERY: (INCOME, ("Lottery Commission", "Comisión de lotería")),
+    BANK_CHARGES: (EXPENSE, ("Bank Charges", "Cargos bancarios")),
 }
 # The ones a bank row can be sorted on beside the store's own names.
 # Bank charges have their tags already (``bank_charge_<last4>``).
@@ -136,7 +137,7 @@ def _clean(name: str) -> str:
     return text
 
 
-HALF = {EXPENSE: "Expenses", INCOME: "Other income"}
+HALF = {EXPENSE: "Expenses", INCOME: "Other Income"}
 CHARGES_ELSEWHERE = (
     "This store's bank charges are on the Monthly P&L, so they are not "
     "typed here."
@@ -168,9 +169,9 @@ def add_name(
 ) -> RetailExpenseCategory:
     """A new name, or the deleted one of that name back. The caller
     commits."""
-    text = _clean(name)
+    text = capital_words(_clean(name))
     if section not in SECTIONS:
-        raise RetailPLError("Pick Expenses or Other income.")
+        raise RetailPLError("Pick Expenses or Other Income.")
     # Two people adding "Rent" at once: the second reads the first's.
     lock_store(db, store_id)
     _refuse_taken(db, store_id, text, section)
@@ -195,9 +196,9 @@ def rename(
     db: Session, store_id: int, cat_id: int, name: str,
 ) -> tuple[RetailExpenseCategory, str]:
     """The row with its new name, and what it was called."""
-    text = _clean(name)
     lock_store(db, store_id)
     row = find(db, store_id, cat_id)
+    text = capital_words(_clean(name), was=str(row.name))
     _refuse_taken(db, store_id, text, row.section, but=row.id)
     was, row.name = row.name, text
     db.flush()
@@ -318,7 +319,8 @@ def starting_names(db: Session, store: Any) -> list[Starting]:
     }
     out: dict[str, Starting] = {}
     for t in rows:
-        name, key = " ".join(str(t.name).split()), name_key(str(t.name))
+        name = capital_words(" ".join(str(t.name).split()))
+        key = name_key(name)
         if key in headings or key in out or built_in(name, str(t.section)):
             continue
         out[key] = Starting(name, str(t.section), key in have)

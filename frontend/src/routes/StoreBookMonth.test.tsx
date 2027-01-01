@@ -79,8 +79,8 @@ describe("StoreBookMonth", () => {
   it("shows the month's totals in dollars", () => {
     renderPage();
     expect(useStoreBookMonth).toHaveBeenLastCalledWith(2026, 12);
-    expect(screen.getByText("Total sales").parentElement).toHaveTextContent("$12,345.67");
-    expect(screen.getByText("Total fuel").parentElement).toHaveTextContent("$9,876.50");
+    expect(screen.getByText("Total Sales").parentElement).toHaveTextContent("$12,345.67");
+    expect(screen.getByText("Total Fuel").parentElement).toHaveTextContent("$9,876.50");
     expect(screen.queryByText(/gallons/i)).not.toBeInTheDocument();
   });
 

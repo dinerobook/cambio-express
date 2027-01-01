@@ -130,7 +130,7 @@ export function useItemPurchases(id: number, page: number) {
 export function purchasesChanged(qc: QueryClient) {
   for (const queryKey of [
     ["catalog"], ["retail-pl"], ["posimport"],
-    // One paid from the register's cash is on the day's Cash purchases.
+    // One paid from the register's cash is on the day's Cash Purchases.
     ["storebook"], BELL_QUERY_KEY,
   ]) {
     void qc.invalidateQueries({ queryKey });

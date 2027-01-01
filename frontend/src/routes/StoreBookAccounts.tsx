@@ -51,7 +51,7 @@ import styles from "./StoreBookAccounts.module.css";
 // sign so the person sees what their choice does.
 //
 // A department goes to a daily book line, to MERCHANDISE (its sales
-// stay in the register's tax report split, Taxable / Non tax) or to
+// stay in the register's tax report split, Taxable / Non Tax) or to
 // NONE (on no line). A person only ever says In, Out or Don't show
 // (owner, 2026-12-24: "bs in mein dalna ha ya out mein ya nahi dalna"):
 // In / Out makes a line of the department's own name on save, and one
@@ -475,7 +475,7 @@ function DepartmentRow({
     : line?.hidden ? t("coa.lineOff", { name: line.label })
       : line?.label ?? choice.line;
 
-  // Lottery or money order money left on Taxable / Non tax counts as
+  // Lottery or money order money left on Taxable / Non Tax counts as
   // sales: it reads as not answered, so In gives it a line of its own.
   const mode = types?.types.find((x) => x.key === d.department_type)?.revenue_mode;
   const passesOn = mode === "commission_only" || mode === "pass_through";
@@ -486,7 +486,7 @@ function DepartmentRow({
     if (!d.waiting && next === sideNow(saved.line)) {
       onChoose(saved);      // back where it is
     } else if (next === NONE) {
-      // Goods stay counted in Taxable / Non tax.
+      // Goods stay counted in Taxable / Non Tax.
       const goods = d.default_line === MERCHANDISE || saved.line === MERCHANDISE;
       onChoose({
         line: goods ? MERCHANDISE : NONE, effect: 1,
@@ -494,7 +494,7 @@ function DepartmentRow({
         refund: goods ? choice.refund : null,
       });
     } else {
-      // Gas goes back to the sheet's own Fuel sales, never to a second line.
+      // Gas goes back to the sheet's own Fuel Sales, never to a second line.
       const builtIn = !d.default_line.startsWith("line:")
         && side(d.default_line) === next;
       onChoose({

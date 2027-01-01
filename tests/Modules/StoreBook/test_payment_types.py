@@ -129,7 +129,7 @@ def test_the_page_lists_every_number_with_its_latest_amount():
         _flag_on(sid)
         _seed_reports(sid)
         save_payment_types(db.session, sid, [
-            {"code": "77", "place": "none", "name": "Old coupon"},
+            {"code": "77", "place": "none", "name": "Old Coupon"},
             {"code": "202", "place": "pump", "name": ""},
         ], user_id=None)
         db.session.commit()

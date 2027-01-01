@@ -656,3 +656,22 @@ def test_import_needs_catalog_update(client, test_store_id):
     data = base64.b64encode(_sample()).decode()
     resp = emp.post(IMPORT_URL, headers=_headers(etok), json={"content_base64": data})
     assert resp.status_code == 403
+
+
+def test_a_price_book_file_makes_them_with_capitals(client, test_store_id):
+    """The departments a file names and the store lacks (owner,
+    2026-12-31): written as any other name is, and one of that name is
+    the same one whatever its capitals."""
+    h = _admin(client, test_store_id)
+    data = make_xlsx([HEADER,
+        _row("012000000133", "Pepsi 12oz", dept="COLD DRINKS"),
+        _row("012000001291", "Chips", dept="Cold drinks"),
+    ])
+    # The check names it as it will be saved.
+    assert _post_import(client, h, data).json()["departments_new"] == ["Cold Drinks"]
+    assert _post_import(client, h, data, apply=True).status_code == 200
+    names = [d["name"] for d in client.get(
+        "/api/v2/dayclose/departments", headers=h).json()["departments"]]
+    assert names == ["Cold Drinks"]
+    # Again: nothing new.
+    assert _post_import(client, h, data, apply=True).json()["departments_new"] == []

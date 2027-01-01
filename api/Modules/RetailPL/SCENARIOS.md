@@ -14,8 +14,8 @@ named here is gone.
 Words: "the tab" is Retail → Daily book → Expenses. "A name" is one of
 Retail's own expense categories (Setup → Chart of accounts → Expense
 categories, `retail_expense_category`, slug `rec_<id>`). The four
-built-in kinds are Goods bought for the store, Fuel bought, Lottery
-commission and Bank charges.
+built-in kinds are Goods Bought For The Store, Fuel Bought, Lottery
+Commission and Bank Charges.
 
 ## Adding, changing and deleting an expense
 
@@ -41,11 +41,11 @@ commission and Bank charges.
 | 14 | A day whose Daily book is locked | taken: it is not on the day's sheet, whose figures do not move | `test_a_locked_day_takes_an_expense` |
 | 15 | Another store's expense, by its number | not found, for reading, changing and deleting | `test_another_stores_expense_is_not_there` |
 | 16 | A store with no timezone, late in the evening | the popup opens on the day it is at the store, not the server's | `StoreBookExpenses: opens the popup on the day it is at the store` |
-| 17 | "Goods bought for the store" | cost of goods on the P&L; the popup says a vendor's invoice goes on Purchases, in a store that has that page | `test_goods_bought_are_cost_of_goods`, `StoreBookExpenses: says where a vendor's invoice and a fuel invoice go`, `StoreBookExpenses: names no page the store does not have` |
-| 18 | "Fuel bought" in a month the fuel invoices already cost, or whose fuel cost a person changed | refused, and says where to go | `test_fuel_the_invoices_hold_is_refused` |
-| 19 | "Lottery commission" in a month a Daily book line works it out | refused, and says where to go | `test_a_commission_a_line_holds_is_refused` |
-| 20 | "Bank charges" typed by a shop without a bank feed | one Expenses line on the P&L | `test_bank_charges_can_be_typed` |
-| 20a | "Bank charges" at a store with money services too | not in the list, and refused by its kind, by its name and as a category: they are the shared account's, on the Monthly P&L. One typed before stays on the tab and is named under "Not counted" | `test_bank_charges_are_not_typed_at_a_store_with_both` |
+| 17 | "Goods Bought For The Store" | cost of goods on the P&L; the popup says a vendor's invoice goes on Purchases, in a store that has that page | `test_goods_bought_are_cost_of_goods`, `StoreBookExpenses: says where a vendor's invoice and a fuel invoice go`, `StoreBookExpenses: names no page the store does not have` |
+| 18 | "Fuel Bought" in a month the fuel invoices already cost, or whose fuel cost a person changed | refused, and says where to go | `test_fuel_the_invoices_hold_is_refused` |
+| 19 | "Lottery Commission" in a month a Daily book line works it out | refused, and says where to go | `test_a_commission_a_line_holds_is_refused` |
+| 20 | "Bank Charges" typed by a shop without a bank feed | one Expenses line on the P&L | `test_bank_charges_can_be_typed` |
+| 20a | "Bank Charges" at a store with money services too | not in the list, and refused by its kind, by its name and as a category: they are the shared account's, on the Monthly P&L. One typed before stays on the tab and is named under "Not counted" | `test_bank_charges_are_not_typed_at_a_store_with_both` |
 
 ## The list on the tab
 
@@ -69,7 +69,7 @@ commission and Bank charges.
 | 28 | A brand-new store | no names; the page says what they are for, with both buttons; the built-in kinds stand there without buttons | `test_a_new_store_has_no_names`, `ExpenseCategories: says what to do when there are none` |
 | 29 | Add "Rent" | in the popup's list and in Reconcile's, under Expenses | `test_a_new_name_is_in_every_picker` |
 | 30 | "rent", " RENT ", or "Rent" under Other income while there is one | refused: never two of one name, across both lists | `test_never_two_of_one_name` |
-| 31 | "Fuel bought", "Lottery commission", "Comisión de lotería", "Bank charges", typed as a new name | refused: it is there already, built in | `test_a_built_in_kind_is_not_made_twice` |
+| 31 | "Fuel Bought", "Lottery Commission", "Comisión de lotería", "Bank Charges", typed as a new name | refused: it is there already, built in | `test_a_built_in_kind_is_not_made_twice` |
 | 32 | An empty name, spaces only, 61 letters | refused | `test_a_name_must_be_a_name` |
 | 33 | Edit "Rent" to "Store rent" | past amounts, bank rows and changed figures show the new name; no total moves | `test_a_renamed_one_keeps_its_money` |
 | 34 | Only its capitals changed | taken: it is the same one | `test_its_own_name_in_other_capitals` |
@@ -95,7 +95,7 @@ commission and Bank charges.
 | 48 | "Rent" in Expenses and "Rent" in Other income (a Custom field) | two lines: only one half joins | `retailPl: reads lines of one name as one` |
 | 49 | A person changes one part | that part says "Changed"; the others stay automatic | `RetailPL: opens a line of two sources to change one` |
 | 50 | Typed 1,200.00 by check, and the bank has it 6 days later | counts once; the bank row is named under "Not counted" | `test_typed_and_bank_count_once` |
-| 51 | Typed as "Other cash", and a bank row of the same name and amount | both count: cash never reaches the bank | `test_other_cash_is_never_the_bank_row` |
+| 51 | Typed as "Other Cash", and a bank row of the same name and amount | both count: cash never reaches the bank | `test_other_cash_is_never_the_bank_row` |
 | 52 | An old amount without "how paid" | pairs with the bank as it did | `test_typed_and_bank_count_once` |
 | 53 | A month a person already changed, then a new expense | the changed figure is the automatic line's; the typed amount is beside it, as before | `test_a_changed_figure_and_a_typed_amount` |
 | 54 | Every rule at once, on random stores | the statement is a hand count's, to the cent | `test_random_stores_against_a_hand_count` |
@@ -111,7 +111,7 @@ commission and Bank charges.
 | 59 | A row on a money services name there | the Monthly P&L only | `test_the_name_picked_decides_the_pl` |
 | 59a | A Retail row on the Monthly P&L's month-end Tally | its own reason, "Retail P&L money, not money services": nothing is left unexplained | `test_a_shops_bill_from_the_shared_account_has_its_reason` |
 | 60 | Bank charges at a store with both, and at a shop | once: the Monthly P&L; the Retail P&L at the shop | `test_bank_charges_are_counted_once` |
-| 61 | "Fuel bought" or "Lottery commission" picked for a bank row | the fuel part, or the lottery's line, by the same rules as typed | `test_fuel_and_lottery_from_the_bank` |
+| 61 | "Fuel Bought" or "Lottery Commission" picked for a bank row | the fuel part, or the lottery's line, by the same rules as typed | `test_fuel_and_lottery_from_the_bank` |
 | 62 | A name another store has | refused on a row and on a rule | `test_another_stores_name_is_refused` |
 | 63 | A deleted name on a row or a new rule | refused; a row already on it keeps it, and shows it | `test_a_deleted_name_leaves_the_pickers` |
 | 63a | A name deleted while a rule on it is being saved, new or changed | the rule is refused: none is left putting rows on a name nobody can pick | `test_a_name_deleted_while_its_rule_is_saved` |
@@ -152,7 +152,7 @@ commission and Bank charges.
 | # | What happens | What is right | Test |
 |---|---|---|---|
 | 83 | The Dashboard | a Monthly P&L card and a Retail P&L card, each by its own box | `test_both_businesses_have_both_cards` |
-| 84 | Sales and Cash purchases on the Retail Daily book | on the Retail P&L only: the Monthly P&L counts the MSB daily book alone, and so do its days | `test_the_retail_book_is_not_on_the_monthly_pl` |
+| 84 | Sales and Cash Purchases on the Retail Daily book | on the Retail P&L only: the Monthly P&L counts the MSB daily book alone, and so do its days | `test_the_retail_book_is_not_on_the_monthly_pl` |
 | 85 | A money services store with no Retail days | its Monthly P&L is what it was, to the cent | `test_a_money_services_month_does_not_move` |
 | 85a | The year-end tax pack of a shop | the Retail P&L month by month, every expense by its name, and a README of that one file; what its twelve rows add up to is the page's year | `test_a_shops_pack_is_its_retail_pl`, `test_the_file_says_each_line_as_the_page_does` |
 | 85b | The pack of a money services store, and of one with both | what it had; with Retail, the Retail P&L beside it | `test_a_pack_has_the_files_of_each_business` |

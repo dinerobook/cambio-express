@@ -46,6 +46,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from api.Core.Xlsx import Cell, XlsxError, iter_first_sheet
+from api.Core.Names import capital_words
 from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Services.department_guess import (
     says_negative, suggest,
@@ -201,7 +202,7 @@ def _parse_row(
 
     if not any(c.text.strip() for c in cells):
         return None  # blank line
-    name = _clean(text("name"))[:NAME_MAX]
+    name = capital_words(_clean(text("name"))[:NAME_MAX])
     if not name:
         report.issue("no_name").add(line)
         return None
@@ -371,7 +372,8 @@ def _target(
 
 def _changes(store: _Store, dept: Department, want: _Wanted) -> list[str]:
     out: list[str] = []
-    if want.name != (dept.name or ""):
+    # A capital somebody put right by hand ("OTB") is no change.
+    if want.name.lower() != (dept.name or "").lower():
         out.append("name")
     if (want.type_group, want.is_negative_sales) != (
         store.group_of.get(str(dept.department_type)), bool(dept.is_negative_sales),

@@ -11,18 +11,18 @@ kar sake aur delete ki permission ho toh delete bhi kar sake"), in
 | Number | Name | Kind |
 |---|---|---|
 | 1 | Cash | Cash or check |
-| 3 | Credit card | Credit or debit card |
-| 4 | Debit card | Credit or debit card |
+| 3 | Credit Card | Credit or debit card |
+| 4 | Debit Card | Credit or debit card |
 | 8 | EBT Food | EBT |
-| 202 | Pump credit | Paid at the pump |
-| 203 | Pump debit | Paid at the pump |
+| 202 | Pump Credit | Paid at the pump |
+| 203 | Pump Debit | Paid at the pump |
 
 They are worked out on read: a store with no answer of its own for one
 of these numbers has the ready-made one, and nothing is written into any
 store. A store's own answer is a row, and so is "deleted" (`REMOVED`).
 Any other number is still asked for, never guessed.
 
-**A payment line of its own (EBT, House account, Loyalty rewards) is on
+**A payment line of its own (EBT, House Account, Loyalty Rewards) is on
 the Daily book while a number is on it.** Never by what the register
 sent: a first version opened EBT with the first EBT money, and a day
 sent again without it kept the old 12.50 beside the corrected card.
@@ -33,7 +33,7 @@ fails when one is not there.
 
 | # | What happens | What is right | Test |
 |---|---|---|---|
-| 1 | A brand-new store, nothing from the register | The six are listed with their names and kinds; Cards says "3, 4", Gas POS cards "202, 203"; nothing was written | `test_a_new_store_has_the_six` |
+| 1 | A brand-new store, nothing from the register | The six are listed with their names and kinds; Cards says "3, 4", Gas POS Cards "202, 203"; nothing was written | `test_a_new_store_has_the_six` |
 | 1b | That store opens the Chart of accounts | Payments are ticked, "Add your store's departments" is what is left; never "Everything is set up" | `StoreBookAccounts: the steps send a new store to its departments, its payments ticked` |
 | 1c | The same, for a person who may not add a department | It says what is left, without a button that leads them nowhere | `StoreBookAccounts: the steps give no button to a person who cannot add a department` |
 | 2 | Its first day close comes with all six | Each amount is on its line, nothing is "not set up", the bell is quiet, the day is even | `test_the_first_day_close_lands_whole` |
@@ -72,7 +72,7 @@ fails when one is not there.
 | 20 | The store is purged | Its rows go, "deleted" ones too | `test_a_purged_store_keeps_none_of_them` |
 | 21 | All six are deleted | The page says "No payment types yet" and offers Add | `StoreBookAccounts: payment types: an empty list is filled by hand` |
 
-# Cash purchases: every case
+# Cash Purchases: every case
 
 Vendors paid from the register's cash (owner, 2026-12-29). The cashier
 rings a paid out on the register, and the vendor's invoice is saved as
@@ -119,7 +119,7 @@ runs more). What the Retail P&L makes of them: the table after this one.
 | 21d | A person and the register, or an invoice, write on one day at once | One waits for the other | `test_two_people_on_one_day_wait_for_each_other` |
 | 22 | Saved by a person without the Daily book's boxes | In the box all the same; the audit log names the person and the day | `test_the_book_follows_whoever_saved_the_invoice` `test_every_day_it_changed_is_in_the_audit_log` `test_a_day_that_did_not_change_is_not_in_the_audit_log` |
 | 23 | Another store's invoice | Not here | `test_another_stores_invoice_is_not_in_this_book` |
-| 24 | Its name, also in Spanish | "Cash purchases"; the invoices' page stays "Purchases" | `test_the_line_is_called_cash_purchases` `StoreBookDay.register: reads in Spanish` |
+| 24 | Its name, also in Spanish | "Cash Purchases"; the invoices' page stays "Purchases" | `test_the_line_is_called_cash_purchases` `StoreBookDay.register: reads in Spanish` |
 
 # Every invoice is on the Retail P&L once
 
@@ -132,12 +132,12 @@ invoice may do after a day was locked, or after a figure was changed;
 
 | # | What happens | What is right | Test |
 |---|---|---|---|
-| 1 | "Vendor invoices" was changed to 160.00 with two in it, 100.00 and 50.00. The 100.00 turns out to be paid from the register | 60.00 (the 50.00 and the 10.00 put on top) + 100.00 on Cash purchases: still 160.00 | `test_money_that_leaves_a_changed_figure_comes_off_it_once` |
+| 1 | "Vendor invoices" was changed to 160.00 with two in it, 100.00 and 50.00. The 100.00 turns out to be paid from the register | 60.00 (the 50.00 and the 10.00 put on top) + 100.00 on Cash Purchases: still 160.00 | `test_money_that_leaves_a_changed_figure_comes_off_it_once` |
 | 2 | The other way round; a line marked for store use, or the mark taken off; its total corrected; paid by check | The same sentence: what the line has now and the 10.00 on top | `test_money_that_leaves_a_changed_figure_comes_off_it_once` `test_a_mark_taken_off_leaves_the_changed_store_use` `test_a_changed_store_use_is_never_more_than_its_line_either` |
 | 2b | A wrong invoice of 100.00: the figure is changed to 80.00, or to 120.00, and the invoice corrected to the same after it | 80.00, and 120.00: the figure was right already | `test_the_figure_first_and_the_invoice_after` |
 | 2c | The figure was made less than the line, and an invoice leaves | As it was said, and never more than the line has | `test_a_figure_made_less_is_never_more_than_its_line` `test_nothing_said_stays_nothing` |
-| 2d | The register paid 200.00 out and Cash purchases was changed to 250.00; then the invoice of it is entered: 100.00 goods, 100.00 for store use | 150.00 and 100.00: still 250.00, the same money | `test_a_days_cash_that_turns_out_to_be_bags_leaves_the_figure` `test_the_register_paid_it_and_the_paper_says_so_later` |
-| 2e | The register paid 100.00 out and Cash purchases was changed to 120.00; the invoice beside it was a check, or December's | 120.00 stays (the line has its 100.00 still) and the invoice counts on its own line; where the register rang less than the invoice, the difference leaves | `test_a_day_whose_cash_stays_keeps_the_figure` `test_what_the_register_did_not_pay_leaves_with_the_invoice` `test_on_a_day_whose_box_says_less_it_is_on_that_line_only` |
+| 2d | The register paid 200.00 out and Cash Purchases was changed to 250.00; then the invoice of it is entered: 100.00 goods, 100.00 for store use | 150.00 and 100.00: still 250.00, the same money | `test_a_days_cash_that_turns_out_to_be_bags_leaves_the_figure` `test_the_register_paid_it_and_the_paper_says_so_later` |
+| 2e | The register paid 100.00 out and Cash Purchases was changed to 120.00; the invoice beside it was a check, or December's | 120.00 stays (the line has its 100.00 still) and the invoice counts on its own line; where the register rang less than the invoice, the difference leaves | `test_a_day_whose_cash_stays_keeps_the_figure` `test_what_the_register_did_not_pay_leaves_with_the_invoice` `test_on_a_day_whose_box_says_less_it_is_on_that_line_only` |
 | 2f | Paid on another day of the month; both lines were changed; ten things one after the other | The same sentence each time | `test_paid_on_another_day_it_is_on_the_line_still` `test_a_line_a_person_changed_takes_nothing_new` `test_whatever_happens_next_it_is_the_line_and_what_was_put_on_top` |
 | 4 | An invoice that was there, but not on that line or in that month, comes to it | New money: the changed figure stays as it was said, the automatic amount beside it is more | `test_money_that_was_never_in_a_changed_figure_takes_nothing_off_it` |
 | 5 | The last invoice leaves the line, or the only one is deleted | What was put on top of it stays, changed or taken back like any other; with nothing on top the figure is named under "Not counted" | `test_the_last_invoice_gone_the_rest_of_the_figure_stays` `test_the_only_invoice_deleted_what_was_put_on_top_stays` `test_what_was_put_on_top_of_store_use_stays_an_expense` `test_the_whole_figure_gone_it_is_named` |
@@ -204,11 +204,11 @@ karuga toh mein khud permission on kar k sub set kar duga"). They were
 | F17c | Another field is given a deleted name of its card, or is moved to that card | Refused, with what to do (Add field brings the old one back): the old days would show two of one name | `test_a_deleted_name_is_not_given_to_another_field` |
 | F17d | A ready-made field is deleted | It is offered again under Add field, and comes back when pressed | `test_a_deleted_ready_made_field_is_offered_again` |
 | F17e | A deleted field is edited from a page that was open before, or deleted a second time | Not found; it stays deleted | `test_a_deleted_field_is_not_there_to_change` |
-| F18 | A built-in name shown on that side ("Fuel sales" in In) is added, or given as a new name | Refused: the same money would be typed twice. In Spanish by the Spanish name too | `test_a_built_in_name_is_not_used_twice`, `StoreBookLines: a built-in name is refused as the person reads it` |
+| F18 | A built-in name shown on that side ("Fuel Sales" in In) is added, or given as a new name | Refused: the same money would be typed twice. In Spanish by the Spanish name too | `test_a_built_in_name_is_not_used_twice`, `StoreBookLines: a built-in name is refused as the person reads it` |
 | F19 | A built-in name that is off, or of the other side | Free: it is other money | `test_a_name_that_is_not_shown_there_is_free` |
 | F19b | A field called like a built-in one that is off, then the built-in one is switched on, or the field is moved to that side | One of the two shows at a time: the second is refused by name, with what to do, until the store's own is deleted (or has another name: from then on it is other money); in Spanish by the Spanish name too. On the other side it is other money. Two that were both on before this rule stay as they are | `test_two_of_one_name_are_never_on_together`, `test_a_field_does_not_move_beside_a_built_in_one_of_its_name`, `test_one_of_that_name_on_the_other_side_is_no_hindrance`, `test_two_of_one_name_from_before_still_take_another_tick`, `StoreBookLines: are not on together` |
-| F19c | The store types House account (EBT, Loyalty rewards) on a field of its own; then a register number is given that kind on Payment types | The built-in line stays off, so the money is not on both; the day names it until the store's own is deleted | `test_a_payment_type_does_not_switch_on_a_second_one_of_its_name` |
-| F19c1 | That field of the store's own (or a Safe drop, a Cash purchases) has money on an open day and is deleted; the built-in line comes on, and the register or a vendor's cash invoice has the same money for that day | On that day the deleted one is that line (`stand_ins`): the built-in one is not shown or filled, over / short and the Retail P&L do not move, nothing is said to be missing. The register sends the day again, or an invoice comes later: the money is still there once. Every other day has the built-in line | `test_money_typed_on_a_deleted_field_is_not_filled_beside_it`, `test_typed_on_a_field_of_its_name_deleted_since_it_is_not_put_here_too`, `test_a_day_sent_again_does_not_fill_the_line_beside_a_deleted_field`, `test_a_random_book_has_its_money_once` |
+| F19c | The store types House Account (EBT, Loyalty Rewards) on a field of its own; then a register number is given that kind on Payment types | The built-in line stays off, so the money is not on both; the day names it until the store's own is deleted | `test_a_payment_type_does_not_switch_on_a_second_one_of_its_name` |
+| F19c1 | That field of the store's own (or a Safe Drop, a Cash Purchases) has money on an open day and is deleted; the built-in line comes on, and the register or a vendor's cash invoice has the same money for that day | On that day the deleted one is that line (`stand_ins`): the built-in one is not shown or filled, over / short and the Retail P&L do not move, nothing is said to be missing. The register sends the day again, or an invoice comes later: the money is still there once. Every other day has the built-in line | `test_money_typed_on_a_deleted_field_is_not_filled_beside_it`, `test_typed_on_a_field_of_its_name_deleted_since_it_is_not_put_here_too`, `test_a_day_sent_again_does_not_fill_the_line_beside_a_deleted_field`, `test_a_random_book_has_its_money_once` |
 | F19c3 | The register, or the invoices, say another amount than the one typed there | It stands under the box of the deleted one, as under any: red, with Use, and the day says one is changed by hand. It is never put in the box by itself: that is a person's number | `test_another_amount_shows_under_the_deleted_field`, `test_invoices_of_another_amount_show_under_the_deleted_field`, `StoreBookDay.register: a deleted field that holds the cash purchases shows the invoices` |
 | F19c4 | The money is taken off the deleted one | It leaves the day for good and the built-in line is there at once with what the person said: emptied, it takes the register's or the invoices' figure; a 0 typed stays 0, and so does the register's 0.00 taken with Use where an invoice would be there by itself | `test_the_money_taken_off_a_deleted_field_is_the_built_in_ones`, `test_the_registers_0_used_on_a_deleted_field_gives_the_day_back`, `test_the_registers_0_used_beside_an_invoice_is_a_0_typed`, `test_emptied_the_invoice_goes_on_the_line_at_once` |
 | F19c5 | A day has money on both, from a time when both were on | Both stay, each a line of its own, and follow what they followed, also with a 0 typed on the built-in one. The built-in one emptied, or its invoice taken back, the day keeps the deleted one alone from then on; that one emptied, the built-in one alone | `test_a_day_with_money_on_both_keeps_both_until_one_is_emptied`, `test_emptied_beside_the_same_money_on_a_deleted_field_it_stays_empty`, `test_a_day_with_money_on_both_loses_the_built_in_one_once_it_is_0` |
@@ -219,12 +219,12 @@ karuga toh mein khud permission on kar k sub set kar duga"). They were
 | F19c9 | A deleted one of the other side, or one only shown (not in the total) where the built-in one counts | Other money: the built-in line is filled as on any day | `test_a_deleted_field_of_the_other_side_holds_other_money`, `test_a_deleted_field_that_is_only_shown_holds_other_money` |
 | F19c11 | One switched off before 2026-12-30 that a department or a payment type is still on, and the built-in line of its name is on | No deleted one: two lines, each with its own figure of the register, whatever is typed on either. An invoice goes on the built-in one, and the day is the same whichever paper came first | `test_one_the_register_still_fills_is_a_line_of_its_own`, `test_one_the_register_still_fills_and_an_invoice_are_two` |
 | F19c15 | It was deleted while the feed was off, and the feed comes on | Its money is there once, on the page and on the Retail P&L, open or locked, also when the register's day arrives by itself | `test_a_deleted_field_stands_in_with_the_feed_off_and_on`, `test_the_feed_on_again_counts_a_deleted_fields_money_once`, `test_a_random_book_has_its_money_once` |
-| F19c17 | A Cash purchases of the store's own was not on the Retail P&L (its tick off), is deleted, and a vendor's cash invoice is that money | The statement has what it had: a delete moves no figure. The money taken off it, the built-in line has the invoice, and the statement too | `test_a_deleted_field_that_was_not_on_the_retail_pl` |
+| F19c17 | A Cash Purchases of the store's own was not on the Retail P&L (its tick off), is deleted, and a vendor's cash invoice is that money | The statement has what it had: a delete moves no figure. The money taken off it, the built-in line has the invoice, and the statement too | `test_a_deleted_field_that_was_not_on_the_retail_pl` |
 | F19c16 | The register had filled the built-in one, before the money was typed on the deleted one instead, and the day is locked | The day does not say that it has figures to take | `test_a_locked_day_with_a_deleted_field_has_nothing_to_take` |
 | F19c12 | A year of such days, on the Retail P&L | They are read in a few questions, not one for each day | `test_many_days_on_a_deleted_field_are_read_at_once` |
 | F19c10 | Two of one name that were on together since before 2026-12-29, and the store's own is deleted | One line from then on, by the rows above: what comes later for a day with money on the deleted one alone is that same money. A cash invoice that came after such a day was locked was counted beside it until then, and is not any more | `test_two_on_together_from_before_are_one_line_once_one_is_deleted` |
 | F19c2 | A payment type's own line is deleted while its number is on it, and once the number is elsewhere; then the number is said to be a line of its own again | Refused, naming the payment type; then deleted; then the same line comes back, with its days | `test_a_payment_type_brings_its_deleted_line_back` |
-| F19d | A payment type of its own kind, or a department put on In or Out, is called like a built-in line shown there ("Purchases") | Its line gets another name ("Purchases payments", "Purchases 2"); a deleted one of that name stays deleted | `test_a_line_the_register_makes_takes_another_name`, `test_a_deleted_one_does_not_come_back_beside_a_built_in_one` |
+| F19d | A payment type of its own kind, or a department put on In or Out, is called like a built-in line shown there ("Purchases") | Its line gets another name ("Purchases Payments", "Purchases 2"); a deleted one of that name stays deleted | `test_a_line_the_register_makes_takes_another_name`, `test_a_deleted_one_does_not_come_back_beside_a_built_in_one` |
 | F20 | A field with money on old days is deleted (also minus money, or two days that add up to 0) | Those days keep it and its money, also when another box is typed there; the totals, the month and the Retail P&L do not move; a new day, both cards, the lists and the pickers do not show it | `test_a_deleted_field_keeps_the_days_that_have_money`, `test_deleting_a_field_moves_no_figure`, `test_a_deleted_field_is_offered_nowhere`, `StoreBookLines: says the past days keep it when a field with money is deleted` |
 | F20b | The last money on a deleted field is taken off its old day | The day shows it no more | `test_a_deleted_field_leaves_a_day_with_its_money` |
 | F20c | A field is deleted that a locked day has money on | The day stays as it is, locked and unlocked | `test_a_locked_day_keeps_a_deleted_field` |

@@ -1,7 +1,7 @@
-"""Cash purchases: a vendor paid from the register's cash (owner,
+"""Cash Purchases: a vendor paid from the register's cash (owner,
 2026-12-29).
 
-The Daily book's built-in line "Cash purchases" (``paid_out_purchases``)
+The Daily book's built-in line "Cash Purchases" (``paid_out_purchases``)
 hears that money from two sides: the paid out the cashier rang on the
 register, and the vendor's invoice saved as paid in cash from the
 register. **They are the same money, so they are never added**: the
@@ -87,7 +87,7 @@ def larger(register: int, invoices: int) -> int:
 
 @dataclass(frozen=True)
 class CashDay:
-    """Cash purchases of one day: what the box holds, and what the day
+    """Cash Purchases of one day: what the box holds, and what the day
     comes to (``counts``). They differ on a day that could not follow: a
     locked one, or one whose invoices are from before the box did."""
     box: int
@@ -319,7 +319,7 @@ def _elsewhere(
 
 
 def _nothing_else() -> ColumnElement[bool]:
-    """Nothing on the sheet but what Cash purchases holds by itself."""
+    """Nothing on the sheet but what Cash Purchases holds by itself."""
     entry = StoreDailyEntry
     return and_(
         entry.locked_at.is_(None),
@@ -348,7 +348,7 @@ def made_by_invoices() -> ColumnElement[bool]:
 def followed_words(day: date) -> str:
     """What the audit log says of a day ``follow_invoices`` changed."""
     return (
-        "an invoice paid from the register's cash changed Cash purchases "
+        "an invoice paid from the register's cash changed Cash Purchases "
         f"in the daily book for {day}"
     )
 

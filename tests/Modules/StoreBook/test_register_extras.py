@@ -115,7 +115,7 @@ def test_a_safe_loan_moves_the_over_short_by_exactly_itself():
 
 
 def test_refunds_discounts_and_coupons_are_shown_not_counted():
-    """They are already taken off Taxable / Non tax."""
+    """They are already taken off Taxable / Non Tax."""
     with db_session():
         sid = _ready("rx-info")
         entry = get_or_create_entry(db.session, sid, DAY)

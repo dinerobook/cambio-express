@@ -25,7 +25,7 @@ from tests.Modules.Fuel.test_fuel_book import _fgm, _grades
 NOV = (date(2026, 11, 1), date(2026, 11, 30))
 D = date(2026, 11, 10)
 # Names a store gives its own expenses; any other word is a slug.
-RENT, TAXES = "Rent", "Other taxes"
+RENT, TAXES = "Rent", "Other Taxes"
 
 
 def _slug(sid, what):

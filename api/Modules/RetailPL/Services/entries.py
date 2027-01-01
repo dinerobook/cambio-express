@@ -107,7 +107,7 @@ def _refuse_held(db: Session, store_id: int, slug: str, day: date) -> None:
 
 def _check_said(said: Said, was: RetailPLEntry | None) -> None:
     if said.section not in names.SECTIONS:
-        raise RetailPLError("Pick Expenses or Other income.")
+        raise RetailPLError("Pick Expenses or Other Income.")
     if said.cents <= 0:
         raise RetailPLError("Type an amount above zero.")
     if said.cents > MAX_CENTS:

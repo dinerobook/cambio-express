@@ -20,6 +20,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
+from api.Core.Names import capital_words
 from api.Modules.DayClose.Models import (
     DepartmentType,
     Department,
@@ -276,12 +277,14 @@ def create_department(
 ) -> Department:
     """Add a department of the type a person picked (``type_group``; its
     rule row follows). ``answered``: a person said what it is. With no
-    ``commission_rate`` it starts with its type's."""
+    ``commission_rate`` it starts with its type's. Every word of its name
+    starts with a capital (``capital_words``), here and on a rename."""
     from api.Core.Database import lock_store
     from api.Modules.DayClose.Services.department_types import apply_type_rules
     # Two saves at once wait for each other: one name, one number.
     lock_store(db, store_id)
     same = _department_named(db, store_id, name)
+    name = capital_words(name)
     if same is not None and same.is_active:
         raise DayCloseStateError(
             f"A department named {name!r} already exists.",
@@ -375,6 +378,7 @@ def update_department(
     )
     old_name = str(dept.name or "")
     if name is not None:
+        name = capital_words(name, was=old_name)
         _claim_name(db, store_id, name, dept)
         dept.name = name
     negative = extras.get("is_negative_sales")

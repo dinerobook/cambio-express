@@ -45,10 +45,13 @@ export default function AddPaymentType({
     setBusy(true);
     setError(null);
     try {
-      onAdded(await saveStoreBookAccounts({
+      const next = await saveStoreBookAccounts({
         payment_types: [{ code, name: name.trim(), place, add: true }],
-      }));
-      toast({ message: t("pay.added", { name: name.trim() }), tone: "success" });
+      });
+      onAdded(next);
+      // As the store has it now: every word with a capital.
+      const made = next.payment_types.find((p) => p.code === code);
+      toast({ message: t("pay.added", { name: made?.name || name.trim() }), tone: "success" });
       if (!another) {
         onClose();
         return;

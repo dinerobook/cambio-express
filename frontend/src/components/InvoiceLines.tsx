@@ -2,7 +2,6 @@ import {
   useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
   type KeyboardEvent, type Ref,
 } from "react";
-import { flushSync } from "react-dom";
 
 import { useDepartments } from "../api/dayclose";
 import { lookupScanCodes, type ScanLookup } from "../api/catalog";
@@ -14,6 +13,7 @@ import {
   newItemLines, onOneRow, patchNewItem, putBack, recoded, withPrice, type LineDraft,
   type NewItemPart,
 } from "../lib/invoiceLines";
+import { goToNextBox } from "../lib/nextBox";
 import { hasPermission } from "../lib/permissions";
 import { DepartmentPicker } from "./DepartmentPicker";
 import {
@@ -326,17 +326,7 @@ export function InvoiceLines({
     if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
     e.preventDefault();
     // (The margin waits for a cost: nobody can be in its box yet.)
-    const boxes = [...e.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
-      "input, select",
-    )].filter((one) => !one.disabled);
-    const next = boxes[boxes.indexOf(e.target) + 1];
-    if (next == null) scan.current?.focus();
-    else {
-      // Marked once the box shows its plain number ("20.40" is "20.4"
-      // there): a browser lets go of the mark when the text changes.
-      flushSync(() => next.focus());
-      if (next instanceof HTMLInputElement) next.select();
-    }
+    if (!goToNextBox(e.currentTarget, e.target)) scan.current?.focus();
   }, []);
 
   // ── New items to finish ──

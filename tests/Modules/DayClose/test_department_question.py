@@ -121,8 +121,8 @@ def test_a_name_taken_for_goods_only_by_default_is_not_sure(client, test_store_i
     ("services", "Check Cash Fee", False, 1, "check_cash_fee"),
     ("services", "Check Cash", True, 0, "money_paid_out"),
     # A new service of the store's own: what it keeps says what it is.
-    ("services", "Phone cards", False, 0.1, "commission_sale"),
-    ("services", "Phone cards", False, 0, "other_money"),
+    ("services", "Phone Cards", False, 0.1, "commission_sale"),
+    ("services", "Phone Cards", False, 0, "other_money"),
     ("services", "Notary", False, 1, "service"),
     ("fuel", "Regular", False, None, "fuel"),
     ("misc", "Coupons", True, None, "misc"),
@@ -152,7 +152,7 @@ def test_the_rule_behind_the_type(
 def test_an_edit_moves_the_rule_with_the_answers(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     d = client.post(URL, headers=h, json={
-        "name": "Phone cards", "type_group": "services", "commission_rate": 0,
+        "name": "Phone Cards", "type_group": "services", "commission_rate": 0,
     }).json()["department"]
 
     def put(**body):
@@ -166,7 +166,7 @@ def test_an_edit_moves_the_rule_with_the_answers(client, test_store_id):
     # Others' money with any percent kept: the same rule all along.
     assert put(commission_rate=0.1) == ("other_money", 0.1)
     assert put(commission_rate=1) == ("other_money", 1)
-    assert put(name="Money order", commission_rate=0) == ("other_money", None)
+    assert put(name="Money Order", commission_rate=0) == ("other_money", None)
     # Another type is another rule, and the name says which.
     assert put(type_group="misc")[0] == "misc"
     assert put(commission_rate=0.02) == ("money_order", 0.02)
@@ -194,10 +194,10 @@ def test_a_name_never_suggests_a_type_that_is_not_there(client, test_store_id):
         # One deleted while the superadmin's page still could.
         db.session.query(DepartmentType).filter_by(key="money_order_fee").delete()
         db.session.commit()
-    assert _said(client, h, "Money order fee") == (None, False, None)
+    assert _said(client, h, "Money Order Fee") == (None, False, None)
     # A person still saves it: the next fee rule takes it.
     d = client.post(URL, headers=h, json={
-        "name": "Money order fee", "type_group": "services", "commission_rate": 1,
+        "name": "Money Order Fee", "type_group": "services", "commission_rate": 1,
     }).json()["department"]
     assert d["department_type"] == "service"
 
@@ -289,7 +289,7 @@ def test_a_lottery_department_starts_with_5_and_keeps_its_own(client, test_store
     assert add(name="Scratch 2", department_type="lottery_sell")["commission_rate"] == 0.07
 
     # A rename leaves it; another kind starts with that kind's.
-    assert put(own, name="Lotto tickets")["commission_rate"] == 0.06
+    assert put(own, name="Lotto Tickets")["commission_rate"] == 0.06
     assert put(own, department_type="lotto_cash")["commission_rate"] is None
     assert put(own, department_type="lotto_sell")["commission_rate"] == 0.05
     assert put(own, commission_rate=0)["commission_rate"] is None

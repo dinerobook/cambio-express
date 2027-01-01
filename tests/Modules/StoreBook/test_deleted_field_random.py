@@ -1,5 +1,5 @@
 """Money typed on a field of the store's own called like a built-in line
-("EBT", "Cash purchases"...) is on a day once, whatever is deleted, added
+("EBT", "Cash Purchases"...) is on a day once, whatever is deleted, added
 again, placed, sent again, emptied, taken with Use, locked and opened, in
 any order. A department or a payment type that sold something may be on
 the field: its delete is refused, feed on or off, until a person puts that
@@ -60,10 +60,10 @@ SIX = 500       # payment type 6, on every day of ``_seed_reports``
 # The built-in line -> its name, the payment number and its kind.
 LINES: dict[str, tuple[str, str | None, str | None]] = {
     "ebt": ("EBT", "8", "ebt"),
-    "house_account": ("House account", "70", "house"),
-    "loyalty_rewards": ("Loyalty rewards", "71", "loyalty"),
-    "safe_drop": ("Safe drop", None, None),
-    CASH: ("Cash purchases", None, None),
+    "house_account": ("House Account", "70", "house"),
+    "loyalty_rewards": ("Loyalty Rewards", "71", "loyalty"),
+    "safe_drop": ("Safe Drop", None, None),
+    CASH: ("Cash Purchases", None, None),
 }
 
 

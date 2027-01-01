@@ -73,7 +73,7 @@ const nameOf = (line: StoreBookSheetLine) => storeBookLabel(line.key, line.name)
 
 const isDeleted = (line: StoreBookSheetLine) => line.custom && line.hidden;
 
-/** One card's fields. One on neither card (an old Deposit & balance or
+/** One card's fields. One on neither card (an old Deposit & Balance or
  *  P&L-only one) is listed with Out, or nothing could change it. */
 const linesOf = (data: Lines, side: Side) => data.lines.filter((l) => !isDeleted(l)
   && (l.column === side || (side === "tenders" && l.column !== "sales")));
@@ -319,9 +319,14 @@ function LineForm({
     setBusy(true);
     setError(null);
     try {
-      onSaved(await save(side));
+      const next = await save(side);
+      onSaved(next);
       toast({
-        message: t(line ? "sbLines.saved" : "sbLines.added", { name: gone?.name ?? name.trim() }),
+        message: t(line ? "sbLines.saved" : "sbLines.added", {
+          // As the store has it now: every word with a capital.
+          name: next.lines.find((l) => l.column === side && !isDeleted(l)
+            && sameName(name, l.name))?.name ?? name.trim(),
+        }),
         tone: "success",
       });
     } catch (err) {

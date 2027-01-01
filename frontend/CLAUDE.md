@@ -102,7 +102,9 @@ Non-negotiables:
   `identity.role` — a custom access role can grant or withhold any
   right. `access.test.ts` fails when a route in `App.tsx` has no entry.
 - **One name per page, sentence case, trail from the sidebar**
-  (UI-STANDARDS §7b). Every label is sentence case ("Edit employee").
+  (UI-STANDARDS §7b). Every label is sentence case ("Edit employee"),
+  but every word of a Daily book or department name starts with a
+  capital ("Closing Cash"; `src/lib/names.test.ts`).
   A sidebar page is titled exactly its `NAV` label, a report page its
   report-center card. Every shell page renders `<PageCrumbs />` (built
   from `NAV`, never a hand-typed `<Breadcrumbs>`). Popup button rows are

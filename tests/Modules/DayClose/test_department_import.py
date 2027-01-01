@@ -98,23 +98,23 @@ def test_check_plans_every_row_and_writes_nothing(client, test_store_id):
     rows = {r["name"]: r for r in body["rows"]}
     assert _departments(client, h) == before  # nothing written
 
-    beer = rows["BEER"]
+    beer = rows["Beer"]
     assert beer["status"] == "new" and beer["pos_code"] == "4"
     assert (beer["type_group"], beer["type_sure"]) == ("merchandise", True)
     assert (beer["is_taxable"], beer["tax_rate"]) == (True, 0.0825)
     assert (beer["min_age"], beer["nacs_code"], beer["items"]) == (21, "481", 1142)
-    assert rows["AUTOMOTIVE"]["min_age"] == 0  # "No Restriction"
-    assert rows["GROCERY NON TAXABLE"]["is_taxable"] is False
-    assert rows["UNLEADED"]["type_group"] == "fuel"
+    assert rows["Automotive"]["min_age"] == 0  # "No Restriction"
+    assert rows["Grocery Non Taxable"]["is_taxable"] is False
+    assert rows["Unleaded"]["type_group"] == "fuel"
 
     guesses = {
-        "LOTTERY": ("lottery", True, False),
-        "LOTTERY PAID OUT": ("lottery", True, True),
-        "LOTTO": ("lottery", True, False),
-        "LOTTO PAID OUT": ("lottery", True, True),
-        "MONEY ORDERS": ("services", True, False),
-        "MONEY ORDERS FEE": ("services", True, False),
-        "DEBIT FEES": ("services", True, False),
+        "Lottery": ("lottery", True, False),
+        "Lottery Paid Out": ("lottery", True, True),
+        "Lotto": ("lottery", True, False),
+        "Lotto Paid Out": ("lottery", True, True),
+        "Money Orders": ("services", True, False),
+        "Money Orders Fee": ("services", True, False),
+        "Debit Fees": ("services", True, False),
         # Modisoft has it under Services; its name says Misc.
         "Donations": ("misc", False, False),
     }
@@ -125,8 +125,8 @@ def test_check_plans_every_row_and_writes_nothing(client, test_store_id):
         ) == expected, name
 
     # -1 and no items: not used in Modisoft, offered unticked.
-    assert rows["BEVERAGES"]["pos_code"] is None
-    assert (rows["BEVERAGES"]["unused"], rows["BEVERAGES"]["include"]) == (True, False)
+    assert rows["Beverages"]["pos_code"] is None
+    assert (rows["Beverages"]["unused"], rows["Beverages"]["include"]) == (True, False)
     # -1 but it has an item: still offered.
     assert (rows["Donations"]["unused"], rows["Donations"]["include"]) == (False, True)
 
@@ -138,30 +138,30 @@ def test_import_saves_the_chosen_types_and_reimport_changes_nothing(
 
     h = _h(client, test_store_id)
     rows = _check(client, h, _file(*SAMPLE)).json()["rows"]
-    reviewed = _reviewed(rows, **{"DEBIT FEES": "misc"})
+    reviewed = _reviewed(rows, **{"Debit Fees": "misc"})
     resp = client.post(IMPORT_URL, headers=h, json={"rows": reviewed})
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"created": len(reviewed), "updated": 0, "unchanged": 0}
 
     depts = _departments(client, h)
-    assert "BEVERAGES" not in depts  # unticked
-    beer = depts["BEER"]
+    assert "Beverages" not in depts  # unticked
+    beer = depts["Beer"]
     assert beer["pos_codes"] == ["4"] and beer["department_type"] == "merchandise"
     assert (beer["is_taxable"], beer["tax_rate"]) == (True, 0.0825)
     assert (beer["min_age"], beer["nacs_code"]) == (21, "481")
-    assert depts["AUTOMOTIVE"]["min_age"] is None
-    assert depts["LOTTO PAID OUT"]["department_type"] == "lotto_cash"
-    assert depts["LOTTO PAID OUT"]["is_negative_sales"] is True
-    assert depts["DEBIT FEES"]["type_group"] == "misc"  # the pick
+    assert depts["Automotive"]["min_age"] is None
+    assert depts["Lotto Paid Out"]["department_type"] == "lotto_cash"
+    assert depts["Lotto Paid Out"]["is_negative_sales"] is True
+    assert depts["Debit Fees"]["type_group"] == "misc"  # the pick
     # The rule behind a service comes from its name.
     assert {n: depts[n]["department_type"] for n in (
-        "LOTTERY", "MONEY ORDERS", "MONEY ORDERS FEE", "MONEY TRANSFER FEE",
+        "Lottery", "Money Orders", "Money Orders Fee", "Money Transfer Fee",
     )} == {
-        "LOTTERY": "lottery_sell", "MONEY ORDERS": "money_order",
-        "MONEY ORDERS FEE": "money_order_fee",
-        "MONEY TRANSFER FEE": "money_transfer_fee",
+        "Lottery": "lottery_sell", "Money Orders": "money_order",
+        "Money Orders Fee": "money_order_fee",
+        "Money Transfer Fee": "money_transfer_fee",
     }
-    assert depts["GROCERY NON TAXABLE"]["is_taxable"] is False
+    assert depts["Grocery Non Taxable"]["is_taxable"] is False
     assert depts["Donations"]["pos_codes"] == []
     with db_session():
         audit = db.session.query(OperatorAuditLog).filter_by(
@@ -171,7 +171,7 @@ def test_import_saves_the_chosen_types_and_reimport_changes_nothing(
 
     again = _check(client, h, _file(*SAMPLE)).json()["rows"]
     assert {r["status"] for r in again if r["include"]} == {"same"}
-    debit = next(r for r in again if r["name"] == "DEBIT FEES")
+    debit = next(r for r in again if r["name"] == "Debit Fees")
     # The type picked last time stays.
     assert (debit["type_group"], debit["type_sure"]) == ("misc", True)
     resp = client.post(IMPORT_URL, headers=h, json={"rows": _reviewed(again)})
@@ -187,20 +187,20 @@ def test_a_service_nobody_priced_is_asked_after_the_import(client, test_store_id
         [61, "MONEY ORDERS", "Services", 400, 0, "No Restriction", 0],
     )).json()["rows"]
     resp = client.post(IMPORT_URL, headers=h, json={
-        "rows": _reviewed(rows, **{"GIFT CARD": "services"}),
+        "rows": _reviewed(rows, **{"Gift Card": "services"}),
     })
     assert resp.status_code == 200, resp.text
     depts = _departments(client, h)
-    card, order = depts["GIFT CARD"], depts["MONEY ORDERS"]
+    card, order = depts["Gift Card"], depts["Money Orders"]
     assert (card["type_group"], card["department_type"]) == ("services", "commission_sale")
     assert (card["commission_rate"], card["answered"], card["needs"]) == (None, False, "kind")
     assert (order["answered"], order["needs"]) == (True, None)
     # The same file again, with an age limit: still nobody said.
     again = _reviewed(_check(client, h, _file(
         [60, "GIFT CARD", "Services", 400, 0, 18, 0],
-    )).json()["rows"], **{"GIFT CARD": "services"})
+    )).json()["rows"], **{"Gift Card": "services"})
     assert client.post(IMPORT_URL, headers=h, json={"rows": again}).json()["updated"] == 1
-    card = _departments(client, h)["GIFT CARD"]
+    card = _departments(client, h)["Gift Card"]
     assert (card["min_age"], card["answered"], card["needs"]) == (18, False, "kind")
 
 
@@ -216,17 +216,17 @@ def test_matches_by_register_number_then_name(client, test_store_id):
         [4, "BEER", "Merchandise", 481, 8.25, 21, 10],
         [14, "LOTTERY", "Lottery", 510, 0, 18, 10],
     )).json()["rows"]}
-    assert rows["BEER"]["status"] == "update"
-    assert rows["BEER"]["existing_name"] == "Beer & Wine"
-    assert set(rows["BEER"]["changes"]) == {"name", "nacs", "tax"}
-    assert rows["LOTTERY"]["status"] == "update"
-    assert set(rows["LOTTERY"]["changes"]) == {"name", "age", "nacs", "pos"}
+    assert rows["Beer"]["status"] == "update"
+    assert rows["Beer"]["existing_name"] == "Beer & Wine"
+    assert set(rows["Beer"]["changes"]) == {"name", "nacs", "tax"}
+    assert rows["Lottery"]["status"] == "update"
+    assert set(rows["Lottery"]["changes"]) == {"age", "nacs", "pos"}
 
     client.post(IMPORT_URL, headers=h, json={"rows": _reviewed(rows.values())})
     depts = _departments(client, h)
     assert "Beer & Wine" not in depts
-    assert depts["BEER"]["pos_codes"] == ["4"] and depts["BEER"]["tax_rate"] == 0.0825
-    assert depts["LOTTERY"]["pos_codes"] == ["14"] and depts["LOTTERY"]["min_age"] == 18
+    assert depts["Beer"]["pos_codes"] == ["4"] and depts["Beer"]["tax_rate"] == 0.0825
+    assert depts["Lottery"]["pos_codes"] == ["14"] and depts["Lottery"]["min_age"] == 18
 
 
 def test_a_number_held_by_another_department_is_refused(client, test_store_id):
@@ -237,21 +237,21 @@ def test_a_number_held_by_another_department_is_refused(client, test_store_id):
         [29, "CHIPS", "Merchandise", 400, 8.25, "No Restriction", 5],
         [31, "COFFEE", "Merchandise", 400, 8.25, "No Restriction", 5],
     )).json()["rows"]
-    chips = next(r for r in rows if r["name"] == "CHIPS")
+    chips = next(r for r in rows if r["name"] == "Chips")
     assert (chips["status"], chips["problem"], chips["problem_name"]) == (
         "skip", "pos_taken", "Candy",
     )
     assert chips["include"] is False
 
     forced = [{
-        "name": "CHIPS", "pos_code": "29", "type_group": "merchandise",
+        "name": "Chips", "pos_code": "29", "type_group": "merchandise",
     }, {
-        "name": "COFFEE", "pos_code": "31", "type_group": "merchandise",
+        "name": "Coffee", "pos_code": "31", "type_group": "merchandise",
     }]
     resp = client.post(IMPORT_URL, headers=h, json={"rows": forced})
     assert resp.status_code == 409
     assert "Candy" in resp.json()["detail"]
-    assert "COFFEE" not in _departments(client, h)  # all or nothing
+    assert "Coffee" not in _departments(client, h)  # all or nothing
 
 
 def test_repeats_in_the_file_are_skipped(client, test_store_id):

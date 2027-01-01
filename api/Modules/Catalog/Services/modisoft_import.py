@@ -44,6 +44,7 @@ from sqlalchemy.orm import Session, aliased
 
 from api.Core.Clock import utc_now
 from api.Core.Database.lock_store import lock_store
+from api.Core.Names import capital_words
 from api.Modules.Catalog.Models import (
     ItemCost, PriceBookItem, PriceBookItemChange,
 )
@@ -486,7 +487,9 @@ def run_import(
     wanted_departments: dict[str, str] = {}
     for row in unique:
         if row.department and row.department.lower() not in departments:
-            wanted_departments.setdefault(row.department.lower(), row.department)
+            wanted_departments.setdefault(
+                row.department.lower(), capital_words(row.department),
+            )
     report.departments_new = sorted(wanted_departments.values(), key=str.lower)
 
     keys = {row.code.key for row in unique if row.code.key}

@@ -21,7 +21,7 @@ class StoreBookFieldSpec(BaseModel):
 
     key: str
     label: str
-    # Never switched off (Opening balance, Closing cash).
+    # Never switched off (Opening Balance, Closing Cash).
     always_on: bool = False
     # Off until the store switches it on.
     default_off: bool = False
@@ -101,7 +101,7 @@ class StoreBookCardBrand(BaseModel):
 
 
 class StoreBookCardBrandList(BaseModel):
-    """A card line (Cards, Gas POS cards) by brand, read-only (P5).
+    """A card line (Cards, Gas POS Cards) by brand, read-only (P5).
     `register_cents` is the register's figure for the line (null when
     the day close is not ready); `difference_cents` = the brands' total
     less it (null with no register figure)."""
@@ -138,7 +138,7 @@ class StoreBookRegisterDay(BaseModel):
     # The lines the register fills for this store: each shows the
     # register's figure under its box, 0.00 when nothing came.
     lines: list[str]
-    # Taxable / Non tax as the merchandise departments add up (by their
+    # Taxable / Non Tax as the merchandise departments add up (by their
     # taxable setup), keyed by line; shown on a button, never put on
     # the sheet, which keeps the tax report's split. Empty when the day
     # is not split by the tax report.
@@ -150,7 +150,7 @@ class StoreBookRegisterDay(BaseModel):
     # The day's transactions beside the day close (S4); null unless
     # both exist.
     sales_check: StoreBookSalesCheck | None
-    # Cards and Gas POS cards by brand, from the transactions (P5).
+    # Cards and Gas POS Cards by brand, from the transactions (P5).
     card_brands: list[StoreBookCardBrandList]
     # The Chevron Rewards discount on the day's transactions, as a plus
     # figure: what Chevron owes back (P8). In no total.
@@ -167,7 +167,7 @@ class StoreBookPreviousClosing(BaseModel):
 
 class StoreBookCashInvoices(BaseModel):
     """The vendor invoices paid from the register's cash that day, and
-    the box they stand under: Cash purchases, or the deleted field that
+    the box they stand under: Cash Purchases, or the deleted field that
     is that line on this day."""
     model_config = ConfigDict(extra="forbid")
 
@@ -206,10 +206,10 @@ class StoreBookDayResponse(BaseModel):
     # stale copy of the field list.
     layout: list[StoreBookColumnSpec]
     register_day: StoreBookRegisterDay | None
-    # Shown under Opening balance for the person to take; never put in
+    # Shown under Opening Balance for the person to take; never put in
     # the box by itself. Null when the sheet before has no closing cash.
     previous_closing: StoreBookPreviousClosing | None
-    # Shown under Cash purchases, as they are today (also on a locked
+    # Shown under Cash Purchases, as they are today (also on a locked
     # day). Null when there is none.
     cash_invoices: StoreBookCashInvoices | None
 
@@ -222,7 +222,7 @@ class StoreBookUpdateRequest(BaseModel):
     silently discarded a number.
 
     ``null`` = the box was left empty: it takes the register's figure
-    when there is one (owner, 2026-12-24), Cash purchases the vendors'
+    when there is one (owner, 2026-12-24), Cash Purchases the vendors'
     cash invoices too. 0 is a number a person typed.
     """
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)

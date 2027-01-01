@@ -68,12 +68,12 @@ def test_an_expense_is_on_the_tab_and_on_the_pl(shop):
 
 
 def test_other_income_is_a_list_of_its_own(shop):
-    atm = shop.name("ATM commission", "income")
+    atm = shop.name("ATM Commission", "income")
     assert shop.add(atm, 8_000, section="income", paid_by="bank").status_code == 201
     (row,) = shop.rows()
     assert row["section"] == "income"
     pl = shop.pl()
-    assert lines(pl, "other_income") == {("typed", "ATM commission"): 8_000}
+    assert lines(pl, "other_income") == {("typed", "ATM Commission"): 8_000}
     assert pl["expenses"] == [] and pl["net_profit_cents"] == 8_000
 
 
@@ -105,7 +105,7 @@ def test_what_an_expense_needs(shop, said, words):
 
 
 def test_a_name_belongs_to_one_list(shop):
-    rent, atm = shop.name("Rent"), shop.name("ATM commission", "income")
+    rent, atm = shop.name("Rent"), shop.name("ATM Commission", "income")
     assert shop.add(rent, section="income").status_code == 422
     assert shop.add(atm).status_code == 422
     # The built-in kinds too.
@@ -116,7 +116,7 @@ def test_a_name_belongs_to_one_list(shop):
     (row,) = shop.rows()
     assert shop.change(row, section="income", slug=atm).status_code == 200
     (row,) = shop.rows()
-    assert (row["section"], row["name"]) == ("income", "ATM commission")
+    assert (row["section"], row["name"]) == ("income", "ATM Commission")
     assert shop.pl()["net_profit_cents"] == 120_000
 
 
@@ -371,7 +371,7 @@ def test_a_commission_a_line_holds_is_refused(shop):
     from api.Modules.StoreBook.Services.lines import add_line
     with db_session():
         line = add_line(
-            db.session, shop.store_id, name="Lottery commission",
+            db.session, shop.store_id, name="Lottery Commission",
             column="sales", category="revenue", user_id=None,
         )
         db.session.commit()
@@ -489,7 +489,7 @@ def test_a_name_made_where_it_is_typed(shop):
     assert [n["name"] for n in shop.names()] == ["Payroll"]
     assert lines(shop.pl(), "expenses") == {("typed", "Payroll"): 50_000}
     # A built-in kind's word is that kind.
-    assert shop.add(new_name="Bank charges", cents=900).status_code == 201
+    assert shop.add(new_name="Bank Charges", cents=900).status_code == 201
     assert len(shop.names()) == 1
     assert _audited(shop.store_id, "expense_category_create") == [
         "Added to Expenses: Payroll",

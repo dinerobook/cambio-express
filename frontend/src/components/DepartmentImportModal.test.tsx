@@ -11,7 +11,7 @@ import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// Setup → Departments → Import from Modisoft. Pinned: nothing is
+// Setup → Departments → Import. Pinned: nothing is
 // sent until Import; a row whose name leaves a doubt is marked; every
 // row has one of the five types, and the person's pick is what gets
 // imported; a row Modisoft does not use starts
@@ -81,7 +81,7 @@ function renderModal() {
   );
 }
 
-async function chooseFile(label = "Modisoft departments file") {
+async function chooseFile(label = "Departments file") {
   const file = new File(["x"], "Departments.xls", { type: "application/vnd.ms-excel" });
   await userEvent.upload(screen.getByLabelText(label), file, { applyAccept: false });
   return file;
@@ -121,14 +121,14 @@ describe("<DepartmentImportModal>", () => {
     ]);
 
     expect(within(rowOf("LOTTO PAID OUT")).getByRole("checkbox", {
-      name: "Negative department",
+      name: "Negative Department",
     })).toBeChecked();
     expect(within(rowOf("BEER")).queryByRole("checkbox", {
-      name: "Negative department",
+      name: "Negative Department",
     })).toBeNull();
 
     const chips = rowOf("CHIPS");
-    expect(within(chips).getByText("POS no 29 belongs to Candy.")).toBeInTheDocument();
+    expect(within(chips).getByText("POS No 29 belongs to Candy.")).toBeInTheDocument();
     expect(within(chips).getByRole("checkbox")).toBeDisabled();
     expect(within(rowOf("BEVERAGES")).getByRole("checkbox")).not.toBeChecked();
     expect(within(rowOf("WINE")).getByText("Was Wine & Beer · name, tax")).toBeInTheDocument();
@@ -207,7 +207,7 @@ describe("<DepartmentImportModal>", () => {
   it("reads in Spanish", async () => {
     setLanguage("es");
     renderModal();
-    await chooseFile("Archivo de departamentos de Modisoft");
+    await chooseFile("Archivo de departamentos");
     await screen.findByText("6 departamentos en el archivo.");
     expect(screen.getAllByText("Revise esto")).toHaveLength(2);
     expect(within(rowOf("LOTTO PAID OUT")).getByRole("combobox")).toHaveDisplayValue(
