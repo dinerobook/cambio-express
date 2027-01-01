@@ -1,7 +1,7 @@
-"""Revisions c3f9e1b7d5a2 (owner, 2026-12-28) and b8e4d2f7a9c3: the
-columns and tables earlier removals left behind are dropped, and nothing
-beside them moves. Run on a real database built by the revisions before
-them."""
+"""Revisions c3f9e1b7d5a2 (owner, 2026-12-28), b8e4d2f7a9c3 and
+e6b3d9a2f7c4: the columns and tables earlier removals left behind are
+dropped, and nothing beside them moves. Run on a real database built by
+the revisions before them."""
 import importlib.util
 from pathlib import Path
 
@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, inspect, text
 ROOT = Path(__file__).resolve().parents[2]
 PATH = ROOT / "alembic" / "versions" / "c3f9e1b7d5a2_drop_retired_columns.py"
 LET_GO = PATH.with_name("b8e4d2f7a9c3_drop_let_go_columns.py")
+CLOSE = PATH.with_name("e6b3d9a2f7c4_drop_register_close_count_note.py")
 
 
 def _load(path=PATH):
@@ -36,12 +37,12 @@ def database(tmp_path, monkeypatch):
     engine.dispose()
 
 
-def _shape(engine, path=PATH):
+def _shape(engine, path=PATH, tables=()):
     """Everything about the tables but the columns that go."""
     insp, gone = inspect(engine), _load(path)._retired()
     shape = {}
-    for table, columns in gone.items():
-        names = {c.name for c in columns}
+    for table in {**gone, **dict.fromkeys(tables)}:
+        names = {c.name for c in gone.get(table, [])}
         shape[table] = (
             {c["name"]: (str(c["type"]), c["nullable"], str(c["default"]))
              for c in insp.get_columns(table) if c["name"] not in names},
@@ -111,8 +112,9 @@ def test_only_what_was_retired_goes_and_it_can_come_back_empty(database):
     before = _rows(engine)
     shape = _shape(engine)
 
-    for _ in range(2):  # a second run changes nothing
-        run("upgrade", m.revision)
+    run("upgrade", m.revision)
+    run("stamp", m.down_revision)
+    run("upgrade", m.revision)  # a second run changes nothing
     insp = inspect(engine)
     assert not {t for t in insp.get_table_names() if "lottery" in t}
     for table, columns in m._retired().items():
@@ -164,23 +166,43 @@ def _made(sql_type, name):
         1 if "INT" in str(sql_type) else f"x{name}"[:9])
 
 
-def test_the_columns_the_models_let_go_of_go_and_come_back_empty(database):
-    m = _load(LET_GO)
+# A row for each table that loses a column, and for one that hangs on it.
+LET_GO_ROWS = {
+    "retail_department": {"store_id": 1, "name": "Beer"},
+    "retail_department_type": {
+        "key": "ice", "name": "Ice", "group_key": "misc", "revenue_mode": "item"},
+    "retail_fuel_grade": {"store_id": 1, "code": "001", "name": "Regular"},
+    "retail_product": {"gtin": "00012345678905", "name": "Cola"},
+    "tenancy_user": {"username": "ann", "password_hash": "x"},
+}
+CLOSE_ROWS = {
+    "retail_register_close": {
+        "id": 7, "store_id": 1, "report_date": "2026-11-20",
+        "register_label": "Register 1", "gross_sales_cents": 120000,
+        "sales_tax_cents": 9900, "cash_total_cents": 50000,
+        "card_total_cents": 79900, "source": "manual"},
+    "retail_department_sale": {
+        "id": 3, "store_id": 1, "register_close_id": 7, "department_id": 1,
+        "amount_cents": 45000},
+}
+
+
+@pytest.mark.parametrize(
+    "path, needs", [(LET_GO, LET_GO_ROWS), (CLOSE, CLOSE_ROWS)],
+    ids=["let_go", "register_close"],
+)
+def test_the_columns_the_models_let_go_of_go_and_come_back_empty(
+    database, path, needs,
+):
+    m = _load(path)
     engine, run = database
     run("upgrade", m.down_revision)
-    # One row in each table, a figure in every box that goes.
-    needs = {
-        "retail_department": {"store_id": 1, "name": "Beer"},
-        "retail_department_type": {
-            "key": "ice", "name": "Ice", "group_key": "misc", "revenue_mode": "item"},
-        "retail_fuel_grade": {"store_id": 1, "code": "001", "name": "Regular"},
-        "retail_product": {"gtin": "00012345678905", "name": "Cola"},
-        "tenancy_user": {"username": "ann", "password_hash": "x"},
-    }
-    assert set(needs) == set(m._retired())
+    # A figure in every box that goes.
+    assert set(m._retired()) <= set(needs)
     with engine.begin() as c:
         for table, row in needs.items():
-            row = {**row, **{x.name: _made(x.type, x.name) for x in m._retired()[table]}}
+            row = {**row, **{
+                x.name: _made(x.type, x.name) for x in m._retired().get(table, [])}}
             c.execute(text(
                 f"INSERT INTO {table} ({', '.join(row)}) "
                 f"VALUES ({', '.join(':' + k for k in row)})"), row)
@@ -190,29 +212,32 @@ def test_the_columns_the_models_let_go_of_go_and_come_back_empty(database):
         with engine.connect() as c:
             return {
                 t: [
-                    {k: v for k, v in r._mapping.items() if k not in gone[t]}
+                    {k: v for k, v in r._mapping.items()
+                     if k not in gone.get(t, ())}
                     for r in c.execute(text(f"SELECT * FROM {t} ORDER BY id"))
                 ] for t in needs
             }
 
-    before, shape = kept(), _shape(engine, LET_GO)
-    # The parent department's own link goes with its column.
-    links = shape["retail_department"][3]
-    links[:] = [x for x in links if x[0] != ("parent_id",)]
-    for _ in range(2):  # a second run changes nothing
-        run("upgrade", m.revision)
+    before, shape = kept(), _shape(engine, path, needs)
+    if path == LET_GO:
+        # The parent department's own link goes with its column.
+        links = shape["retail_department"][3]
+        links[:] = [x for x in links if x[0] != ("parent_id",)]
+    run("upgrade", m.revision)
+    run("stamp", m.down_revision)
+    run("upgrade", m.revision)  # a second run changes nothing
     insp = inspect(engine)
     for table, columns in m._retired().items():
         assert not {c.name for c in columns} & {
             c["name"] for c in insp.get_columns(table)}
-    assert _shape(engine, LET_GO) == shape
+    assert _shape(engine, path, needs) == shape
     assert kept() == before
     # Real figures of older days: not without the owner's word.
     assert "fuel_gallons" in {
         c["name"] for c in insp.get_columns("retail_store_daily_entry")}
 
     run("downgrade", m.down_revision)
-    assert _shape(engine, LET_GO) == shape and kept() == before
+    assert _shape(engine, path, needs) == shape and kept() == before
     with engine.connect() as c:
         for table, columns in m._retired().items():
             for column in columns:
@@ -221,7 +246,7 @@ def test_the_columns_the_models_let_go_of_go_and_come_back_empty(database):
     run("upgrade", m.revision)
 
 
-@pytest.mark.parametrize("path", [PATH, LET_GO], ids=lambda p: p.stem)
+@pytest.mark.parametrize("path", [PATH, LET_GO, CLOSE], ids=lambda p: p.stem)
 def test_the_migration_imports_no_application_code(path):
     for line in path.read_text(encoding="utf-8").splitlines():
         assert not line.strip().startswith(("import api", "from api"))

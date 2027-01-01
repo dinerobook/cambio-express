@@ -24,9 +24,6 @@ ROOT = Path(__file__).resolve().parents[2]
 WAITING: dict[str, set[str]] = {
     # Real figures of older days: dropped only at the owner's word.
     "retail_store_daily_entry": {"fuel_gallons"},
-    # The counted drawer and the note of a register's close: no page
-    # typed or showed them any more (2026-12-30).
-    "retail_register_close": {"cash_counted_cents", "notes"},
 }
 
 

@@ -76,9 +76,9 @@ drawer cash and that drawer's over/short. The owner had it removed
 since nobody can count a drawer any more.
 
 - Booking a day's transactions still writes `retail_register_close` rows
-  (`commit_business_day`): the dashboard's sales, the department
-  reports and the accountant's journal export read them. Only the
-  screen is gone.
+  (`commit_business_day`): the dashboard's sales and top departments
+  and the accountant's journal export read them. Only the screen is
+  gone.
 - There is no register import page any more (owner, 2026-12-16): every
   file comes from DineroBook Manager and a day books itself; a late
   file re-books its day (`PosImport/Services/agent.py`). The store

@@ -586,12 +586,6 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       and payouts. Opt-in per store (`register_day_book`), shown under
       each line as the register's figure, never over a typed number
       (`api/Modules/StoreBook/CLAUDE.md`). The Retail P&L reads the book.
-- [ ] After the Retail clean-up release (2026-12-30): drop
-      `cash_counted_cents` and `notes` from `retail_register_close`
-      (no model maps them; `WAITING` in
-      `tests/Core/test_no_leftover_columns.py`). Booking the register's
-      files still writes the closes; the Dashboard's sales, the
-      department reports and the journal export read them.
 - [ ] A field of the store's own is matched to a built-in line by the
       line's English name (`stand_ins`). One typed in Spanish ("Compras
       en efectivo") and deleted does not stand in for "Cash purchases";
