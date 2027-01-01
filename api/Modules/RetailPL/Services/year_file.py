@@ -15,7 +15,7 @@ from api.Modules.RetailPL.Services.shapes import Line, RetailPL
 OWN_WORDS = {
     "invoices": "Vendor invoices",
     "store_use": "For store use",
-    "lottery_estimate": "Lottery commission",
+    "lottery_estimate": "Lottery Commission",
     "commission_estimate": "Commission on other sales",
     "fuel_card_fees": "Card fees on fuel",
 }

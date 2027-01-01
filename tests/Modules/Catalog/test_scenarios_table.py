@@ -19,6 +19,7 @@ def test_every_scenario_test_is_in_the_table() -> None:
         name for file in (
             "Catalog/test_invoice_scenarios", "Catalog/test_invoice_prices",
             "Catalog/test_store_use",
+            "Catalog/test_bank_rows", "Catalog/test_bank_rows_random",
             "RetailPL/test_store_use",
         )
         for name in names_in(ROOT / f"tests/Modules/{file}.py")

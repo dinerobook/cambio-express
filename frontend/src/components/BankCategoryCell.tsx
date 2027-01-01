@@ -14,9 +14,11 @@ import { BankCategoryOptions } from "./BankCategoryOptions";
 import { AppLink, Button, DateInput, Select, useToast } from "./ui";
 import { apiErrorMessage } from "../lib/api";
 import { hasPermission } from "../lib/permissions";
-import { fmtMoney2 } from "../lib/formatters";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { formatDate } from "../lib/datetime";
-import { tNodes, useT } from "../i18n";
+import { VENDOR_INVOICE } from "../lib/reconcile";
+import { useMayLeaveInvoice } from "../lib/useCanJoinInvoices";
+import { tn, tNodes, useT } from "../i18n";
 import styles from "./BankCategoryCell.module.css";
 
 // The category cell of a bank row: one shared control for the Bank
@@ -37,7 +39,7 @@ import styles from "./BankCategoryCell.module.css";
 export type CategoryCellRow = Pick<
   BankTransactionRow,
   "id" | "category_slug" | "booked_on" | "report_date_override" | "bank_date"
-> & Partial<Pick<BankTransactionRow, "books_status">>;
+> & Partial<Pick<BankTransactionRow, "books_status" | "vendor_payment">>;
 
 export function BankCategoryCell({
   row, groups, labels, bookable, onChanged, onMakeRule,
@@ -51,6 +53,8 @@ export function BankCategoryCell({
 }) {
   const toast = useToast();
   const t = useT();
+  const mayLeaveInvoice = useMayLeaveInvoice();
+  const joined = row.category_slug === VENDOR_INVOICE;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // A locked day: the slug the operator picked + the date the
@@ -89,6 +93,14 @@ export function BankCategoryCell({
             tone: "success",
           });
         }
+      }
+      if (joined) {
+        toast({
+          message: tn(
+            slug === "" ? "vendorPaid.undone" : "vendorPaid.letGo",
+            row.vendor_payment?.invoices.length ?? 1, fmtNumber),
+          tone: "success",
+        });
       }
       setLocked(null);
       setLockedLine(null);
@@ -136,9 +148,10 @@ export function BankCategoryCell({
 
   const label = labels.get(row.category_slug) ?? row.category_slug;
 
-  // Read-only for anyone who cannot categorise: the label instead
-  // of a dropdown that would 403 on change.
-  if (!hasPermission("bank_sync", "update")) {
+  // Read-only for anyone who cannot categorise, or may not take the row
+  // off its invoice: the label instead of a dropdown that would 403 on
+  // change.
+  if (!hasPermission("bank_sync", "update") || (joined && !mayLeaveInvoice)) {
     return (
       <div className={styles.categoryCell}>
         <span className={row.category_slug ? "ds-mono" : undefined}>
@@ -189,13 +202,15 @@ export function BankCategoryCell({
           {row.booked_on ? t("bankTxn.changeDay") : t("bankTxn.pickDay")}
         </Button>
       )}
-      <Button
-        tone="ghost" size="sm" perm="bank_sync.create"
-        onClick={onMakeRule}
-        title={t("bankTxn.makeRuleTip")}
-      >
-        {t("bankTxn.makeRule")}
-      </Button>
+      {!joined && (
+        <Button
+          tone="ghost" size="sm" perm="bank_sync.create"
+          onClick={onMakeRule}
+          title={t("bankTxn.makeRuleTip")}
+        >
+          {t("bankTxn.makeRule")}
+        </Button>
+      )}
       {err && (
         <span title={err} className={styles.errorMark} role="alert">
           ⚠ {err}

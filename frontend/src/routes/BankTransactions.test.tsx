@@ -426,6 +426,23 @@ describe("BankTransactions as Reconcile", () => {
     expect(screen.queryByText("AMAZON MKTPLACE")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["money services", ["module_money_services"], true, false],
+    ["Retail", ["module_price_book"], false, true],
+    ["both", ["module_money_services", "module_price_book"], true, true],
+  ])("the Waiting tab's help speaks of what a store with %s has", async (_who, on, msb, invoices) => {
+    features.mockReturnValue(on);
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("tab", { name: "Waiting for the bank (2)" }));
+    const strip = screen.getByRole("tablist").parentElement!;
+    await user.click(within(strip).getByRole("button", { name: "More info" }));
+    const tip = screen.getByRole("tooltip").textContent!;
+    expect([/should reach the bank/.test(tip), /Checks you wrote to vendors/.test(tip)])
+      .toEqual([msb, invoices]);
+    features.mockReturnValue(undefined);
+  });
+
   it("puts the rarer tools in the header menu", async () => {
     renderPage();
     expect(screen.getByRole("button", { name: /sync transactions/i })).toBeInTheDocument();

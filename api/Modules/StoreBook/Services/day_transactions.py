@@ -14,7 +14,7 @@ the sheet (owner, 2026-12-16):
 * **P5 — cards by brand.** A card tender's brand is only in the journal
   (``Authorization/ProviderID``, stored as ``card_brand``): the day
   close gives payment types as numbers. Inside card tenders are listed
-  under Cards, pay-at-the-pump ones (``outside*``) under Gas POS cards,
+  under Cards, pay-at-the-pump ones (``outside*``) under Gas POS Cards,
   so each list is compared with the line its money is on. The register
   names a brand its own way ("MASTERCARD", "WEX FLEET"):
   ``brand_of`` makes one name of each; an unknown one is shown as sent.
@@ -50,7 +50,7 @@ LOYALTY_DISCOUNT = "loyaltyDiscount"
 
 # The Daily book line a card tender's money is on: pay at the pump
 # (``outsideCredit``, ``outsideDebit``, ``outsideMobile*``) in Gas POS
-# cards, every other card in Cards.
+# Cards, every other card in Cards.
 CARDS_LINE = "cards"
 PUMP_CARDS_LINE = "gas_pos_cards"
 DEBIT_TENDERS = frozenset({"debitCards", "outsideDebit", "outsideMobileDebit"})
@@ -228,7 +228,7 @@ def sales_checks(
 
 def card_brands(db: Session, store_id: int, day: date) -> list[BrandList]:
     """The day's card tenders by brand, one list per Daily book line
-    (Cards, Gas POS cards), each in ``GROUPS`` order then by name.
+    (Cards, Gas POS Cards), each in ``GROUPS`` order then by name.
     Lines with no card tender are left out."""
     rows = (
         db.query(

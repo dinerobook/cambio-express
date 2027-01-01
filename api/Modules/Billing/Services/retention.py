@@ -44,8 +44,9 @@ from api.Core.Clock import utc_now
 # Order matters: a class must purge before any class that FKs to
 # it. Add new per-store models here when introducing them.
 STORE_OWNED_MODELS: list[str] = [
-    # Bank ↔ daily book matches FK bank_transaction — purge first.
-    "BankDailyMatch",
+    # Bank ↔ daily book matches FK bank_transaction — purge first. A
+    # bank row's vendor invoices FK it and the invoice.
+    "BankDailyMatch", "InvoiceBankLink",
     # Daily balances FK the bank account — before it.
     "BankDailyBalance",
     "TransferAudit", "OperatorAuditLog",
@@ -187,7 +188,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         PosTransaction, PosTransactionLine, PosTransactionTender,
     )
     from api.Modules.Catalog.Models import (
-        ItemCategory, ItemCost, ItemCount, PriceBookItem,
+        InvoiceBankLink, ItemCategory, ItemCost, ItemCount, PriceBookItem,
         PriceBookItemChange, PriceGroup,
         PurchaseInvoice, PurchaseInvoiceLine, Vendor,
     )
@@ -213,6 +214,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
     return [
         # Matches FK bank_transaction — before anything else.
         (BankDailyMatch, "store_id"),
+        (InvoiceBankLink, "store_id"),
         (BankDailyBalance, "store_id"),
         # TransferAudit must purge before Transfer (FK to transfer.id),
         # and StoreEmployee before any row that FKs to it.

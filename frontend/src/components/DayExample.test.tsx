@@ -38,7 +38,7 @@ describe("DayExample", () => {
       "Convenience store", "Gas station", "Grocery", "Money services",
     ]);
     expect(shown()).toBe(0);
-    expect(screen.getByText("Lottery sales")).toBeInTheDocument();
+    expect(screen.getByText("Lottery Sales")).toBeInTheDocument();
   });
 
   it("shows the picked store's own lines and where each figure comes from", () => {
@@ -47,7 +47,7 @@ describe("DayExample", () => {
     expect(screen.getByText("Checks cashed")).toBeInTheDocument();
     expect(screen.getByText("From your transfers")).toBeInTheDocument();
     expect(screen.queryByText("From the register")).not.toBeInTheDocument();
-    expect(screen.queryByText("Lottery sales")).not.toBeInTheDocument();
+    expect(screen.queryByText("Lottery Sales")).not.toBeInTheDocument();
   });
 
   it.each(EXAMPLE_DAYS.map((d, i) => [d.key, i] as const))(

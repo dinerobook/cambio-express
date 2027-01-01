@@ -2,7 +2,7 @@
 expense, the rest the cost of the goods, and the two are always the
 whole of the money (owner, 2026-12-29).
 
-The Daily book's Cash purchases keeps the whole invoice paid from the
+The Daily book's Cash Purchases keeps the whole invoice paid from the
 register; only this statement splits it.
 """
 from datetime import date
@@ -59,7 +59,7 @@ def _invoice(sid, *lines, on=D, tax=0, verified=True, register=False, paid=None)
 
 
 def _type(sid, cents, day=D):
-    """A person's number in Cash purchases."""
+    """A person's number in Cash Purchases."""
     entry = get_or_create_entry(db.session, sid, day)
     update_entry(db.session, entry, {LINE: cents})
     db.session.commit()
@@ -324,7 +324,7 @@ def test_of_two_marked_on_one_day_only_the_known_one_comes_off():
 
 
 def test_cash_counted_before_the_days_sales_is_no_gain():
-    """Cash purchases filled by itself is not the day's work yet."""
+    """Cash Purchases filled by itself is not the day's work yet."""
     with db_session():
         sid = _store("use-counted")
         _day(sid, opening_balance=20_000, closing_cash=50_000)

@@ -9,10 +9,10 @@ creditCards, debitCards …) are fixed by the standard.
 
 A store says what each number is, on the Chart of accounts page:
 
-* ``cash``: the drawer; on no line (Closing cash is what a person
+* ``cash``: the drawer; on no line (Closing Cash is what a person
   counted);
 * ``card``: inside cards, added to the Cards line;
-* ``pump``: cards paid at the pump, added to the Gas POS cards line
+* ``pump``: cards paid at the pump, added to the Gas POS Cards line
   (owner, 2026-12-25: "number se hi pharo"; until then the register's
   ``outsideFuelSales`` total filled it, which is fuel only);
 * ``none``: the store has seen it and leaves it off the sheet;
@@ -20,14 +20,14 @@ A store says what each number is, on the Chart of accounts page:
   P9: "haan EBT ki alag line hogi");
 * ``loyalty``: the store's own loyalty reward paid as a tender
   (Cartzie's ``loyaltyOffer``, P7): the store funds it, so it goes on
-  its own Out line, Loyalty rewards, or the day looks short by it;
-* ``house``: a house / local account, the House account line;
+  its own Out line, Loyalty Rewards, or the day looks short by it;
+* ``house``: a house / local account, the House Account line;
 * ``own``: a line of its own in Out, called what the payment type is
   called (owner, 2026-12-24): a gift card, a coupon, a delivery app, a
   drive off. Every one of them paid for a sale that is in In, so on no
   line the day looks short by it.
 
-EBT, Loyalty rewards and House account are built-in lines that are on
+EBT, Loyalty Rewards and House Account are built-in lines that are on
 while a number is on them and off without one (``lines.off_lines``),
 unless the store said otherwise. A number newly put on one switches it
 on again (``save_payment_types``).
@@ -65,6 +65,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.orm import Query, Session
 
+from api.Core.Names import capital_words
 from api.Modules.PosImport.Models import PosMiscSummaryMovement
 from api.Modules.PosImport.Services.movement_ingest import is_day_report
 from api.Modules.StoreBook.Models import (
@@ -85,11 +86,11 @@ NAME_MAX = 40
 # receipts say was paid with (2026-12-25).
 READY_MADE: tuple[tuple[str, str, str], ...] = (
     ("1", "Cash", CASH),
-    ("3", "Credit card", CARD),
-    ("4", "Debit card", CARD),
+    ("3", "Credit Card", CARD),
+    ("4", "Debit Card", CARD),
     ("8", "EBT Food", EBT),
-    ("202", "Pump credit", PUMP),
-    ("203", "Pump debit", PUMP),
+    ("202", "Pump Credit", PUMP),
+    ("203", "Pump Debit", PUMP),
 )
 READY_MADE_CODES = frozenset(code for code, _, _ in READY_MADE)
 # The ``place`` of a ready-made number the store deleted. Kept inside
@@ -253,7 +254,7 @@ def numbers_by_line(db: Session, store_id: int) -> dict[str, list[str]]:
 
 def placed_lines(saved: dict[str, StorePaymentType]) -> set[str]:
     """The lines at least one number is placed on; Cards and Gas POS
-    cards always are, register lines for every store."""
+    Cards always are, register lines for every store."""
     placed = (line_of(code, saved) for code in saved)
     return {
         PLACE_LINES[CARD], PLACE_LINES[PUMP],
@@ -291,9 +292,9 @@ def _clean(name: Any) -> str:
 
 def _line_name(name: str, *, taken: bool = False) -> str:
     """What a payment type's own line is called: its name, or "Gift
-    card payments" where the store sells gift cards on a line of that
+    Card Payments" where the store sells gift cards on a line of that
     name already."""
-    tail = " payments" if taken else ""
+    tail = " Payments" if taken else ""
     return name[:NAME_MAX - len(tail)].rstrip() + tail
 
 
@@ -347,7 +348,7 @@ def check_line_name(
     column: str | None = None, key: str = "", switch_on: bool = False,
 ) -> None:
     """No side of the Daily book shows a built-in line and one of the
-    store's own under one name ("EBT" in Out, "Fuel sales" in In): the
+    store's own under one name ("EBT" in Out, "Fuel Sales" in In): the
     money typed there would be counted again on the line the register
     fills. On the other side it is other money (a customer paying a house
     account). Asked when a person adds a line (``name``, ``column``) or
@@ -429,7 +430,7 @@ def _own_line(
         return line, f"daily book line {line.name!r}: brought back"
     line = add_line(
         db, store_id, name=_free_name(db, store_id, lines, name), column="tenders",
-        user_id=user_id,
+        user_id=user_id, typed=False,
     )
     line.made_for_payment = True
     return line, f"new daily book line {line.name!r} (tenders)"
@@ -529,13 +530,15 @@ def save_payment_types(
         place = str(item.get("place") or "")
         if place not in PAYMENT_PLACES:
             raise StoreBookError(f"Unknown place {place!r} for payment type {code}.")
-        name = _clean(item.get("name"))
+        now = saved.get(code)
+        name = capital_words(
+            _clean(item.get("name")), was=str(now.name or "") if now else "",
+        )
         if place == OWN and not name:
             raise StoreBookError(
                 f"Give payment type {code} a name: its line on the Daily "
                 "book is called that.",
             )
-        now = saved.get(code)
         if now is not None and item.get("add"):
             raise StoreBookError(
                 f"Number {code} is in the list already. Close this and "

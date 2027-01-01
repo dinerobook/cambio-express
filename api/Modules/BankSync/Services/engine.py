@@ -25,6 +25,12 @@ sync, "Match now" and "Check now" all call ``run`` and it goes:
    Returned checks when it is surely that one. A row with those words is
    never an ACH pull on amount alone, and a rule never puts it on a P&L
    line while a typed check has its amount.
+1d. **Vendor invoices** (Catalog ``bank_rows.py``, owner 2026-12-31, only
+   with Purchases on): a check whose number and amount are an invoice's is
+   joined to it. A row an invoice fits is never an ACH pull on amount
+   alone. Of the rows a rule puts on the Retail P&L, one waits for each
+   invoice whose check or vendor the bank's words name, also when the rule
+   tagged it before the invoice came.
 2. **ACH pulls** (``ach_auto_reconcile`` on, schedules set): a money
    transfer company's pull takes its bank debit before any rule can
    tag or book it. A debit a rule would tag is never taken on amount
@@ -61,6 +67,7 @@ PL_LINE = "pl_line"        # a Monthly P&L line (or bank charges)
 TAG = "tag"                # another tag that books nothing
 TRANSFER = "transfer"      # paired with its other side in another account
 RETURNED_CHECK = "returned_check"  # linked to a check on Returned checks
+VENDOR_INVOICE = "vendor_invoice"  # joined to the purchase invoice it paid
 DISMISSED = "dismissed"    # an admin said it was already handled
 VOID = "void"              # the bank voided it
 TO_REVIEW = "to_review"    # still needs a person
@@ -72,6 +79,8 @@ REASON_NOT_ON_BOOKS = "not_on_books"  # tagged for the daily book, no entry
 REASON_NO_RULE = "no_rule"          # nothing recognised it
 REASON_TRANSFER_ALONE = "transfer_alone"  # transfer words, no other side
 REASON_RETURNED = "returned_check"  # a returned check: which one?
+REASON_VENDOR_INVOICE = "vendor_invoice"  # a vendor's invoice fits it
+REASON_INVOICE_CHANGED = "invoice_changed"  # it paid one that was changed since
 
 
 def enabled(db: Session, store_id: int) -> bool:
@@ -87,6 +96,7 @@ class RunResult:
     matched: int = 0
     transfers: int = 0
     returned: int = 0
+    invoices: int = 0
 
 
 class _Rules:
@@ -138,24 +148,34 @@ def run(
     from api.Modules.BankSync.Services.applier import apply_rules_to_uncategorized_row
 
     from api.Modules.BankSync.Services import return_checks, transfers
+    from api.Modules.Catalog.Services import bank_rows
 
     out = RunResult()
     fresh = {int(i) for i in fresh_ids}
+    # Before the first bank row is written: whoever joins a row to an
+    # invoice holds the store first too.
+    purchases = bank_rows.hold(db, store_id)
     rules = _Rules(db, store_id)
     out.transfers = transfers.pair_store(db, store_id)
     out.returned = return_checks.link_store(db, store_id)
+    if purchases:
+        out.invoices = bank_rows.after_sync(db, store_id)
+    ach_on = _ach_on(db, store_id)
+    papers = bank_rows.Papers(
+        db, store_id,
+        reconcile.untagged_rows(db, store_id) if purchases and ach_on else [])
     words = transfers.transfer_words(rules.store)
 
     def ruled(row: Any) -> bool:
-        # A transfer between accounts and a returned check are never
-        # taken as an ACH pull on amount alone, like a row a rule
-        # would tag.
+        # A transfer between accounts, a returned check and a row a
+        # vendor's invoice fits are never taken as an ACH pull on amount
+        # alone, like a row a rule would tag.
         return (
             transfers.has_transfer_words(row.description, words)
             or return_checks.looks_returned(row) or rules.would_tag(row)
+            or bool(papers.fits(row)) or papers.asks_again(row)
         )
 
-    ach_on = _ach_on(db, store_id)
     if ach_on:
         res = ach_auto.run_store(db, store_id, ruled=ruled)
         out.ach_reconciled += res.reconciled
@@ -217,7 +237,9 @@ def rows_held(db: Session, store_id: int, amount_cents: int) -> set[int]:
     typed check. Ask before the check changes, then `release_rows`."""
     from api.Modules.BankSync.Models import BankTransaction
     from api.Modules.BankSync.Services import reconcile
+    from api.Modules.Catalog.Services import bank_rows
 
+    bank_rows.hold(db, store_id)
     rows = reconcile.untagged_rows(
         db, store_id, BankTransaction.amount_cents == amount_cents)
     guard = reconcile.plan_twins(db, store_id, rows, rule_targets(db, store_id))
@@ -236,10 +258,12 @@ def release_rows(
     from api.Modules.BankSync.Models import BankTransaction
     from api.Modules.BankSync.Services import reconcile
     from api.Modules.BankSync.Services.applier import apply_rules_to_uncategorized_row
+    from api.Modules.Catalog.Services import bank_rows
 
     ids = {int(i) for i in held}
     if not ids or not enabled(db, store_id):
         return []
+    bank_rows.hold(db, store_id)
     amounts = {
         int(cents) for (cents,) in
         db.query(BankTransaction.amount_cents)
@@ -284,6 +308,9 @@ class Answer:
     # Waiting on a person: what the store tagged these words before
     # (Monthly `suggestions.py`). "" = never.
     suggested: str = ""
+    # The vendor's invoices: the one payment it is joined to, or while it
+    # waits on a person the ones it may be, the likeliest first.
+    invoices: list[Any] = field(default_factory=list)
 
 
 # The questions "same as last time" can answer.
@@ -326,6 +353,7 @@ def answers(
     from api.Modules.BankSync.Services.categories import (
         counts_on_pl, money_services_on,
     )
+    from api.Modules.Catalog.Services import bank_rows
     from api.Modules.Monthly.Services.suggestions import suggestions_for
     from api.Modules.Tenancy.Models import Store
 
@@ -338,6 +366,10 @@ def answers(
     returned = return_checks.linked_checks(db, [int(t.id) for t in txns])
     waiting = return_checks.CheckIndex(
         db, store_id, [t for t in txns if not t.category_slug])
+    paid = [int(t.id) for t in txns if t.category_slug == bank_rows.SLUG]
+    # Purchases switched off: the link stays and is a plain name.
+    joined = bank_rows.joined(
+        db, paid) if paid and bank_rows.on(db, store_id) else {}
     out: dict[int, Answer] = {}
     for t in txns:
         tid = int(t.id)
@@ -374,6 +406,8 @@ def answers(
                 Answer(RETURNED_CHECK) if tid in returned
                 else Answer(TO_REVIEW, REASON_RETURNED if asks else REASON_NO_RULE)
             )
+        elif tid in joined:
+            out[tid] = Answer(VENDOR_INVOICE, invoices=[joined[tid]])
         elif counts_on_pl(slug):
             out[tid] = Answer(PL_LINE)
         elif slug and slug not in review:
@@ -396,8 +430,24 @@ def answers(
             out[tid] = Answer(TO_REVIEW, REASON_RETURNED)
         else:
             out[tid] = Answer(TO_REVIEW, REASON_NO_RULE)
-    found = suggestions_for(
-        db, store_id, [t for t in txns if out[int(t.id)].reason in _SUGGESTABLE])
+    asked = [
+        t for t in txns
+        if out[int(t.id)].kind == TO_REVIEW and out[int(t.id)].ach is None]
+    papers = bank_rows.Papers(db, store_id, asked)
+    for t in asked:
+        answer = out[int(t.id)]
+        answer.invoices = papers.fits(t)
+        if answer.reason != REASON_NO_RULE:
+            continue
+        if answer.invoices:
+            answer.reason = REASON_VENDOR_INVOICE
+        elif papers.asks_again(t):
+            answer.reason = REASON_INVOICE_CHANGED
+    found = suggestions_for(db, store_id, [
+        t for t in asked
+        if out[int(t.id)].reason in _SUGGESTABLE
+        and not out[int(t.id)].invoices and not papers.needs_its_own_answer(t)
+    ])
     for tid, (slug, _source) in found.items():
         out[tid].suggested = slug
     return out
@@ -443,37 +493,47 @@ NOT_SEEN = "not_seen"    # the window passed and no bank row took it
 
 @dataclass
 class Expected:
-    kind: str                 # "ach_pull" | "entry"
-    day: Any                  # the pull's bank day / the entry's day
+    kind: str                 # "ach_pull" | "entry" | "vendor_check"
+    day: Any                  # the pull's bank day / the entry's or check's
     amount_cents: int
     status: str
     label: str = ""
     pull: Any = None          # ach_auto.PullView for an ACH pull
     entry_id: int | None = None
     entry_kind: str = ""
+    payment: Any = None       # bank_rows.Payment for a vendor's check
 
 
 def expected(
     db: Session, store_id: int, today: Any, *, with_ach: bool,
+    with_invoices: bool,
 ) -> list[Expected]:
     """What the books say should reach the bank and has no bank row
     yet, newest first: ACH pulls (``with_ach`` and the store's ACH
     switch on) that are due, not seen, waiting for a pick or changed
     since; and, with bank matching on, check deposits typed
-    in the daily book that no bank row matched or booked. Nothing at a
-    store without money services. Read only."""
+    in the daily book that no bank row matched or booked; none of these
+    at a store without money services. ``with_invoices``: the checks
+    written to vendors (Catalog ``bank_rows``). Read only."""
     from datetime import timedelta
 
     from api.Modules.BankSync.Services.categories import money_services_on
     from api.Modules.Batches.Services import ach_auto
     from api.Modules.BankSync.Models import BankDailyMatch, BankTransaction
     from api.Modules.BankSync.Services import reconcile
+    from api.Modules.Catalog.Services import bank_rows
     from api.Modules.DailyBook.Models import DailyLineItem
 
-    out: list[Expected] = []
-    if not money_services_on(db, store_id):
-        return out
-    if with_ach and ach_auto.enabled(db, store_id):
+    out = [
+        Expected(
+            kind="vendor_check", day=payment.day, amount_cents=payment.cents,
+            status=NOT_SEEN if late else WAITING, label=payment.vendor,
+            payment=payment,
+        )
+        for payment, late in bank_rows.checks_not_seen(db, store_id, today)
+    ] if with_invoices else []
+    asks = money_services_on(db, store_id)
+    if asks and with_ach and ach_auto.enabled(db, store_id):
         for v in ach_auto.list_pulls(db, store_id, today):
             has_row = v.pull is not None and v.pull.bank_transaction_id
             if v.status in (ach_auto.WAITING, ach_auto.NOT_SEEN, ach_auto.CHANGED) or (
@@ -483,7 +543,7 @@ def expected(
                     kind="ach_pull", day=v.bank_day, amount_cents=int(v.expected_cents),
                     status=v.status, label=v.company, pull=v,
                 ))
-    if reconcile.matching_enabled(db, store_id):
+    if asks and reconcile.matching_enabled(db, store_id):
         lo = today - timedelta(days=EXPECTED_BACK_DAYS)
         taken = {
             int(i) for (i,) in db.query(BankDailyMatch.daily_line_item_id).filter(

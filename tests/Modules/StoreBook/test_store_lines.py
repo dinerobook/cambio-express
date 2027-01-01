@@ -72,7 +72,7 @@ def _keys(layout, column):
 
 def test_a_store_that_adds_nothing_has_the_registers_lines():
     """The register's extra day close lines start off, and Deposit &
-    balance (no built-in line) is not shown at all."""
+    Balance (no built-in line) is not shown at all."""
     with db_session():
         sid = _store("sl-none")
         layout = layout_for(db.session, sid)
@@ -112,7 +112,7 @@ def test_an_added_line_sits_at_the_end_of_its_column():
 def test_a_deposit_line_of_the_stores_own_brings_the_column_back():
     with db_session():
         sid = _store("sl-deposit")
-        bank = _line(sid, "Bank deposit", "deposit")
+        bank = _line(sid, "Bank Deposit", "deposit")
         layout = layout_for(db.session, sid)
         assert [c["column"] for c in layout] == ["sales", "tenders", "deposit"]
         assert _keys(layout, "deposit") == [bank]
@@ -222,12 +222,12 @@ def test_rename_own_line_but_never_a_built_in_one():
         key = _line(sid, "Club Citgo")
         _line(sid, "Fee")
         assert update_line(
-            db.session, sid, key, name="Club Citgo rewards", user_id=None,
-        ) == "Club Citgo rewards: renamed 'Club Citgo' to 'Club Citgo rewards'"
+            db.session, sid, key, name="Club Citgo Rewards", user_id=None,
+        ) == "Club Citgo Rewards: renamed 'Club Citgo' to 'Club Citgo Rewards'"
         with pytest.raises(StoreBookError):
             update_line(db.session, sid, key, name="fee", user_id=None)
         with pytest.raises(StoreBookError):
-            update_line(db.session, sid, "cards", name="Credit card", user_id=None)
+            update_line(db.session, sid, "cards", name="Credit Card", user_id=None)
 
 
 # ── Money on the store's own line ───────────────────────────
@@ -238,7 +238,7 @@ def test_a_typed_number_on_an_own_line_counts_in_its_column():
         sid = _store("sl-money")
         fee = _line(sid, "service fee", "sales")
         ebt = _line(sid, "EBT", "tenders")
-        deposit = _line(sid, "Safe drop", "deposit")
+        deposit = _line(sid, "Safe Drop", "deposit")
         entry = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, entry, {
             "taxable_sales": 10_000, fee: 2_500, ebt: 4_000, deposit: 900,
@@ -262,7 +262,7 @@ def test_departments_can_go_to_the_stores_sales_and_tenders_lines():
         sid = _store("sl-targets")
         sales = _line(sid, "Club Citgo", "sales")
         tenders = _line(sid, "EBT", "tenders")
-        deposit = _line(sid, "Safe drop", "deposit")
+        deposit = _line(sid, "Safe Drop", "deposit")
         targets = store_targets(db.session, sid)
         assert sales in targets and tenders in targets
         assert deposit not in targets
@@ -307,7 +307,7 @@ def test_subtract_on_an_own_line_turns_a_paid_out_into_a_positive():
 def test_a_taxed_merchandise_department_comes_out_of_taxable():
     """Taxable Items (497.00 after a 3.00 refund, set up as taxable) on
     the store's own line: Taxable loses it, the own line gets it, Non
-    tax keeps its figure and nothing is added or lost."""
+    Tax keeps its figure and nothing is added or lost."""
     with db_session():
         sid = _store("sl-taxed")
         _setup_departments(sid)
@@ -401,7 +401,7 @@ def test_an_unused_own_line_goes_whole_one_with_money_stays_for_its_days():
         db.session.commit()
         assert db.session.query(StoreDailyLineValue).count() == 0
 
-        money = _line(sid, "With money")
+        money = _line(sid, "With Money")
         update_entry(db.session, entry, {money: 100})
         mapped = _line(sid, "With a department")
         _put(sid, "Lotto Paid In", mapped)
@@ -409,7 +409,7 @@ def test_an_unused_own_line_goes_whole_one_with_money_stays_for_its_days():
             delete_line(db.session, sid, mapped)
         with pytest.raises(LineNotFound):
             delete_line(db.session, sid, "cards")
-        assert delete_line(db.session, sid, money) == "With money"
+        assert delete_line(db.session, sid, money) == "With Money"
         with pytest.raises(LineNotFound):
             delete_line(db.session, sid, money)
         rows = {r["key"]: r for r in lines_overview(db.session, sid)}
@@ -452,7 +452,7 @@ def test_a_store_that_types_by_hand_has_its_own_lines_too(client, test_store_id)
     (audit, 2026-12-24); the Chart of accounts stays a 404."""
     give_admin_boxes(test_store_id, EDIT, DELETE)
     h = _h(login_admin(client, test_store_id))
-    r = client.post(URL, headers=h, json={"name": "Bank deposit", "column": "tenders"})
+    r = client.post(URL, headers=h, json={"name": "Bank Deposit", "column": "tenders"})
     assert r.status_code == 200, r.text
     key = next(x["key"] for x in r.json()["lines"] if x["custom"])
     assert client.patch(f"{URL}/cards", headers=h, json={"hidden": True}).status_code == 200
@@ -499,9 +499,9 @@ def test_a_store_adds_renames_and_deletes_lines_and_switches_one_off(client, tes
     assert r.json()["values"][key] == 1_500
     assert r.json()["totals"]["sales_cents"] == 1_500
 
-    r = client.patch(f"{URL}/{key}", headers=h, json={"name": "Club Citgo points"})
+    r = client.patch(f"{URL}/{key}", headers=h, json={"name": "Club Citgo Points"})
     assert r.status_code == 200
-    assert next(x for x in r.json()["lines"] if x["key"] == key)["name"] == "Club Citgo points"
+    assert next(x for x in r.json()["lines"] if x["key"] == key)["name"] == "Club Citgo Points"
     r = client.patch(f"{URL}/gas_pos_cards", headers=h, json={"hidden": True})
     assert next(x for x in r.json()["lines"] if x["key"] == "gas_pos_cards")["hidden"]
     day = client.get(f"/api/v2/storebook/{DAY_ISO}", headers=h).json()
@@ -524,9 +524,9 @@ def test_a_store_adds_renames_and_deletes_lines_and_switches_one_off(client, tes
         ]
     assert summaries == [
         "added the daily book line 'Club Citgo' (sales, CLUB_CITGO, entry)",
-        "daily book line Club Citgo points: renamed 'Club Citgo' to 'Club Citgo points'",
+        "daily book line Club Citgo Points: renamed 'Club Citgo' to 'Club Citgo Points'",
         "daily book line gas_pos_cards: off",
-        "deleted the daily book line 'Club Citgo points'",
+        "deleted the daily book line 'Club Citgo Points'",
     ]
 
 

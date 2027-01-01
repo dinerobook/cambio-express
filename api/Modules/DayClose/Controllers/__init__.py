@@ -4,6 +4,9 @@ Mounts at `/api/v2/dayclose/*`:
 
   GET    /departments              list departments
   GET    /departments/missing      register numbers no department holds
+  GET    /departments/defaults     the ready-made departments, as this
+                                   store may take them
+  POST   /departments/defaults     make the ones picked, all or nothing
   GET    /departments/suggest      what a department's name says it is
   POST   /departments              create department
   PUT    /departments/{id}         change any field of the form (name,
@@ -44,6 +47,10 @@ from api.Modules.Auth.Services.principal import (
 )
 from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Requests import (
+    DefaultDepartmentRow,
+    DefaultDepartmentsAdded,
+    DefaultDepartmentsRequest,
+    DefaultDepartmentsResponse,
     DepartmentImportCheckRequest,
     DepartmentImportCheckResponse,
     DepartmentImportCheckRow,
@@ -61,6 +68,7 @@ from api.Modules.DayClose.Requests import (
     DepartmentTypeRow,
     DepartmentUpdateRequest,
     DepartmentWriteRequest,
+    FittingDepartment,
 )
 from api.Modules.DayClose.Services import (
     DayCloseNotFoundError,
@@ -78,6 +86,12 @@ from api.Modules.DayClose.Services.department_types import (
     type_by_key,
 )
 from api.Modules.DayClose.Services.commission_dates import commission_periods
+from api.Modules.DayClose.Services.default_departments import (
+    BY_KEY,
+    add_defaults,
+    fitting_department,
+    offered,
+)
 from api.Modules.DayClose.Services.department_guess import suggest
 from api.Modules.DayClose.Services.department_status import (
     Status, department_status,
@@ -284,15 +298,140 @@ def missing_department_numbers_route(
 
     sid = resolve_store_scope(claims)
     require_permission(claims, "departments", "create")
-    return MissingDepartmentNumbersResponse(numbers=[
-        MissingDepartmentNumber(
+    departments = list_departments(db, sid)
+    codes = pos_codes_by_department(db, sid)
+    numbers = []
+    for m in missing_numbers(db, sid, store_local_today(db, sid)):
+        fits = fitting_department(m, departments, codes)
+        numbers.append(MissingDepartmentNumber(
             code=m.code, name=m.name,
             first_day=m.first_day.isoformat(),
             last_day=m.last_day.isoformat(),
             last_amount=to_dollars(m.last_amount_cents),
+            fits=FittingDepartment(id=fits.id, name=fits.name or "")
+            if fits is not None else None,
+        ))
+    return MissingDepartmentNumbersResponse(numbers=numbers)
+
+
+# ── The ready-made departments ─────────────────────────────
+
+
+def _places(db: Session, claims: dict[str, Any], store_id: int) -> bool:
+    """Whether what this person makes goes In or Out at once: the
+    register fills the store's Daily book, and the Chart of accounts,
+    where that is said, is theirs to change."""
+    from api.Modules.StoreBook.Services.register_day import (
+        register_day_enabled,
+    )
+    return register_day_enabled(db, store_id) and has_permission(
+        claims, "chart_of_accounts", "update",
+    )
+
+
+@router.get(
+    "/departments/defaults", response_model=DefaultDepartmentsResponse,
+)
+def default_departments_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DefaultDepartmentsResponse:
+    """The ready-made departments (Fuel, Lottery Sales, Money Order...),
+    each with the number the register's own name gives it, and the ones
+    the store has already. Writes nothing."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "departments", "create")
+    groups = {str(t.key): str(t.group_key) for t in list_types(db)}
+    return DefaultDepartmentsResponse(
+        departments=[
+            DefaultDepartmentRow(
+                key=o.default.key, name=o.default.name,
+                type_group=groups[o.default.kind], side=o.default.side,
+                pos_codes=list(o.codes), fixed=bool(o.default.codes),
+                register_name=o.register_name, existing_name=o.existing,
+                deleted=o.deleted,
+            )
+            for o in offered(db, sid, store_local_today(db, sid))
+        ],
+        places=_places(db, claims, sid),
+    )
+
+
+@router.post(
+    "/departments/defaults", response_model=DefaultDepartmentsAdded,
+    status_code=201,
+)
+def add_default_departments_route(
+    body: DefaultDepartmentsRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DefaultDepartmentsAdded:
+    """Make the ready-made departments a person ticked, with the
+    register numbers they saw. All or nothing: one the store has by now,
+    or a number of another department, is a 409 and nothing is saved.
+    Each then goes In or Out as its row said, where the person may say
+    that (``places``); else it waits on the Chart of accounts like any
+    new department."""
+    from api.Modules.StoreBook.Services import StoreBookError
+    from api.Modules.StoreBook.Services.accounts import waiting_departments
+    from api.Modules.StoreBook.Services.department_line import (
+        place_departments,
+    )
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "departments", "create")
+    wanted = [(d.key, d.pos_codes) for d in body.departments]
+    keys = [key for key, _codes in wanted]
+    if len(set(keys)) != len(keys) or not BY_KEY.keys() >= set(keys):
+        raise HTTPException(
+            status_code=422, detail="That list changed. Refresh the page.",
         )
-        for m in missing_numbers(db, sid, store_local_today(db, sid))
-    ])
+    # Asked before anything is written.
+    places = _places(db, claims, sid)
+    try:
+        made = add_defaults(db, sid, wanted)
+    except DepartmentTypeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    except DayCloseStateError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
+    numbers = pos_codes_by_department(db, sid)
+    audit_operator(
+        db, claims, action="import_default_departments",
+        target_type="department", target_id=str(sid),
+        summary=("default departments added: " + ", ".join(
+            str(dept.name) + (
+                f" (POS {', '.join(numbers[dept.id])})"
+                if dept.id in numbers else ""
+            )
+            for _default, dept in made
+        ))[:500],
+    )
+    if places:
+        waiting = waiting_departments(db, sid)
+        try:
+            changed = place_departments(
+                db, sid,
+                [
+                    {"department_id": dept.id, "line": default.side}
+                    for default, dept in made if dept.id in waiting
+                ],
+                user_id=int(claims["sub"]),
+            )
+        except StoreBookError as exc:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=str(exc))
+        if changed:
+            audit_operator(
+                db, claims, target_type="store_book_account", action="update",
+                target_id=str(sid),
+                summary=(
+                    "changed the chart of accounts: " + "; ".join(changed)
+                )[:500],
+            )
+    _fill_waiting_days(db, claims, sid)
+    db.commit()
+    return DefaultDepartmentsAdded(created=len(made))
 
 
 @router.post("/departments", response_model=DepartmentResponse, status_code=201)

@@ -99,7 +99,7 @@ def test_the_platform_can_take_a_box_off_the_admin(client, test_store_id):
     assert resp.status_code == 200, resp.text
     assert resp.json()["changed"] == ["departments.update"]
     assert client.put(f"{DEPTS}/{dept['id']}", headers=h,
-                      json={"name": "Beer & wine"}).status_code == 403
+                      json={"name": "Beer & Wine"}).status_code == 403
     # Adding is still theirs.
     _add(client, h, "Wine")
 
@@ -210,7 +210,7 @@ def test_adding_a_deleted_name_brings_it_back(client, test_store_id):
     assert client.delete(f"{DEPTS}/{dept['id']}", headers=h).status_code == 200
     again = _add(client, h, "lottery")
     assert again["id"] == dept["id"]
-    assert again["name"] == "lottery"
+    assert again["name"] == "Lottery"
     # A live name is still refused.
     resp = client.post(DEPTS, headers=h, json={"name": "LOTTERY"})
     assert resp.status_code == 409

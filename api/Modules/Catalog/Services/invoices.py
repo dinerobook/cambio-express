@@ -19,6 +19,9 @@
 * **Paid from the register's cash, it is in the Daily book** on the day
   it was paid, verified or not (owner, 2026-12-29): whatever changes
   that says so to ``StoreBook/Services/cash_purchases.py``.
+* **Paid by check or bank, its bank row is joined to it** on Money →
+  Reconcile (``bank_rows.py``): every save, payment and delete says so
+  there (``follow``).
 * **The total is the paper's** once a person typed it; the lines may
   come to something else (shown, never blocked). Not typed, it is what
   the lines and the tax add up to.
@@ -42,6 +45,7 @@ from api.Modules.Catalog.Models import (
     INVOICE_STATUSES, ItemCost, PriceBookItem, PurchaseInvoice,
     PurchaseInvoiceLine, Vendor,
 )
+from api.Modules.Catalog.Services import bank_rows
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, SameInvoiceQuestion,
 )
@@ -222,7 +226,7 @@ class Saved:
     # This save verified it, or it is to be verified again since.
     verified_now: bool = False
     taken_back: bool = False
-    # The days whose Cash purchases in the Daily book this save changed.
+    # The days whose Cash Purchases in the Daily book this save changed.
     book_days: list[date] = field(default_factory=list)
 
 
@@ -359,6 +363,7 @@ def create_invoice(
     saved.book_days = follow_invoices(
         db, store_id, was=[], now=[cash_part(invoice)],
     )
+    bank_rows.follow(db, store_id, was=[], now=[invoice])
     return saved
 
 
@@ -383,6 +388,7 @@ def update_invoice(
     invoice.updated_at = utc_now()
     counted = invoice.verified_at is not None
     paper, cash = _paper(invoice), cash_part(invoice)
+    bill = bank_rows.bill_of(invoice)
     numbered = (int(invoice.vendor_id), str(invoice.invoice_number))
     summed = (int(invoice.vendor_id), invoice.invoice_date, int(invoice.total_cents))
     # (vendor, number) is unique per store, so the duplicate check
@@ -450,6 +456,7 @@ def update_invoice(
         invoice.verified_at = None
         invoice.verified_by_name = ""
     db.flush()
+    bank_rows.follow(db, store_id, was=[bill], now=[invoice])
     return Saved(
         invoice, changed_costs, prices_changed, verified_now=verified_now,
         taken_back=counted and invoice.verified_at is None,
@@ -467,9 +474,11 @@ def delete_invoice(
     invoice = live_invoice(db, store_id, invoice_id)
     db.query(ItemCost).filter_by(invoice_id=invoice.id).update(
         {ItemCost.invoice_id: None}, synchronize_session=False)
-    cash = cash_part(invoice)
+    cash, bill = cash_part(invoice), bank_rows.bill_of(invoice)
+    forgot = bank_rows.forget(db, invoice)
     db.delete(invoice)
     db.flush()
+    bank_rows.follow(db, store_id, was=[bill], now=[], forgot=forgot)
     return Saved(
         invoice, book_days=follow_invoices(db, store_id, was=[cash], now=[]),
     )

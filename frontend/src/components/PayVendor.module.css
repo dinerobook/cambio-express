@@ -1,31 +1,5 @@
 /* "Pay a vendor" (PayVendor.tsx). */
 
-.invoices {
-  max-height: 16rem;
-  overflow-y: auto;
-  border: 1px solid var(--db-border);
-  border-radius: var(--db-radius-md);
-}
-
-.invoice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-height: 2.75rem;
-  padding: 0.15rem 0.85rem;
-}
-
-.invoice > :first-child {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.invoice + .invoice {
-  border-top: 1px solid var(--db-border-subtle);
-}
-
 .total {
   display: flex;
   align-items: baseline;

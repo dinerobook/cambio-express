@@ -35,7 +35,8 @@ from api.Modules.RetailPL.Controllers.scope import retail_store
 from api.Modules.RetailPL.Models import RetailExpenseCategory
 from api.Modules.RetailPL.Requests.expenses import (
     ExpenseBuiltInRow, ExpenseCategoriesResponse, ExpenseCategoryCreate,
-    ExpenseCategoryRename, ExpenseCategoryRow, ExpenseChangeRequest,
+    ExpenseCategoryRename, ExpenseCategoryRow, ExpenseCategorySaved,
+    ExpenseChangeRequest,
     ExpenseOption, ExpenseRequest, ExpenseRow, ExpensesResponse,
     StartingCategoriesAdded, StartingCategoriesRequest,
     StartingCategoriesResponse, StartingCategoryRow,
@@ -245,12 +246,12 @@ def categories_route(
     )
 
 
-@router.post("/categories", response_model=OkResponse, status_code=201)
+@router.post("/categories", response_model=ExpenseCategorySaved, status_code=201)
 def add_category_route(
     body: ExpenseCategoryCreate,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> OkResponse:
+) -> ExpenseCategorySaved:
     store_id = retail_store(db, claims, EDIT)
     try:
         row = names.add_name(
@@ -263,16 +264,16 @@ def add_category_route(
         f"Added to {names.HALF[row.section]}: {row.name}",
     )
     db.commit()
-    return OkResponse(ok=True)
+    return ExpenseCategorySaved(ok=True, name=str(row.name))
 
 
-@router.put("/categories/{category_id}", response_model=OkResponse)
+@router.put("/categories/{category_id}", response_model=ExpenseCategorySaved)
 def rename_category_route(
     body: ExpenseCategoryRename,
     category_id: int = Path(..., ge=1, le=2**31 - 1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> OkResponse:
+) -> ExpenseCategorySaved:
     store_id = retail_store(db, claims, EDIT)
     try:
         row, was = names.rename(db, store_id, category_id, body.name)
@@ -284,7 +285,7 @@ def rename_category_route(
             f"Renamed: {was} → {row.name}",
         )
     db.commit()
-    return OkResponse(ok=True)
+    return ExpenseCategorySaved(ok=True, name=str(row.name))
 
 
 @router.delete("/categories/{category_id}", response_model=OkResponse)

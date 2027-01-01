@@ -686,7 +686,7 @@ class InvoiceWriteRequest(BaseModel):
     check_number:   str = Field("", max_length=40)
     notes:          str = Field("", max_length=500)
     # Paid from the register's cash: it goes on the Daily book's Cash
-    # purchases.
+    # Purchases.
     paid_from_register: bool = False
     lines:          list[InvoiceLineWrite] = Field(
         default_factory=list, max_length=MAX_INVOICE_LINES,
@@ -806,8 +806,19 @@ class InvoiceRow(BaseModel):
     updated_at: str
 
 
+class InvoiceBankRow(BaseModel):
+    """The bank row that paid it (Money → Reconcile)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: str
+    description: str
+
+
 class InvoiceDetail(InvoiceRow):
     lines: list[InvoiceLineRow]
+    # Only for who may see Reconcile.
+    in_bank: InvoiceBankRow | None
 
 
 class InvoiceResponse(BaseModel):

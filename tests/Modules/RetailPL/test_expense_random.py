@@ -211,7 +211,7 @@ class Store:
         text, income = self.rng.choice(WORDS), self.rng.random() < 0.3
         same = [n for n in self.paper.names.values()
                 if n.text.lower() == text.lower() and not n.gone]
-        text = self.rng.choice((text, text.upper(), f"  {text} "))
+        word, text = text, self.rng.choice((text, text.upper(), f"  {text} "))
         half = "income" if income else "expense"
         if same:
             with pytest.raises(RetailPLError):
@@ -221,7 +221,7 @@ class Store:
         row = names.add_name(db.session, self.sid, text, half, user_id=None)
         back = [n for s, n in self.paper.names.items() if s == row.slug]
         assert all(n.gone and n.income is income for n in back)
-        self.paper.names[row.slug] = Name(text.strip(), income)
+        self.paper.names[row.slug] = Name(word, income)
 
     def rename(self) -> None:
         slug = self._pick(self._offered())

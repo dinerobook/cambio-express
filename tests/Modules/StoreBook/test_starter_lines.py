@@ -25,10 +25,10 @@ LIST = "/api/v2/superadmin/starter-lines"
 LINES = "/api/v2/storebook/lines"
 
 _SEED = [
-    dict(level="advanced", name="Owner took out", column="tenders", category="equity"),
-    dict(level="basic", name="Lottery cashed", column="tenders", category="liability",
+    dict(level="advanced", name="Owner Took Out", column="tenders", category="equity"),
+    dict(level="basic", name="Lottery Cashed", column="tenders", category="liability",
          note="Prizes you paid out."),
-    dict(level="basic", name="Bank deposit", column="tenders", category="asset"),
+    dict(level="basic", name="Bank Deposit", column="tenders", category="asset"),
 ]
 
 
@@ -48,7 +48,7 @@ def listed(client, sa):
     with db_session():
         # As the first list has it: a register sells it by itself.
         db.session.query(StarterLine).filter_by(
-            name="Lottery cashed").one().type_key = "lottery_cash"
+            name="Lottery Cashed").one().type_key = "lottery_cash"
         db.session.commit()
     return {r["name"]: r for r in client.get(LIST, headers=sa).json()["rows"]}
 
@@ -66,13 +66,13 @@ def test_the_superadmin_keeps_the_list(client, sa, listed):
     from api.Modules.Audit.Models import SuperadminAuditLog
     rows = client.get(LIST, headers=sa).json()["rows"]
     # Basic first, whatever was added first.
-    assert [r["name"] for r in rows] == ["Lottery cashed", "Bank deposit", "Owner took out"]
-    cashed = listed["Lottery cashed"]
+    assert [r["name"] for r in rows] == ["Lottery Cashed", "Bank Deposit", "Owner Took Out"]
+    cashed = listed["Lottery Cashed"]
     assert (cashed["column"], cashed["category"], cashed["from_register"]) == (
         "tenders", "liability", True)
 
     for bad in (
-        dict(level="basic", name="bank DEPOSIT", column="sales"),
+        dict(level="basic", name="Bank DEPOSIT", column="sales"),
         dict(level="basic", name="Odd", column="deposit"),
         dict(level="basic", name="Odd", type_key="lottery_cash"),
         dict(level="expert", name="Odd"),
@@ -82,7 +82,7 @@ def test_the_superadmin_keeps_the_list(client, sa, listed):
 
     url = f"{LIST}/{cashed['id']}"
     resp = client.put(url, headers=sa, json=dict(
-        level="more", name="Scratch prizes", column="tenders"))
+        level="more", name="Scratch Prizes", column="tenders"))
     assert resp.status_code == 200, resp.text
     assert resp.json()["row"]["level"] == "more"
     assert resp.json()["row"]["from_register"] is True      # still
@@ -94,7 +94,7 @@ def test_the_superadmin_keeps_the_list(client, sa, listed):
 
 
 def test_staff_need_the_box_and_a_store_has_no_way_in(client, sa, listed, admin):
-    row = listed["Bank deposit"]
+    row = listed["Bank Deposit"]
     assert client.get(LIST, headers=admin).status_code == 403
     assert client.post(LIST, headers=admin, json=_SEED[0]).status_code == 403
     view = _role(client, sa, "Starter view", ["sa_starter_lines.read"])
@@ -115,15 +115,15 @@ def _ready(client, headers):
 
 
 def test_a_store_is_offered_what_it_does_not_have(client, listed, admin):
-    everything = ["Lottery cashed", "Bank deposit", "Owner took out"]
+    everything = ["Lottery Cashed", "Bank Deposit", "Owner Took Out"]
     assert _ready(client, admin) == everything
     body = client.post(LINES, headers=admin, json={
-        "name": "bank  DEPOSIT", "column": "tenders", "category": "asset",
+        "name": "Bank  DEPOSIT", "column": "tenders", "category": "asset",
     })
     assert body.status_code == 200, body.text
-    assert [r["name"] for r in body.json()["ready"]] == ["Lottery cashed", "Owner took out"]
+    assert [r["name"] for r in body.json()["ready"]] == ["Lottery Cashed", "Owner Took Out"]
     mine = next(r for r in body.json()["lines"] if r["custom"])
-    assert (mine["name"], mine["category"], mine["departments"]) == ("bank DEPOSIT", "asset", [])
+    assert (mine["name"], mine["category"], mine["departments"]) == ("Bank DEPOSIT", "asset", [])
     assert mine["register_fills"] is False
     # Deleted again, it is offered again.
     client.delete(f"{LINES}/{mine['key']}", headers=admin)
@@ -135,7 +135,7 @@ def test_with_a_register_its_departments_lines_are_not_offered(
 ):
     with db_session():
         _flag_on(test_store_id)
-    assert _ready(client, admin) == ["Bank deposit", "Owner took out"]
+    assert _ready(client, admin) == ["Bank Deposit", "Owner Took Out"]
     fills = {
         r["key"] for r in client.get(LINES, headers=admin).json()["lines"]
         if r["register_fills"]
@@ -144,15 +144,15 @@ def test_with_a_register_its_departments_lines_are_not_offered(
 
 
 def test_changing_the_list_changes_no_store(client, sa, listed, admin, test_store_id):
-    row = listed["Owner took out"]
-    client.post(LINES, headers=admin, json={"name": "Owner took out", "column": "tenders"})
+    row = listed["Owner Took Out"]
+    client.post(LINES, headers=admin, json={"name": "Owner Took Out", "column": "tenders"})
     client.put(f"{LIST}/{row['id']}", headers=sa, json=dict(
-        level="basic", name="Owner draw", column="sales"))
+        level="basic", name="Owner Draw", column="sales"))
     client.delete(f"{LIST}/{row['id']}", headers=sa)
     with db_session():
         line = db.session.query(StoreBookLine).filter_by(
             store_id=test_store_id, builtin_key=None).one()
-        assert (line.name, line.column) == ("Owner took out", "tenders")
+        assert (line.name, line.column) == ("Owner Took Out", "tenders")
 
 
 def test_an_employee_without_the_box_is_refused(client, listed, admin, test_store_id):

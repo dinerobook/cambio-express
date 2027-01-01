@@ -54,6 +54,11 @@ export interface BankTransactionRow {
   suggested_slug?: string;
   /** answer "transfer": the account on the other side of the pair. */
   transfer_account?: string;
+  /** The vendor's invoices it paid (answer "vendor_invoice"), or the
+   *  likeliest ones that fit while it waits, and how many such payments
+   *  fit. Only for who may see Purchases. */
+  vendor_payment?: VendorPayment | null;
+  vendor_choices?: number;
 }
 
 /** `added` = the bank feed put it on the daily book; `matched` =
@@ -181,7 +186,7 @@ export type ExpectedRow = components["schemas"]["ExpectedRow"];
 export type ExpectedResponse = components["schemas"]["ExpectedResponse"];
 
 /** What the books say should reach the bank and no bank row took
- *  yet: ACH pulls due and daily book deposits / cash drops. */
+ *  yet: ACH pulls due, daily book deposits, checks to vendors. */
 export function useReconcileExpected(enabled: boolean) {
   const identity = getCurrentIdentity();
   return useQuery<ExpectedResponse>({
@@ -216,10 +221,11 @@ export function useBankCategories(enabled = true) {
   });
 }
 
-/** The two Retail names every shop has: ours, so in the person's
+/** The Retail names that are ours, not a store's own: in the person's
  *  language. */
 const RETAIL_KINDS: Record<string, MessageKey> = {
   rec_fuel: "exp.kind.fuel", rec_lottery: "exp.kind.lottery",
+  vendor_invoice: "reconcile.answerInvoice",
 };
 
 export function categoryLabel(o: BankCategoryOption): string {
@@ -330,13 +336,15 @@ export function useMatchCandidates(txnId: number | null) {
 
 /** Re-read what an answer to a bank row can move: every bank list
  *  and the Monthly P&L. Every screen that answers one calls this. */
-export function useRefreshBank(): () => void {
+export function useRefreshBank(): () => Promise<void> {
   const qc = useQueryClient();
-  return useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ["bank"] });
-    void qc.invalidateQueries({ queryKey: ["monthly"] });
-    // A bank row may be a returned check: the two are linked.
-    void qc.invalidateQueries({ queryKey: ["return-checks"] });
+  return useCallback(async () => {
+    await Promise.all([
+      ["bank"], ["monthly"],
+      // A bank row may be a returned check, or what paid a vendor's
+      // invoice: the two are linked.
+      ["return-checks"], ["catalog", "invoices"], ["catalog", "invoice"],
+    ].map((queryKey) => qc.invalidateQueries({ queryKey })));
   }, [qc]);
 }
 
@@ -381,6 +389,45 @@ export function linkReturnChecks(txnId: number, checkIds: number[]): Promise<Txn
 /** "Not a returned check": never asked again. */
 export function rejectReturnCheck(txnId: number): Promise<TxnResponse> {
   return api<TxnResponse>(`/api/v2/bank/transactions/${txnId}/return-checks/reject`, {
+    method: "POST", json: {},
+  });
+}
+
+// ── A bank row that paid a vendor's invoice ─────────────────
+
+export type VendorInvoiceRef = components["schemas"]["VendorInvoiceRef"];
+export type VendorPayment = components["schemas"]["VendorPaymentRow"];
+
+/** The invoices a bank row is joined to, or the payments that fit it. */
+export function useVendorPayments(txnId: number) {
+  const identity = getCurrentIdentity();
+  return useQuery<components["schemas"]["VendorPaymentsResponse"]>({
+    enabled: identity?.store_id != null,
+    queryKey: ["bank", "vendor-invoices", identity?.store_id, txnId],
+    queryFn: () => api(`/api/v2/bank/transactions/${txnId}/vendor-invoices`),
+  });
+}
+
+/** One vendor's invoices that no bank row has, to tick. */
+export function useVendorInvoicesToPick(txnId: number, vendorId: number | null) {
+  const identity = getCurrentIdentity();
+  return useQuery<components["schemas"]["VendorInvoicesToPickResponse"]>({
+    enabled: identity?.store_id != null && vendorId != null,
+    queryKey: ["bank", "vendor-invoices", identity?.store_id, txnId, "of", vendorId],
+    queryFn: () => api(`/api/v2/bank/transactions/${txnId}/vendor-invoices/of/${vendorId}`),
+  });
+}
+
+/** "Yes, this invoice": paid, on the bank's day, and counted once. */
+export function joinVendorInvoices(txnId: number, invoiceIds: number[]): Promise<TxnResponse> {
+  return api<TxnResponse>(`/api/v2/bank/transactions/${txnId}/vendor-invoices`, {
+    method: "POST", json: { invoice_ids: invoiceIds },
+  });
+}
+
+/** "No": not asked about these again. */
+export function rejectVendorInvoices(txnId: number): Promise<TxnResponse> {
+  return api<TxnResponse>(`/api/v2/bank/transactions/${txnId}/vendor-invoices/reject`, {
     method: "POST", json: {},
   });
 }

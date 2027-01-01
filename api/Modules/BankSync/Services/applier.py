@@ -127,16 +127,22 @@ def _apply_rule(db: Session, row: Any, rule: Any, *, allow_auto_post: bool) -> A
 
 
 def _held(db: Session, guard: Any, row: Any, slug: str) -> bool:
-    """Whether a typed check may be this row, so the rule must not put
-    it on a P&L line: one the store wrote (`reconcile.plan_twins`) or a
-    customer's that came back (`return_checks.holds`)."""
+    """Whether its money may be in already, so the rule must not put it
+    on a P&L line: a typed check, one the store wrote
+    (`reconcile.plan_twins`) or a customer's that came back
+    (`return_checks.holds`); or a vendor's invoice the bank names
+    (`bank_rows.Papers.keep_back`). A row whose invoice was changed waits
+    for a person, whatever the rule says (`asks_again`)."""
     from api.Modules.BankSync.Services import return_checks
     from api.Modules.BankSync.Services.categories import counts_on_pl
 
+    if guard is not None and guard.papers.asks_again(row):
+        return True
     if not counts_on_pl(slug):
         return False
     return (
-        guard is not None and int(row.id) in guard.entry_of
+        guard is not None and (
+            int(row.id) in guard.entry_of or guard.papers.keeps_back(row))
     ) or return_checks.holds(db, row)
 
 
@@ -225,11 +231,13 @@ def apply_rule_to_existing(
     from api.Modules.BankSync.Services.categories import (
         businesses, slug_is_on,
     )
+    from api.Modules.Catalog.Services import bank_rows
 
     if not rule.enabled or not slug_is_on(
         str(rule.target_kind), businesses(db, int(rule.store_id)),
     ):
         return RuleApplyReport()
+    bank_rows.hold(db, int(rule.store_id))
     rows = reconcile.untagged_rows(db, int(rule.store_id))
     guard = reconcile.plan_twins(
         db, int(rule.store_id), rows,

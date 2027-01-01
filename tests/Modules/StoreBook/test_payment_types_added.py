@@ -9,7 +9,7 @@ Pinned:
   number of that name; it needs a name;
 * the line follows the payment type's name while it is only its, and an
   empty one goes when the payment type leaves it;
-* ``house`` goes on House account, ``pump`` on Gas POS cards, by the
+* ``house`` goes on House Account, ``pump`` on Gas POS Cards, by the
   numbers alone: the register's own totals of the same money are never
   read (owner, 2026-12-25: "number se hi pharo");
 * a number typed by mistake can be deleted; one the register sent not.
@@ -73,10 +73,10 @@ def test_types_added_before_the_first_day_close_are_ready_for_it():
         db.session.commit()
         done = _save(
             sid, ("1", "cash", "Cash"), ("3", "card", "Credit"),
-            ("4", "card", "Debit"), ("6", "own", "Gift card"),
+            ("4", "card", "Debit"), ("6", "own", "Gift Card"),
             ("202", "pump", "Pump credit"), ("203", "pump", "Pump debit"),
         )
-        assert "new daily book line 'Gift card' (tenders)" in done
+        assert "new daily book line 'Gift Card' (tenders)" in done
         rows = {r["code"]: r for r in payment_type_rows(db.session, sid)}
         line = rows["6"]["line"]
         assert line.startswith("line:") and rows["6"]["last_date"] is None
@@ -98,9 +98,9 @@ def test_types_added_before_the_first_day_close_are_ready_for_it():
 def test_two_numbers_of_one_name_share_a_line():
     with db_session():
         sid = _store("pa-share")
-        _save(sid, ("6", "own", "Gift card"), ("9", "own", "gift card"))
+        _save(sid, ("6", "own", "Gift Card"), ("9", "own", "gift card"))
         assert _row(sid, "6").line == _row(sid, "9").line
-        assert _names(sid) == ["Gift card"]
+        assert _names(sid) == ["Gift Card"]
         # A line a person added by hand is used too, and shown again.
         line = add_line(db.session, sid, name="DoorDash", column="tenders",
                         user_id=None)
@@ -111,15 +111,15 @@ def test_two_numbers_of_one_name_share_a_line():
 
 
 def test_a_name_taken_in_sales_gets_a_name_that_says_what_it_is():
-    """A store that sells gift cards has a "Gift card" line in In."""
+    """A store that sells gift cards has a "Gift Card" line in In."""
     with db_session():
         sid = _store("pa-taken")
-        add_line(db.session, sid, name="Gift card", column="sales", user_id=None)
-        _save(sid, ("6", "own", "Gift card"))
-        assert _names(sid) == ["Gift card", "Gift card payments"]
+        add_line(db.session, sid, name="Gift Card", column="sales", user_id=None)
+        _save(sid, ("6", "own", "Gift Card"))
+        assert _names(sid) == ["Gift Card", "Gift Card Payments"]
         # Saved again: the same line.
-        assert _save(sid, ("6", "own", "Gift card")) == []
-        assert _names(sid) == ["Gift card", "Gift card payments"]
+        assert _save(sid, ("6", "own", "Gift Card")) == []
+        assert _names(sid) == ["Gift Card", "Gift Card Payments"]
 
 
 def test_an_own_line_needs_a_name():
@@ -137,13 +137,13 @@ def test_the_line_follows_the_payment_types_name():
         sid = _store("pa-rename")
         _save(sid, ("6", "own", "Gift crd"))
         key = _row(sid, "6").line
-        _save(sid, ("6", "own", "Gift card"))
-        assert _row(sid, "6").line == key and _names(sid) == ["Gift card"]
+        _save(sid, ("6", "own", "Gift Card"))
+        assert _row(sid, "6").line == key and _names(sid) == ["Gift Card"]
         # Shared: the other one keeps the line, this one gets its own.
-        _save(sid, ("9", "own", "Gift card"))
+        _save(sid, ("9", "own", "Gift Card"))
         _save(sid, ("9", "own", "Coupon"))
         assert _row(sid, "6").line == key
-        assert _names(sid) == ["Coupon", "Gift card"]
+        assert _names(sid) == ["Coupon", "Gift Card"]
         # A line a person called something else stays the number's.
         db.session.get(StoreBookLine, int(key.split(":")[1])).name = "Vouchers"
         db.session.commit()
@@ -391,7 +391,7 @@ def test_a_first_answer_still_fills_the_days_that_have_the_number(
             store_id=sid, code="6").delete()
         _take(sid)
     h = _h(login_admin(client, sid))
-    assert _add(client, h, "6", "own", "Gift card").status_code == 200
+    assert _add(client, h, "6", "own", "Gift Card").status_code == 200
     with db_session():
         entry = get_or_create_entry(db.session, sid, DAY)
         assert get_cents(entry, _row(sid, "6").line) == 500
@@ -420,13 +420,13 @@ def test_adding_never_changes_one_that_is_there(client, test_store_id):
         _setup_departments(test_store_id)
         _flag_on(test_store_id)
     h = _h(login_admin(client, test_store_id))
-    assert _add(client, h, "55", "own", "Gift card", add=True).status_code == 200
+    assert _add(client, h, "55", "own", "Gift Card", add=True).status_code == 200
     second = _add(client, h, "55", "cash", "Checks", add=True)
     assert second.status_code == 422
     assert "55 is in the list already" in second.json()["detail"]
     with db_session():
         assert (_row(test_store_id, "55").name, _row(test_store_id, "55").place) == (
-            "Gift card", "own")
+            "Gift Card", "own")
 
 
 def test_a_line_a_person_added_stays_when_its_number_leaves():
@@ -444,9 +444,9 @@ def test_a_spelling_put_right_keeps_the_money_on_one_line():
         _save(sid, ("6", "own", "Gift crd"), ("9", "own", "Gift crd"))
         key = _row(sid, "6").line
         # Both at once: the line is renamed, not made anew.
-        _save(sid, ("6", "own", "Gift card"), ("9", "own", "Gift card"))
+        _save(sid, ("6", "own", "Gift Card"), ("9", "own", "Gift Card"))
         assert (_row(sid, "6").line, _row(sid, "9").line) == (key, key)
-        assert _names(sid) == ["Gift card"]
+        assert _names(sid) == ["Gift Card"]
         # Two that swap names each go to the other's line.
         _save(sid, ("51", "own", "Aaa"), ("52", "own", "Bbb"))
         a, b = _row(sid, "51").line, _row(sid, "52").line
@@ -459,7 +459,7 @@ def test_a_spelling_put_right_keeps_the_money_on_one_line():
         key = _row(other, "6").line
         _save(other, ("6", "own", "Coupon"))
         assert _row(other, "6").line == key
-        assert _names(other) == ["Coupon", "Coupon payments"]
+        assert _names(other) == ["Coupon", "Coupon Payments"]
 
 
 def test_a_line_that_comes_back_is_in_the_log():
@@ -472,7 +472,7 @@ def test_a_line_that_comes_back_is_in_the_log():
             sid, ("55", "own", "DoorDash"))
 
 
-@pytest.mark.parametrize("name", ["House account", "ebt", "Cards"])
+@pytest.mark.parametrize("name", ["House Account", "ebt", "Cards"])
 def test_an_own_line_is_never_called_like_a_built_in_one(name):
     with db_session():
         sid = _store("pa-builtin-" + name[:3].lower())

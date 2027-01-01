@@ -8,9 +8,9 @@ Pinned:
 * P16 part 2 — a day before the register Daily book was switched on
   stays as it was: no register block, no register figures, no pull, no
   Use; the switch-on date is recorded once by the superadmin's switch;
-* P5 — Cards and Gas POS cards by brand from the transactions, one name
+* P5 — Cards and Gas POS Cards by brand from the transactions, one name
   per brand, with the difference from the register's figure;
-* P9 / P7 — EBT and Loyalty rewards are payment places with lines of
+* P9 / P7 — EBT and Loyalty Rewards are payment places with lines of
   their own, on while a number is there;
 * P8 — Chevron Rewards owed back = the day's loyaltyDiscount line
   promotions, as a plus figure, in no total.
@@ -145,7 +145,7 @@ def test_a_brand_has_one_name(provider, code, expected):
 
 
 def test_cards_by_brand_on_their_own_line():
-    """Inside cards under Cards, pay-at-the-pump under Gas POS cards;
+    """Inside cards under Cards, pay-at-the-pump under Gas POS Cards;
     only counted transactions, normal tenders, card tender codes."""
     with db_session():
         sid = _store("dbx-brands")
@@ -338,7 +338,7 @@ def test_the_superadmin_switch_records_the_day(client, test_store_id):
         assert register_from_date(db.session, test_store_id) == date(2026, 1, 1)
 
 
-# ── P9 / P7: EBT and Loyalty rewards ────────────────────────
+# ── P9 / P7: EBT and Loyalty Rewards ────────────────────────
 
 
 def test_ebt_and_loyalty_numbers_go_on_lines_of_their_own():
@@ -389,7 +389,7 @@ def test_a_switched_off_ebt_line_is_not_switched_on_again_by_a_rename():
         ], user_id=None)
         update_line(db.session, sid, "ebt", hidden=True, user_id=None)
         changed = save_payment_types(db.session, sid, [
-            {"code": "6", "place": "ebt", "name": "Food stamps"},
+            {"code": "6", "place": "ebt", "name": "Food Stamps"},
         ], user_id=None)
         db.session.commit()
         assert "ebt" in off_lines(db.session, sid)

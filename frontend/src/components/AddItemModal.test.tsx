@@ -357,7 +357,7 @@ describe("AddItemModal: from the first scan to Save", () => {
     await userEvent.click(screen.getByRole("button", { name: "+ Add department" }));
     const add = within(await screen.findByRole("dialog", { name: "Add department" }));
     await userEvent.type(add.getByRole("textbox", { name: /^Name/ }), "Cigarettes");
-    await userEvent.selectOptions(add.getByRole("combobox", { name: /^Department type/ }), "merchandise");
+    await userEvent.selectOptions(add.getByRole("combobox", { name: /^Department Type/ }), "merchandise");
     const save = add.getByRole("button", { name: "Add department" });
     await waitFor(() => expect(save).toBeEnabled());
     await userEvent.click(save);

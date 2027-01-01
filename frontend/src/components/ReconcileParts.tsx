@@ -7,6 +7,7 @@ import {
   useRefreshBank,
   type BankTransactionRow,
   type ExpectedRow,
+  type VendorPayment,
 } from "../api/bankSync";
 import type { BankCategoryGroup } from "../api/bankSync";
 import {
@@ -16,6 +17,9 @@ import {
 import { AchPullByKey, AchPullModal } from "./AchAutoReconcile";
 import { useChangeAchDays } from "../lib/useChangeAchDays";
 import { LinkedReturnedCheck, ReturnedCheckModal } from "./ReturnedCheckMatch";
+import {
+  FindVendorInvoice, VendorInvoiceAnswers, VendorInvoiceOfRow,
+} from "./VendorInvoiceMatch";
 import { BankCategoryCell } from "./BankCategoryCell";
 import {
   AppLink, Button, ConfirmDialog, DataTable, Pill, useToast, type DataColumn,
@@ -28,7 +32,8 @@ import { csvDate, formatDate, formatDayLabel } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
 import { t, tn, useT } from "../i18n";
 import styles from "./ReconcileParts.module.css";
-import { ANSWER, achOff, achOffAmount, reasonText } from "../lib/reconcile";
+import { ANSWER, achOff, achOffAmount, invoiceNumbers, reasonText } from "../lib/reconcile";
+import { useCanJoinInvoices } from "../lib/useCanJoinInvoices";
 
 // The Reconcile page's own parts (one place to reconcile, owner
 // 2026-12-16; BankSync INVARIANTS "One engine"). The server gives each
@@ -38,7 +43,11 @@ import { ANSWER, achOff, achOffAmount, reasonText } from "../lib/reconcile";
 // the bank and has no bank row yet.
 
 /** "What it is": the one answer, and the reason or the pull. */
-export function AnswerCell({ row }: { row: BankTransactionRow }) {
+export function AnswerCell({ row, panel }: {
+  row: BankTransactionRow;
+  /** In the opened row, which says the reason and the invoices itself. */
+  panel?: boolean;
+}) {
   useT();
   const a = ANSWER[row.answer ?? ""];
   if (!a) return null;
@@ -57,7 +66,12 @@ export function AnswerCell({ row }: { row: BankTransactionRow }) {
           {t("reconcile.transferWith", { account: row.transfer_account })}
         </span>
       )}
-      {reason && <span className="ds-muted">{reason}</span>}
+      {row.answer === "vendor_invoice" && row.vendor_payment && !panel && (
+        <span className="ds-muted">
+          {`${row.vendor_payment.vendor_name}: ${invoiceNumbers(row.vendor_payment)}`}
+        </span>
+      )}
+      {reason && !panel && <span className="ds-muted">{reason}</span>}
     </div>
   );
 }
@@ -87,6 +101,14 @@ export function NextStep({
   // The checks carry customers' names: without that box the row keeps
   // the plain category picker.
   const canPickCheck = canEdit && hasPermission("return_checks", "read");
+  const canJoin = useCanJoinInvoices();
+  const asksInvoice = row.review_reason === "vendor_invoice";
+  // Money out may have paid a vendor though nothing fits by itself: the
+  // invoice is typed with another day, or not at all yet.
+  const findInvoice = canJoin && !asksInvoice && !row.ach_pull
+    && (row.vendor_payment != null
+      || (row.amount_cents < 0 && PLAIN_QUESTIONS.has(row.review_reason ?? "no_rule")))
+    && <FindVendorInvoice row={row} />;
   const category = (
     <BankCategoryCell
       row={row} groups={groups} labels={labels} bookable={bookable}
@@ -115,22 +137,35 @@ export function NextStep({
         </div>
       )}
       {(row.review_reason === "no_rule" || row.review_reason === "transfer_alone"
-        || !row.review_reason) && (
+        || row.review_reason === "invoice_changed" || !row.review_reason) && (
         <>
           {canEdit && <LastTime row={row} labels={labels} onAsk={() => setPicking(true)} />}
           {category}
         </>
       )}
+      {asksInvoice && (canJoin && row.vendor_payment
+        ? <VendorInvoiceAnswers row={row} /> : (
+          <>
+            {canEdit && <span className="ds-muted">{t("vendorPaid.notYours")}</span>}
+            {category}
+          </>
+        ))}
       {row.review_reason === "returned_check" && (canPickCheck ? (
         <div className={styles.actions}>
           <Button size="sm" onClick={() => setPickingCheck(true)}>{t("retMatch.which")}</Button>
         </div>
       ) : category)}
+      {findInvoice && <div className={styles.actions}>{findInvoice}</div>}
       {pickingCheck && <ReturnedCheckModal row={row} onClose={() => setPickingCheck(false)} />}
       {picking && <MatchReviewModal row={row} onClose={() => setPicking(false)} />}
     </div>
   );
 }
+
+/** What nothing recognised: a person says what the money was for. */
+const PLAIN_QUESTIONS = new Set([
+  "no_rule", "transfer_alone", "not_on_books", "invoice_changed",
+]);
 
 /** "Last time: Rent  [Use it]": what the store picked for the same
  *  words before. `onAsk`: somebody may have typed this money already,
@@ -312,15 +347,24 @@ function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: 
 export function RowPanel({ row, matching }: { row: BankTransactionRow; matching: boolean }) {
   useT();
   const [pullOpen, setPullOpen] = useState(false);
+  const canJoin = useCanJoinInvoices();
   const pull = row.ach_pull;
   const reason = reasonText(row);
+  // A row with another answer, or money that came back, is joined from
+  // here; one that waits with money out has its button on the row.
+  const findInvoice = canJoin && !pull && !row.vendor_payment && (
+    row.answer === "pl_line" || row.answer === "tag"
+    || (row.answer === "to_review" && row.amount_cents > 0));
   return (
     <div className={styles.panel}>
-      <AnswerCell row={row} />
+      <AnswerCell row={row} panel />
       {reason && <p className="ds-muted">{reason}</p>}
       {row.answer === "returned_check" && hasPermission("return_checks", "read")
         && <LinkedReturnedCheck row={row} />}
-      {matching && row.answer !== "returned_check" && <BooksCell row={row} />}
+      <VendorInvoiceOfRow row={row} canSay={canJoin} />
+      {matching && row.answer !== "returned_check" && row.answer !== "vendor_invoice"
+        && <BooksCell row={row} />}
+      {findInvoice && <div className={styles.actions}><FindVendorInvoice row={row} /></div>}
       {pull && pull.schedule_id != null && hasPermission("batches", "read") && (
         <div>
           <Button size="sm" tone="secondary" onClick={() => setPullOpen(true)}>
@@ -339,6 +383,24 @@ export function RowPanel({ row, matching }: { row: BankTransactionRow; matching:
   );
 }
 
+/** "Maxi ACH pull", "Check 1042 to Frio Distributing", a deposit. */
+function expectedWhat(r: ExpectedRow): string {
+  if (r.kind === "ach_pull") return t("reconcile.achPullOf", { company: r.label });
+  if (r.kind !== "vendor_check") return r.label;
+  const number = r.vendor_payment?.invoices[0].check_number;
+  return number ? t("vendorPaid.checkTo", { number, vendor: r.label })
+    : t("vendorPaid.checkToPlain", { vendor: r.label });
+}
+
+/** The invoice the check was written for, or all of them in the list. */
+function checkInvoices(payment: VendorPayment): string {
+  const [first, ...more] = payment.invoices;
+  // By its digits: one may be written "#0107", another "107".
+  const q = first.check_number.replace(/\D/g, "").replace(/^0+/, "");
+  return more.length === 0 ? `/purchase-invoices/${first.id}`
+    : `/purchase-invoices?${new URLSearchParams({ q }).toString()}`;
+}
+
 function expectedStatus(status: string): AchStatus {
   return status as AchStatus;
 }
@@ -355,15 +417,18 @@ export function ExpectedTable() {
       csv: (r) => csvDate(r.day),
     },
     {
+      // By the name: one vendor's checks stand together.
       key: "what", header: t("reconcile.colWhat"), sortBy: (r) => r.label,
-      render: (r) => r.kind === "ach_pull"
-        ? t("reconcile.achPullOf", { company: r.label })
-        : (
-          <AppLink to={`/daily/edit?date=${r.day}`} title={t("reconcile.openDay")}>
-            {r.label}
-          </AppLink>
-        ),
-      csv: (r) => r.kind === "ach_pull" ? t("reconcile.achPullOf", { company: r.label }) : r.label,
+      render: (r) => r.kind === "entry" ? (
+        <AppLink to={`/daily/edit?date=${r.day}`} title={t("reconcile.openDay")}>
+          {r.label}
+        </AppLink>
+      ) : r.vendor_payment ? (
+        <AppLink to={checkInvoices(r.vendor_payment)} fallback="text">
+          {expectedWhat(r)}
+        </AppLink>
+      ) : expectedWhat(r),
+      csv: expectedWhat,
     },
     {
       key: "status", header: t("reconcile.colStatus"),
@@ -388,9 +453,11 @@ export function ExpectedTable() {
         rows={expected.data?.rows}
         rowKey={(r) => r.kind === "ach_pull"
           ? `pull-${r.pull?.schedule_id}-${r.pull?.scheduled_on}`
-          : `entry-${r.entry_id}`}
+          : r.kind === "vendor_check" ? `check-${r.vendor_payment?.invoices[0].id}`
+            : `entry-${r.entry_id}`}
         onRowClick={(r) => { if (r.pull) setOpen(r.pull); }}
-        rowLabel={(r) => t("reconcile.openExpected", { what: r.label, day: formatDate(r.day) })}
+        rowOpens={(r) => r.pull != null}
+        rowLabel={(r) => t("reconcile.openExpected", { what: expectedWhat(r), day: formatDate(r.day) })}
         isLoading={expected.isLoading}
         isError={expected.isError}
         error={expected.error}

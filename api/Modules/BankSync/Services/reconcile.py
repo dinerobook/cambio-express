@@ -129,6 +129,12 @@ def _book_is_open(db: Session, store_id: int) -> bool:
     return money_services_on(db, store_id)
 
 
+def written_check_number(description: str | None) -> int | None:
+    """The number behind the bank's own word for a check."""
+    m = _CHECK_NO.search(description or "")
+    return int(m.group(1)) if m else None
+
+
 def bank_check_number(description: str | None) -> int | None:
     """The check number a bank description carries ("CHECK 1042",
     "CHK #1042"), or None."""
@@ -365,7 +371,82 @@ def _pl_line_kinds() -> set[str]:
     return set(_kind_lines()) & MATCHABLE_LINE_KINDS
 
 
-class TwinGuard:
+class OneEach:
+    """Shares things out between bank rows, one each: the nearest first,
+    then a row that got none gets one where another can take its second
+    choice. So as many rows have one as can."""
+
+    def __init__(self) -> None:
+        self.entry_of: dict[int, int] = {}   # bank row → its entry
+        self._row_of: dict[int, int] = {}    # entry → its bank row
+        self._choices: dict[int, list[int]] = {}
+        self.skip: set[int] = set()          # entries not to give out
+
+    def share(self, near: dict[int, list[tuple[bool, int, int]]]) -> None:
+        """``near``: bank row → (False, days apart, thing) for each that
+        fits it, the best first."""
+        self._choices.update(
+            {tid: [i for _, _, i in found] for tid, found in near.items()})
+        self._take_nearest(near, False)
+        for tid in near:
+            self._find(tid)
+
+    def _take_nearest(
+        self, near: dict[int, list[tuple[bool, int, int]]], own_month: bool,
+    ) -> None:
+        """Every free entry goes to the row nearest its day, the
+        earlier row when two are as near."""
+        ids = list(near)
+        left = [iter(near[tid]) for tid in ids]
+        heap: list[tuple[int, int, int]] = []
+
+        def next_choice(n: int) -> None:
+            for other_month, days, i in left[n]:
+                if own_month and other_month:
+                    return      # its own month's come first
+                if i not in self._row_of and i not in self.skip:
+                    heapq.heappush(heap, (days, n, i))
+                    return
+
+        for n, tid in enumerate(ids):
+            if tid not in self.entry_of:
+                next_choice(n)
+        while heap:
+            _, n, i = heapq.heappop(heap)
+            if i in self._row_of:
+                next_choice(n)
+                continue
+            self._row_of[i] = ids[n]
+            self.entry_of[ids[n]] = i
+
+    def _find(self, tid: int) -> bool:
+        if tid in self.entry_of:
+            return True
+        # Breadth first, never recursive: a store may hold a thousand
+        # checks of one amount.
+        came: dict[int, int] = {}    # entry → the row that reached it
+        rows = [tid]
+        for row in rows:
+            for i in self._choices[row]:
+                if i in came or i in self.skip:
+                    continue
+                came[i] = row
+                other = self._row_of.get(i)
+                if other is not None:
+                    rows.append(other)
+                    continue
+                at: int | None = i
+                while at is not None:
+                    owner = came[at]
+                    before = self.entry_of.get(owner)
+                    self._row_of[at] = owner
+                    self.entry_of[owner] = at
+                    at = before
+                return True
+        return False
+
+
+class TwinGuard(OneEach):
     """Which daily book entries bank rows may be, so the same money is
     not put on a P&L line a second time (INVARIANTS "A rule asks
     first").
@@ -380,10 +461,8 @@ class TwinGuard:
     def __init__(
         self, db: Session, store_id: int, txns: Sequence[BankTransaction],
     ) -> None:
-        self.entry_of: dict[int, int] = {}   # bank row → its entry
-        self._row_of: dict[int, int] = {}    # entry → its bank row
-        self._choices: dict[int, list[int]] = {}
-        self.skip: set[int] = set()          # entries not to give out
+        super().__init__()
+        self.papers: Any = None              # vendor invoices (plan_twins)
         self._pl_kinds = _pl_line_kinds()
         self._entries: dict[int, list[tuple[int, str, date]]] = {}
         self._rejected: set[tuple[int, int]] = set()
@@ -500,68 +579,18 @@ class TwinGuard:
                 for t, slug in month:
                     self.claim(t, slug)
 
-    def _take_nearest(
-        self, near: dict[int, list[tuple[bool, int, int]]], own_month: bool,
-    ) -> None:
-        """Every free entry goes to the row nearest its day, the
-        earlier row when two are as near."""
-        ids = list(near)
-        left = [iter(near[tid]) for tid in ids]
-        heap: list[tuple[int, int, int]] = []
-
-        def next_choice(n: int) -> None:
-            for other_month, days, i in left[n]:
-                if own_month and other_month:
-                    return      # its own month's come first
-                if i not in self._row_of and i not in self.skip:
-                    heapq.heappush(heap, (days, n, i))
-                    return
-
-        for n, tid in enumerate(ids):
-            if tid not in self.entry_of:
-                next_choice(n)
-        while heap:
-            _, n, i = heapq.heappop(heap)
-            if i in self._row_of:
-                next_choice(n)
-                continue
-            self._row_of[i] = ids[n]
-            self.entry_of[ids[n]] = i
-
     def claim(self, txn: BankTransaction, slug: str | None) -> bool:
         """Give this row an entry of its own; False when none is left."""
         tid = int(txn.id)
-        if tid in self.entry_of:
-            return True
         if tid not in self._choices:
             self._choices[tid] = self.fits(txn, slug)
-        # Breadth first, never recursive: a store may hold a thousand
-        # checks of one amount.
-        came: dict[int, int] = {}    # entry → the row that reached it
-        rows = [tid]
-        for row in rows:
-            for i in self._choices[row]:
-                if i in came or i in self.skip:
-                    continue
-                came[i] = row
-                other = self._row_of.get(i)
-                if other is not None:
-                    rows.append(other)
-                    continue
-                at: int | None = i
-                while at is not None:
-                    owner = came[at]
-                    before = self.entry_of.get(owner)
-                    self._row_of[at] = owner
-                    self.entry_of[owner] = at
-                    at = before
-                return True
-        return False
+        return self._find(tid)
 
 
 def plan_twins(
     db: Session, store_id: int, rows: Sequence[BankTransaction],
     target: Callable[[BankTransaction], str],
+    ruled: Sequence[BankTransaction] = (),
 ) -> TwinGuard:
     """Who holds which typed check, over `rows` (untagged) and the
     bank rows of the same amounts already on a P&L line. ONE order,
@@ -576,6 +605,8 @@ def plan_twins(
     day wins, then the oldest row left over (`TwinGuard.settle`). So money that was in twice before keeps its
     own check, and never holds back (or gives up) the next month's
     row."""
+    from api.Modules.Catalog.Services.bank_rows import Papers
+
     guard = TwinGuard(db, store_id, rows)
     tagged = (
         db.query(BankTransaction)
@@ -588,7 +619,14 @@ def plan_twins(
     ) if guard.has_entries else []
     if tagged:
         guard = TwinGuard(db, store_id, [*rows, *tagged])
-    return _claim_in_order(guard, [*rows, *tagged], target)
+    _claim_in_order(guard, [*rows, *tagged], target)
+    # A vendor's invoice keeps back a row of its own, not one that waits
+    # for a typed check already. `ruled`: Catalog `bank_rows.ask_again`.
+    asked = [*rows, *ruled]
+    guard.papers = Papers(db, store_id, asked)
+    guard.papers.keep_back(
+        [t for t in asked if int(t.id) not in guard.entry_of], target)
+    return guard
 
 
 def _claim_in_order(

@@ -91,6 +91,12 @@ BANK_CATEGORIES_NON_POSTING: dict[str, str] = {
 }
 
 
+# A name only a link gives, in no picker and accepted from nobody: the
+# bank row that paid a vendor's invoice (Catalog `bank_rows.py`). The
+# invoice is on the Retail P&L; the row counts nowhere.
+ONLY_A_LINK: dict[str, str] = {"vendor_invoice": "Vendor invoice"}
+
+
 # slug → the `MonthlyFinancial` column it feeds. Every column here
 # is operator-editable on the P&L; tagging bank rows with the slug
 # is what turns it into a bank-fed line. Amounts are summed as
@@ -272,7 +278,7 @@ def bank_category_label(
     """Operator-friendly label for a category slug.
 
     Lookup priority:
-      1. `BANK_CATEGORIES_NON_POSTING` static dict.
+      1. `ONLY_A_LINK` and `BANK_CATEGORIES_NON_POSTING` static dicts.
       2. `BANK_PL_CATEGORIES` → "P&L · <the store's name for it>".
       3. Dynamic `bank_charge_<last4>` slug → "Bank charge —
          ••<last4>" (so the UI doesn't show the raw slug).
@@ -293,6 +299,8 @@ def bank_category_label(
         return "Uncategorized"
     if labels and slug in labels:
         return labels[slug]
+    if slug in ONLY_A_LINK:
+        return ONLY_A_LINK[slug]
     if slug in BANK_CATEGORIES_NON_POSTING:
         return BANK_CATEGORIES_NON_POSTING[slug]
     if slug in BANK_PL_CATEGORIES:

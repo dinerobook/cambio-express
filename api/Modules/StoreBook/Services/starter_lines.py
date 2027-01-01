@@ -21,6 +21,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from api.Core.Names import capital_words
 from api.Modules.StoreBook.Models import (
     ACCOUNT_CATEGORIES, COLUMN_CATEGORY, StarterLine,
 )
@@ -46,12 +47,12 @@ def list_starters(db: Session) -> list[StarterLine]:
 def _values(
     db: Session, *, level: str, name: str, column: str,
     category: str | None, note: str,
-    but: int | None = None,
+    but: int | None = None, was: str = "",
 ) -> dict[str, Any]:
     """The cleaned row, or ``StoreBookError`` saying what is wrong."""
     if level not in LEVELS:
         raise StoreBookError("Pick a level.")
-    cleaned = clean_name(name)
+    cleaned = capital_words(clean_name(name), was=was)
     others = [r for r in list_starters(db) if r.id != but]
     if any(_key(r.name) == _key(cleaned) for r in others):
         raise StoreBookError("The list already has a field with that name.")
@@ -79,7 +80,9 @@ def create_starter(db: Session, **fields: Any) -> StarterLine:
 
 
 def update_starter(db: Session, row: StarterLine, **fields: Any) -> StarterLine:
-    for key, value in _values(db, but=int(row.id), **fields).items():
+    for key, value in _values(
+        db, but=int(row.id), was=str(row.name or ""), **fields,
+    ).items():
         setattr(row, key, value)
     db.flush()
     return row

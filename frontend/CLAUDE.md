@@ -28,7 +28,8 @@ Read that module's `INVARIANTS.md` before editing these:
 - Monthly: `src/routes/EditMonthly.tsx`, `src/api/monthly.ts`
 - BankSync: `src/api/bankSync.ts`, `src/routes/BankTransactions.tsx`,
   `src/routes/BankRules.tsx`, `src/routes/BankMatching.tsx`,
-  `src/components/BankRuleForm.tsx`
+  `src/components/BankRuleForm.tsx`,
+  `src/components/VendorInvoiceMatch.tsx` (with Catalog's `SCENARIOS.md`)
 - CheckCashing: `src/api/checkCashing.ts`, `src/routes/CheckCustomers.tsx`,
   `src/routes/CheckCustomerForm.tsx`, `src/routes/CheckCompanies.tsx`,
   `src/routes/CheckCompanyForm.tsx`, `src/routes/CheckCashingSettings.tsx`,
@@ -102,7 +103,9 @@ Non-negotiables:
   `identity.role` — a custom access role can grant or withhold any
   right. `access.test.ts` fails when a route in `App.tsx` has no entry.
 - **One name per page, sentence case, trail from the sidebar**
-  (UI-STANDARDS §7b). Every label is sentence case ("Edit employee").
+  (UI-STANDARDS §7b). Every label is sentence case ("Edit employee"),
+  but every word of a Daily book or department name starts with a
+  capital ("Closing Cash"; `src/lib/names.test.ts`).
   A sidebar page is titled exactly its `NAV` label, a report page its
   report-center card. Every shell page renders `<PageCrumbs />` (built
   from `NAV`, never a hand-typed `<Breadcrumbs>`). Popup button rows are

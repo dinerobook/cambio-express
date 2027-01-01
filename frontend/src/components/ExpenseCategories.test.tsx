@@ -56,14 +56,14 @@ describe("the Expense categories tab", () => {
     expect(expenses.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       expect.stringContaining("RentUsed 3 times"),
       expect.stringContaining("WaterNot used yet"),
-      "Goods bought for the storeAlways in the list",
-      "Fuel boughtAlways in the list",
-      "Bank chargesAlways in the list",
+      "Goods Bought For The StoreAlways in the list",
+      "Fuel BoughtAlways in the list",
+      "Bank ChargesAlways in the list",
     ]);
-    const income = await card("Other income");
+    const income = await card("Other Income");
     expect(income.getByText("ATM commission")).toBeInTheDocument();
     expect(income.getByText("Used 1 time")).toBeInTheDocument();
-    expect(income.getByText("Lottery commission")).toBeInTheDocument();
+    expect(income.getByText("Lottery Commission")).toBeInTheDocument();
     // Edit on the store's own two; nothing on ours.
     expect(expenses.getAllByRole("button")).toHaveLength(2);
     // Never an archive (owner, 2026-12-30).
@@ -75,7 +75,7 @@ describe("the Expense categories tab", () => {
     show();
     expect((await card("Expenses")).getByText(/None of your own yet. For example Rent/))
       .toBeInTheDocument();
-    expect((await card("Other income")).getByText(/For example ATM commission/))
+    expect((await card("Other Income")).getByText(/For example ATM commission/))
       .toBeInTheDocument();
     expect(screen.getByText(/names you pick from when you add an expense/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "+ Add category" })).toBeInTheDocument();
@@ -91,7 +91,7 @@ describe("the Expense categories tab", () => {
     const add = form.getByRole("button", { name: "Add category" });
     await userEvent.type(form.getByLabelText(/^Name/), " Internet ");
     await userEvent.click(add);
-    expect(form.getByText("Pick Expenses or Other income.")).toBeInTheDocument();
+    expect(form.getByText("Pick Expenses or Other Income.")).toBeInTheDocument();
     await userEvent.click(form.getByRole("button", { name: /^Expenses/ }));
     await userEvent.dblClick(add);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

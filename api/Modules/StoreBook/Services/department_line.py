@@ -110,7 +110,7 @@ def _side_line(
             return line, f"daily book line {line.name!r} moved to {column}"
     line = add_line(
         db, store_id, name=_free_name(lines, name, column, built_in),
-        column=column, user_id=user_id,
+        column=column, user_id=user_id, typed=False,
         # What the money is: tickets sold are not the store's sales.
         category=category,
     )

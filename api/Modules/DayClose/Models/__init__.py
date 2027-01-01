@@ -89,7 +89,7 @@ OUT_SIDE_TYPES: frozenset[str] = frozenset({
 })
 # The starting types whose sales already have a place on the Daily book
 # (``DepartmentType.book_line``): merchandise in the tax report's
-# Taxable / Non tax split, fuel on the built-in fuel line.
+# Taxable / Non Tax split, fuel on the built-in fuel line.
 TAX_SPLIT_LINE = "merchandise"
 DEFAULT_BOOK_LINES: dict[str, str] = {
     "merchandise": TAX_SPLIT_LINE,
@@ -161,7 +161,7 @@ class DepartmentType(Base):
     book_side   = Column(String(10), nullable=False, default="in", server_default="in")
     # Where the Daily book puts the type's sales. NULL: the store's own
     # line for the type (made by a person, in ``book_side``);
-    # ``TAX_SPLIT_LINE``: the register's tax report, Taxable / Non tax;
+    # ``TAX_SPLIT_LINE``: the register's tax report, Taxable / Non Tax;
     # else a built-in line's key (``fuel_amount``).
     book_line   = Column(String(30), nullable=True)
     sort_order  = Column(Integer, nullable=False, default=0)

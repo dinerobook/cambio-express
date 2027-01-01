@@ -56,16 +56,16 @@ import { navWord } from "../i18n/navWords";
 // register's figure shows under it, green when the two agree and red
 // when they differ. Every line the register fills shows its figure,
 // 0.00 when nothing came (owner, 2026-12-11); a line it never fills
-// (Opening balance, Closing cash, a line with no department on it)
+// (Opening Balance, Closing Cash, a line with no department on it)
 // shows nothing under the box.
 //
-// Cash purchases hears the same money from two sides, the register and
+// Cash Purchases hears the same money from two sides, the register and
 // the vendors' invoices paid in cash (owner, 2026-12-29): it holds the
 // larger figure by itself, and both stand under the box.
 //
 // From the day's transactions, never put in a box (owner, 2026-12-16):
 // the register strip says whether they add up to the register's sales
-// (S4); Cards and Gas POS cards open into their card brands (P5); and
+// (S4); Cards and Gas POS Cards open into their card brands (P5); and
 // the Out column ends with what Chevron owes back for its Rewards
 // discount (P8), in no total. A day before the register Daily book was
 // switched on has no `register_day`, so none of it shows (P16).
@@ -79,7 +79,7 @@ function dollarsToCents(dollars: number): number {
   return Math.round((dollars || 0) * 100);
 }
 
-/** What Cash purchases holds when nobody types in it: the register and
+/** What Cash Purchases holds when nobody types in it: the register and
  *  the invoices say the same money, so the larger of the two and never
  *  both (the server's rule, `cash_purchases.larger`). */
 function cashPurchases(register: number, invoices: number): number {
@@ -98,7 +98,7 @@ const OPENING_BALANCE = "opening_balance";
 // Vendors paid from the register's cash: the cashier rings it on the
 // register, and the vendor's invoice says it too.
 const CASH_PURCHASES = "paid_out_purchases";
-// The group holding Taxable and Non tax, where the department sums
+// The group holding Taxable and Non Tax, where the department sums
 // button sits.
 const SALES_SECTION = "sales";
 const PAID_OUT_SECTION = "paid_out";
@@ -178,7 +178,7 @@ export default function StoreBookDay() {
   // The last save failed: the toolbar says "Not saved" instead of
   // "Saved", and the boxes it held go again with the next save.
   const [saveFailed, setSaveFailed] = useState(false);
-  // Taxable / Non tax as the departments add up: shown on a button,
+  // Taxable / Non Tax as the departments add up: shown on a button,
   // never put in the boxes (owner, 2026-12-15).
   const [showDeptSums, setShowDeptSums] = useState(false);
 
@@ -280,7 +280,7 @@ export default function StoreBookDay() {
     const overShort = columns.tenders - columns.sales;
     // The cash that would make the day balance: what a person counted,
     // less the over / short on screen. Never
-    // written into the box: Closing cash is what was counted (owner,
+    // written into the box: Closing Cash is what was counted (owner,
     // 2026-12-15).
     const expectedClosing = dollarsToCents(money[CLOSING_CASH] ?? 0) - overShort;
     return { columns, overShort, expectedClosing };
@@ -407,14 +407,14 @@ export default function StoreBookDay() {
     }
   }
 
-  /** Opening balance = the closing cash counted on the sheet before,
+  /** Opening Balance = the closing cash counted on the sheet before,
    *  when the person says so: never filled by itself. */
   function takePreviousClosing(cents: number) {
     typeMoney(OPENING_BALANCE, centsToDollars(cents));
     void save([OPENING_BALANCE]);
   }
 
-  /** What the invoices paid in cash come to, into Cash purchases. A 0
+  /** What the invoices paid in cash come to, into Cash Purchases. A 0
    *  that is there by itself anyway leaves the box empty: it follows
    *  whatever arrives later. */
   function takeCashInvoices(cents: number) {
@@ -547,7 +547,7 @@ export default function StoreBookDay() {
   }
 
   // Lines where the register's figure and the box disagree, because a
-  // person said so: Cash purchases holds the larger of two by itself.
+  // person said so: Cash Purchases holds the larger of two by itself.
   const changed = data
     ? Object.entries(data.originals).filter(([k, cents]) => {
       const box = dollarsToCents(money[k] ?? 0);
@@ -807,19 +807,19 @@ function BookRow({
   /** The register fills this line: its figure shows, 0.00 when it
    *  sent nothing. */
   fed: boolean;
-  /** Cents the day needs here to balance (Closing cash only): shown
+  /** Cents the day needs here to balance (Closing Cash only): shown
    *  under the box, never put in it. */
   expected?: number;
-  /** The closing cash counted on the sheet before (Opening balance
+  /** The closing cash counted on the sheet before (Opening Balance
    *  only), with a button that puts it in the box. */
   previous?: { entry_date: string; cents: number };
   onUsePrevious: (cents: number) => void;
-  /** The day's invoices paid from the register's cash (Cash purchases
+  /** The day's invoices paid from the register's cash (Cash Purchases
    *  only). They and the register say the same money. */
   invoices?: { cents: number; count: number };
   onUseInvoices: (cents: number) => void;
   /** Cents the merchandise departments add up to on this line
-   *  (Taxable / Non tax), shown while the person asked for it. */
+   *  (Taxable / Non Tax), shown while the person asked for it. */
   deptSum?: number;
   onMoney: (v: number) => void;
   /** A 0 a person typed stands in the box (it is not empty). */
@@ -827,7 +827,7 @@ function BookRow({
   onZeroTyped?: (typed: boolean) => void;
   onCommit: () => void;
   onRestore: () => void;
-  /** Cards / Gas POS cards: the day's card brands, read only. */
+  /** Cards / Gas POS Cards: the day's card brands, read only. */
   brands?: StoreBookCardBrandList;
 }) {
   const t = useT();

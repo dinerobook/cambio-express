@@ -22,7 +22,7 @@ import styles from "./ExpenseCategories.module.css";
 
 // The Chart of accounts page's Expense categories tab: the names a
 // Retail store picks from when it adds an expense or sorts a bank row,
-// one card for Expenses and one for Other income (owner, 2026-12-30).
+// one card for Expenses and one for Other Income (owner, 2026-12-30).
 // Retail's own list: nothing of the money services categories is here.
 //
 // Add, Edit and Delete, never an archive ("archive ka button q ha?
@@ -202,8 +202,11 @@ function NameForm({ row, onClose, onSaved, onRefused }: {
     }
     setBusy(true);
     try {
-      await (row ? renameExpenseCategory(row.id, clean) : addExpenseCategory(clean, section));
-      toast({ message: t(row ? "expCat.saved" : "expCat.added", { name: clean }), tone: "success" });
+      const saved = await (row
+        ? renameExpenseCategory(row.id, clean) : addExpenseCategory(clean, section));
+      toast({
+        message: t(row ? "expCat.saved" : "expCat.added", { name: saved.name }), tone: "success",
+      });
       onSaved();
     } catch (err) {
       setError(apiErrorMessage(err, t("expCat.saveFailed")));

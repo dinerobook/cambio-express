@@ -38,9 +38,9 @@ from tests.Modules.StoreBook.test_register_day import (
 
 URL = "/api/v2/storebook/accounts"
 SIX = {
-    "1": ("Cash", "cash"), "3": ("Credit card", "card"),
-    "4": ("Debit card", "card"), "8": ("EBT Food", "ebt"),
-    "202": ("Pump credit", "pump"), "203": ("Pump debit", "pump"),
+    "1": ("Cash", "cash"), "3": ("Credit Card", "card"),
+    "4": ("Debit Card", "card"), "8": ("EBT Food", "ebt"),
+    "202": ("Pump Credit", "pump"), "203": ("Pump Debit", "pump"),
 }
 EBT_CENTS = 1_250
 
@@ -162,7 +162,7 @@ def test_the_ebt_line_is_there_while_a_number_is_on_it():
         assert not {"house_account", "loyalty_rewards"} & _boxes(sid)
         # Deleted before the register sent it: its empty box goes too.
         other = _new_store("rm-ebt-other")
-        _save(other, ("8", "own", "Gift card"))
+        _save(other, ("8", "own", "Gift Card"))
         _save(other, ("8", "ebt", "EBT Food"))
         assert "ebt" in _boxes(other)
         _delete(other, "8")
@@ -392,7 +392,7 @@ def test_a_second_line_named_ebt_is_refused(client, test_store_id):
     assert r.status_code == 422
     assert r.json()["detail"] == "There is already a field named 'EBT'."
     # One its Daily book does not show is free, and so is another name.
-    for name in ("House account", "EBT cash"):
+    for name in ("House Account", "EBT cash"):
         r = client.post(url, headers=h, json={"name": name, "column": "tenders"})
         assert r.status_code == 200, r.text
     # In In it is other money: a customer paying back a card sale.
@@ -409,7 +409,7 @@ def test_a_second_line_named_ebt_is_refused(client, test_store_id):
         old = f"line:{old.id}"
     for key, name, status in (
         (cash, "EBT", 422), (cash, "EBT by hand", 200),
-        (house, "House account", 200), (old, "EBT", 200), (old, "Food", 200),
+        (house, "House Account", 200), (old, "EBT", 200), (old, "Food", 200),
         (old, "EBT", 422),      # the built-in one shows again
     ):
         r = client.patch(f"{url}/{key}", headers=h, json={"name": name})
@@ -457,19 +457,19 @@ def test_a_new_name_keeps_the_kind_and_the_line():
         assert register_day(db.session, sid, DAY).values["ebt"] == EBT_CENTS
         # Switched off by the store: a new name does not bring it back.
         update_line(db.session, sid, "ebt", hidden=True, user_id=None)
-        assert _save(sid, ("8", "ebt", "Food stamps")) == [
-            "payment type 8 (Food stamps): ebt -> ebt"]
+        assert _save(sid, ("8", "ebt", "Food Stamps")) == [
+            "payment type 8 (Food Stamps): ebt -> ebt"]
         assert "ebt" in off_lines(db.session, sid)
 
 
 def test_saving_one_as_it_is_writes_nothing():
     with db_session():
         sid = _new_store("rm-same")
-        assert _save(sid, ("3", "card", "Credit card")) == []
+        assert _save(sid, ("3", "card", "Credit Card")) == []
         assert _stored(sid) == 0
         # Changed and changed back: the store's own answer from then on.
-        _save(sid, ("3", "none", "Credit card"))
-        _save(sid, ("3", "card", "Credit card"))
+        _save(sid, ("3", "none", "Credit Card"))
+        _save(sid, ("3", "card", "Credit Card"))
         assert _list(sid) == SIX
 
 
@@ -482,8 +482,8 @@ def test_ebt_made_a_gift_card_leaves_the_ebt_line():
         db.session.commit()
         assert get_cents(entry, "ebt") == EBT_CENTS
 
-        done = _save(sid, ("8", "own", "Gift card"))
-        assert "new daily book line 'Gift card' (tenders)" in done
+        done = _save(sid, ("8", "own", "Gift Card"))
+        assert "new daily book line 'Gift Card' (tenders)" in done
         line = f"line:{own_lines(db.session, sid)[-1].id}"
         assert "ebt" in off_lines(db.session, sid)
         # The day taken before moves when it is opened: once, not twice.
@@ -512,7 +512,7 @@ def test_the_stores_own_answers_win():
 def test_a_deleted_one_stays_gone():
     with db_session():
         sid = _new_store("rm-del")
-        assert _delete(sid, "203") == ["payment type 203 (Pump debit) deleted"]
+        assert _delete(sid, "203") == ["payment type 203 (Pump Debit) deleted"]
         left = {c: v for c, v in SIX.items() if c != "203"}
         assert _list(sid) == left
         _save(sid, ("4", "card", "Debit"))
@@ -520,10 +520,10 @@ def test_a_deleted_one_stays_gone():
         with pytest.raises(PaymentTypeNotFound):
             delete_payment_type(db.session, sid, "203")
         # One the store had changed goes the same way, with its line.
-        _save(sid, ("8", "own", "Gift card"))
+        _save(sid, ("8", "own", "Gift Card"))
         assert _delete(sid, "8") == [
-            "payment type 8 (Gift card) deleted",
-            "daily book line 'Gift card' deleted (empty)",
+            "payment type 8 (Gift Card) deleted",
+            "daily book line 'Gift Card' deleted (empty)",
         ]
         assert "8" not in _list(sid)
         # A store's own number leaves no row behind.
@@ -591,7 +591,7 @@ def test_deleting_needs_the_box(client, test_store_id):
         assert row.updated_by is not None
         assert [a.summary for a in db.session.query(OperatorAuditLog).filter_by(
             target_type="store_book_account")] == [
-            "changed the chart of accounts: payment type 203 (Pump debit) deleted"]
+            "changed the chart of accounts: payment type 203 (Pump Debit) deleted"]
 
 
 def test_adding_one_of_the_six_is_refused(client, test_store_id):

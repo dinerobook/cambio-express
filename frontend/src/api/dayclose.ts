@@ -54,11 +54,14 @@ export function useDepartmentSuggestion(name: string) {
   });
 }
 
+/** The store's departments as they are this moment. */
+export const readDepartments = () =>
+  api<DepartmentListResponse>("/api/v2/dayclose/departments");
+
 export function useDepartments() {
   return useQuery<DepartmentListResponse>({
     queryKey: ["dayclose", "departments", "list"],
-    queryFn: () =>
-      api<DepartmentListResponse>("/api/v2/dayclose/departments"),
+    queryFn: readDepartments,
   });
 }
 
@@ -77,6 +80,30 @@ export function useMissingDepartmentNumbers(enabled = true) {
       api<MissingDepartmentNumbersResponse>(
         "/api/v2/dayclose/departments/missing",
       ),
+  });
+}
+
+// The ready-made departments (owner, 2026-12-31), each with the number
+// the register's own name gives it and the ones the store has already.
+// Read afresh each time the popup opens: what is there moves.
+export type DefaultDepartment = components["schemas"]["DefaultDepartmentRow"];
+export type DefaultDepartments = components["schemas"]["DefaultDepartmentsResponse"];
+type DefaultDepartmentPick = components["schemas"]["DefaultDepartmentPick"];
+
+export function useDefaultDepartments() {
+  return useQuery<DefaultDepartments>({
+    queryKey: ["dayclose", "departments", "defaults"],
+    queryFn: () => api<DefaultDepartments>("/api/v2/dayclose/departments/defaults"),
+    gcTime: 0,
+  });
+}
+
+/** Make the ones ticked: all of them, or none when one is refused. */
+export async function addDefaultDepartments(
+  departments: DefaultDepartmentPick[],
+): Promise<components["schemas"]["DefaultDepartmentsAdded"]> {
+  return api("/api/v2/dayclose/departments/defaults", {
+    method: "POST", json: { departments },
   });
 }
 

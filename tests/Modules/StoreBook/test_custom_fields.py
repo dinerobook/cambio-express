@@ -34,7 +34,7 @@ from tests.Modules.StoreBook.test_register_day import (
 BOOK = "/api/v2/storebook"
 URL = f"{BOOK}/lines"
 UPDATE, DELETE = "custom_fields.update", "custom_fields.delete"
-ICE = {"name": "Ice bags", "column": "sales", "category": "revenue"}
+ICE = {"name": "Ice Bags", "column": "sales", "category": "revenue"}
 
 
 def _h(token):
@@ -183,7 +183,7 @@ def test_the_platform_turns_it_on_for_one_store_and_off_again(client, test_store
 
 def test_an_admin_without_the_box_gives_it_to_nobody(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
-    role = {"name": "Shift lead", "matrix": {
+    role = {"name": "Shift Lead", "matrix": {
         "day_close": {"read": True}, "custom_fields": {"update": True}}}
     r = client.post("/api/v2/admin/roles", headers=h, json=role)
     assert r.status_code == 403 and "custom_fields.update" in r.json()["detail"]
@@ -288,7 +288,7 @@ def test_in_or_out_for_a_department_needs_no_custom_fields_box(client, test_stor
 
 def test_a_field_is_on_its_card_and_in_the_days_count(client, test_store_id, admin):
     ice = _add(client, admin)
-    rent = _add(client, admin, name="Rent paid", column="tenders", category="expense")
+    rent = _add(client, admin, name="Rent Paid", column="tenders", category="expense")
     sheet = _day(client, admin)
     assert ice in _shown(sheet, "sales") and rent in _shown(sheet, "tenders")
     _type(client, admin, ice, 5_000)
@@ -356,10 +356,10 @@ def test_a_changed_tick_reaches_the_months_before(client, test_store_id, admin):
 
 def test_the_same_field_sent_twice_is_one(client, test_store_id, admin):
     _add(client, admin)
-    for name in ("Ice bags", " ice  BAGS "):
+    for name in ("Ice Bags", " ice  BAGS "):
         r = client.post(URL, headers=admin, json={**ICE, "name": name})
         assert r.status_code == 422
-        assert r.json()["detail"] == "There is already a field named 'Ice bags'."
+        assert r.json()["detail"] == "There is already a field named 'Ice Bags'."
     with db_session():
         assert db.session.query(StoreBookLine).filter_by(
             store_id=test_store_id, builtin_key=None).count() == 1
@@ -385,7 +385,7 @@ def platform(test_store_id, admin):
 OLD_DAY = "2020-01-02"
 
 
-@pytest.mark.parametrize("name", ["Ice bags", " ice  BAGS "])
+@pytest.mark.parametrize("name", ["Ice Bags", " ice  BAGS "])
 def test_a_deleted_name_comes_back_with_its_days(client, test_store_id, platform, name):
     """The same row, so its old days and its tick are there; a page that
     did not know it was deleted sends its own tick, and no month before
@@ -396,7 +396,7 @@ def test_a_deleted_name_comes_back_with_its_days(client, test_store_id, platform
     r = client.post(URL, headers=platform, json={**ICE, "name": name, "category": "liability"})
     assert r.status_code == 200, r.text
     row = _row(client, platform, key)
-    assert (row["name"], row["hidden"], row["category"]) == ("Ice bags", False, "revenue")
+    assert (row["name"], row["hidden"], row["category"]) == ("Ice Bags", False, "revenue")
     assert key in _shown(_day(client, platform, OLD_DAY), "sales")
     assert _day(client, platform)["values"][key] == 1_500
     assert _pl(test_store_id) == (1_500, 0)
@@ -423,7 +423,7 @@ def test_a_deleted_name_on_the_other_card_is_a_new_field(client, platform):
     _type(client, platform, key, 1_500)
     _delete(client, platform, key)
     r = client.post(URL, headers=platform, json={
-        "name": "Ice bags", "column": "tenders", "category": "expense"})
+        "name": "Ice Bags", "column": "tenders", "category": "expense"})
     assert r.status_code == 200, r.text
     mine = {x["key"]: x for x in r.json()["lines"] if x["custom"]}
     new = next(k for k in mine if k != key)
@@ -446,19 +446,19 @@ def test_a_deleted_name_is_not_given_to_another_field(client, platform):
     def refused(line, **change):
         r = client.patch(f"{URL}/{line}", headers=platform, json=change)
         return r.status_code == 422 and r.json()["detail"] == (
-            "A deleted field is named 'Ice bags'. To have it back, add it "
+            "A deleted field is named 'Ice Bags'. To have it back, add it "
             "again with Add field.")
 
-    assert refused(other, name="ICE bags")
+    assert refused(other, name="ICE Bags")
     # On the other side it is free, but not to come over with.
-    out = _add(client, platform, name="Ice bags", column="tenders")
+    out = _add(client, platform, name="Ice Bags", column="tenders")
     assert refused(out, column="sales")
     assert _row(client, platform, other)["name"] == "Ice"
 
 
 def test_a_deleted_ready_made_field_is_offered_again(client, platform):
     from api.Modules.StoreBook.Services.starter_lines import create_starter
-    one = {"name": "Bank deposit", "column": "tenders", "category": "asset"}
+    one = {"name": "Bank Deposit", "column": "tenders", "category": "asset"}
     with db_session():
         create_starter(db.session, level="basic", note="", **one)
         db.session.commit()
@@ -467,7 +467,7 @@ def test_a_deleted_ready_made_field_is_offered_again(client, platform):
 
     def offered():
         return [r["name"] for r in client.get(URL, headers=platform).json()["ready"]] == [
-            "Bank deposit"]
+            "Bank Deposit"]
 
     assert not offered()
     _delete(client, platform, key)
@@ -490,8 +490,8 @@ def test_a_deleted_field_is_not_there_to_change(client, platform, money):
 
 
 @pytest.mark.parametrize("name,column", [
-    ("fuel SALES", "sales"), ("Taxable", "sales"), ("Opening balance", "sales"),
-    ("closing CASH", "tenders"), ("Cash purchases", "tenders"), ("Cards", "tenders"),
+    ("fuel SALES", "sales"), ("Taxable", "sales"), ("Opening Balance", "sales"),
+    ("closing CASH", "tenders"), ("Cash Purchases", "tenders"), ("Cards", "tenders"),
 ])
 def test_a_built_in_name_is_not_used_twice(client, admin, name, column):
     """Two rows of one name on one side: the same money typed twice."""
@@ -504,7 +504,7 @@ def test_a_built_in_name_is_not_used_twice(client, admin, name, column):
 
 @pytest.mark.parametrize("name,column", [
     # Off in this store, or the other side's: other money.
-    ("Safe drop", "tenders"), ("Cards", "sales"), ("Fuel sales", "tenders"),
+    ("Safe Drop", "tenders"), ("Cards", "sales"), ("Fuel Sales", "tenders"),
 ])
 def test_a_name_that_is_not_shown_there_is_free(client, admin, name, column):
     _add(client, admin, name=name, column=column)
@@ -515,13 +515,13 @@ def _switch(client, h, key, **change):
 
 
 def test_two_of_one_name_are_never_on_together(client, platform):
-    """The built-in Safe drop starts off, so the store may have a field
+    """The built-in Safe Drop starts off, so the store may have a field
     called so. Only one of the two shows, or the same money would be
     typed twice."""
-    mine = _add(client, platform, name="safe DROP", column="tenders")
+    mine = _add(client, platform, name="Safe DROP", column="tenders")
     r = _switch(client, platform, "safe_drop")
     assert r.status_code == 422 and r.json()["detail"] == (
-        "Your store has added a field named 'Safe drop'. Delete it first: "
+        "Your store has added a field named 'Safe Drop'. Delete it first: "
         "Chart of accounts, Custom fields."), r.text
     _type(client, platform, mine, 300)
     _delete(client, platform, mine)
@@ -529,9 +529,9 @@ def test_two_of_one_name_are_never_on_together(client, platform):
     assert _switch(client, platform, "safe_drop").status_code == 200
     r = _switch(client, platform, mine)
     assert r.status_code == 422 and r.json()["detail"] == (
-        "A field named 'Safe drop' is on already. Switch that one off "
+        "A field named 'Safe Drop' is on already. Switch that one off "
         "first: Chart of accounts, Custom fields."), r.text
-    r = client.post(URL, headers=platform, json={"name": "Safe drop", "column": "tenders"})
+    r = client.post(URL, headers=platform, json={"name": "Safe Drop", "column": "tenders"})
     assert r.status_code == 422
     # What is on already is not asked again, nor is switching off.
     assert _switch(client, platform, "safe_drop").status_code == 200
@@ -541,13 +541,13 @@ def test_two_of_one_name_are_never_on_together(client, platform):
 
 
 def test_one_of_that_name_on_the_other_side_is_no_hindrance(client, admin):
-    _add(client, admin, name="Safe drop", column="sales")
+    _add(client, admin, name="Safe Drop", column="sales")
     assert _switch(client, admin, "safe_drop").status_code == 200
 
 
 @pytest.mark.parametrize("place,key,name", [
-    ("house", "house_account", "House account"),
-    ("loyalty", "loyalty_rewards", "Loyalty rewards"),
+    ("house", "house_account", "House Account"),
+    ("loyalty", "loyalty_rewards", "Loyalty Rewards"),
     ("ebt", "ebt", "EBT"),
 ])
 def test_a_payment_type_does_not_switch_on_a_second_one_of_its_name(
@@ -586,11 +586,11 @@ def test_a_payment_type_does_not_switch_on_a_second_one_of_its_name(
 
 
 @pytest.mark.parametrize("place,key,name", [
-    ("house", "house_account", "House account"),
-    ("loyalty", "loyalty_rewards", "Loyalty rewards"),
+    ("house", "house_account", "House Account"),
+    ("loyalty", "loyalty_rewards", "Loyalty Rewards"),
     ("ebt", "ebt", "EBT"),
-    (None, "safe_drop", "Safe drop"),
-    (None, "paid_out_purchases", "Cash purchases"),
+    (None, "safe_drop", "Safe Drop"),
+    (None, "paid_out_purchases", "Cash Purchases"),
 ])
 def test_money_typed_on_a_deleted_field_is_not_filled_beside_it(
     client, test_store_id, platform, place, key, name,
@@ -654,7 +654,7 @@ def _house_account_typed(client, h, sid, cents, *, on=True):
     day has taken the register's figures. ``on``: the built-in line is."""
     _ready_store(sid)
     set_store_modules(sid, REGISTER_DAY_FLAG)
-    mine = _add(client, h, name="House account", column="tenders", category="tender")
+    mine = _add(client, h, name="House Account", column="tenders", category="tender")
     _type(client, h, mine, cents)
     r = client.put(f"{BOOK}/accounts", headers=h, json={
         "payment_types": [{"code": "6", "place": "house", "name": "Six"}]})
@@ -745,7 +745,7 @@ def test_a_day_with_money_on_both_keeps_both_until_one_is_emptied(
     assert r.status_code == 200, r.text
     assert _take(client, platform)["values"]["house_account"] == 500
     assert _switch(client, platform, "house_account", hidden=True).status_code == 200
-    mine = _add(client, platform, name="House account", column="tenders", category="tender")
+    mine = _add(client, platform, name="House Account", column="tenders", category="tender")
     _type(client, platform, mine, 500)
     before = _day(client, platform)["totals"]
     _delete(client, platform, mine)
@@ -795,11 +795,11 @@ def _number_on(sid, code, line):
 
 
 def _still_filled(client, h, sid):
-    """Payment number 6 (5.00) fills the store's own House account, which
+    """Payment number 6 (5.00) fills the store's own House Account, which
     was switched off before 2026-12-30; the built-in one is on."""
     _ready_store(sid)
     set_store_modules(sid, REGISTER_DAY_FLAG)
-    mine = _add(client, h, name="House account", column="tenders", category="tender")
+    mine = _add(client, h, name="House Account", column="tenders", category="tender")
     _number_on(sid, "6", mine)
     assert _take(client, h)["values"][mine] == 500
     _hide(mine)
@@ -809,7 +809,7 @@ def _still_filled(client, h, sid):
 
 def test_one_the_register_still_fills_is_a_line_of_its_own(client, test_store_id, platform):
     """Number 6 on the store's own and number 55 (4.00) on the built-in
-    House account: two lines, each with its own figure of the register,
+    House Account: two lines, each with its own figure of the register,
     whatever is typed on either."""
     from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
     mine = _still_filled(client, platform, test_store_id)
@@ -855,7 +855,7 @@ def test_a_deleted_field_stands_in_with_the_feed_off_and_on(
     from api.Modules.StoreBook.Services.register_day import take_register_days
     _ready_store(test_store_id)
     _dropped(test_store_id, 300)
-    mine = _add(client, platform, name="Safe drop", column="tenders", category="tender")
+    mine = _add(client, platform, name="Safe Drop", column="tenders", category="tender")
     _type(client, platform, mine, 300)
     _delete(client, platform, mine)
     assert _switch(client, platform, "safe_drop").status_code == 200
@@ -883,7 +883,7 @@ def test_a_locked_day_with_a_deleted_field_has_nothing_to_take(
     assert _take(client, platform)["values"]["house_account"] == 500
     set_store_modules(test_store_id, REGISTER_DAY_FLAG, enabled=False)
     assert _switch(client, platform, "house_account", hidden=True).status_code == 200
-    mine = _add(client, platform, name="House account", column="tenders", category="tender")
+    mine = _add(client, platform, name="House Account", column="tenders", category="tender")
     _type(client, platform, mine, 700)
     _type(client, platform, "house_account", None)
     _delete(client, platform, mine)
@@ -903,7 +903,7 @@ def test_a_deleted_field_that_is_only_shown_holds_other_money(
     line has to."""
     _ready_store(test_store_id)
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
-    mine = _add(client, platform, name="House account", column="tenders",
+    mine = _add(client, platform, name="House Account", column="tenders",
                 category="tender", in_total=False)
     _type(client, platform, mine, 500)
     _delete(client, platform, mine)
@@ -915,10 +915,10 @@ def test_a_deleted_field_that_is_only_shown_holds_other_money(
 
 
 def test_a_deleted_field_of_the_other_side_holds_other_money(client, test_store_id, platform):
-    """House account in In is not the built-in one in Out."""
+    """House Account in In is not the built-in one in Out."""
     _ready_store(test_store_id)
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
-    mine = _add(client, platform, name="House account", column="sales")
+    mine = _add(client, platform, name="House Account", column="sales")
     _type(client, platform, mine, 700)
     _delete(client, platform, mine)
     r = client.put(f"{BOOK}/accounts", headers=platform, json={
@@ -934,7 +934,7 @@ def test_the_registers_own_figure_on_a_deleted_field_hides_nothing(
     """The register filled the store's field, not a person: its money
     leaves with the next take and goes on the built-in one at once."""
     _ready_store(test_store_id)
-    mine = _add(client, platform, name="House account", column="tenders", category="tender")
+    mine = _add(client, platform, name="House Account", column="tenders", category="tender")
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
     with db_session():
         db.session.add(StorePaymentType(
@@ -969,12 +969,12 @@ def test_a_line_the_register_makes_takes_another_name(client, test_store_id, adm
     set_store_modules(sid, REGISTER_DAY_FLAG)
     assert "paid_out_purchases" in _shown(_day(client, admin), "tenders")
     r = client.put(f"{BOOK}/accounts", headers=admin, json={
-        "payment_types": [{"code": "9", "place": "own", "name": "Cash purchases", "add": True}]})
+        "payment_types": [{"code": "9", "place": "own", "name": "Cash Purchases", "add": True}]})
     assert r.status_code == 200, r.text
     with db_session():
         db.session.query(Department).filter_by(store_id=sid).delete()
         dept = Department(
-            store_id=sid, name="Closing cash", department_type="other")
+            store_id=sid, name="Closing Cash", department_type="other")
         db.session.add(dept)
         db.session.commit()
         dept_id = int(dept.id)
@@ -982,10 +982,10 @@ def test_a_line_the_register_makes_takes_another_name(client, test_store_id, adm
         "departments": [{"department_id": dept_id, "line": "out"}]})
     assert r.status_code == 200, r.text
     names = [x["name"] for x in client.get(URL, headers=admin).json()["lines"] if x["custom"]]
-    assert sorted(names) == ["Cash purchases payments", "Closing cash 2"]
+    assert sorted(names) == ["Cash Purchases Payments", "Closing Cash 2"]
     # Saved again, a second number of that name: the same line.
     r = client.put(f"{BOOK}/accounts", headers=admin, json={
-        "payment_types": [{"code": "10", "place": "own", "name": "Cash purchases", "add": True}]})
+        "payment_types": [{"code": "10", "place": "own", "name": "Cash Purchases", "add": True}]})
     assert r.status_code == 200, r.text
     assert len([x for x in client.get(URL, headers=admin).json()["lines"] if x["custom"]]) == 2
 
@@ -996,16 +996,16 @@ def test_a_deleted_one_does_not_come_back_beside_a_built_in_one(
     """Theirs is deleted and the built-in one on; a payment type of its
     own kind takes that name."""
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
-    mine = _add(client, platform, name="Safe drop", column="tenders")
+    mine = _add(client, platform, name="Safe Drop", column="tenders")
     _type(client, platform, mine, 300)
     _delete(client, platform, mine)
     assert _switch(client, platform, "safe_drop").status_code == 200
     r = client.put(f"{BOOK}/accounts", headers=platform, json={
-        "payment_types": [{"code": "9", "place": "own", "name": "Safe drop", "add": True}]})
+        "payment_types": [{"code": "9", "place": "own", "name": "Safe Drop", "add": True}]})
     assert r.status_code == 200, r.text
     on = {x["name"] for x in client.get(URL, headers=platform).json()["lines"]
           if x["custom"] and not x["hidden"]}
-    assert on == {"Safe drop payments"}
+    assert on == {"Safe Drop Payments"}
 
 
 def test_a_payment_type_brings_its_deleted_line_back(client, test_store_id, platform):
@@ -1015,7 +1015,7 @@ def test_a_payment_type_brings_its_deleted_line_back(client, test_store_id, plat
 
     def put(place, **over):
         r = client.put(f"{BOOK}/accounts", headers=platform, json={"payment_types": [
-            {"code": "9", "place": place, "name": "Gift cards", **over}]})
+            {"code": "9", "place": place, "name": "Gift Cards", **over}]})
         assert r.status_code == 200, r.text
         return next(p["line"] for p in r.json()["payment_types"] if p["code"] == "9")
 
@@ -1024,22 +1024,22 @@ def test_a_payment_type_brings_its_deleted_line_back(client, test_store_id, plat
     # While the number is on it, it is not deleted.
     r = client.delete(f"{URL}/{key}", headers=platform)
     assert r.status_code == 409 and r.json()["detail"] == (
-        "Payment types on 'Gift cards': Gift cards. Put them somewhere else "
+        "Payment types on 'Gift Cards': Gift Cards. Put them somewhere else "
         "first: Chart of accounts, Payment types."), r.text
-    assert _row(client, platform, key)["payment_types"] == ["Gift cards"]
+    assert _row(client, platform, key)["payment_types"] == ["Gift Cards"]
     put("cash")
     _delete(client, platform, key)
     assert _row(client, platform, key)["hidden"]
     assert put("own") == key
     row = _row(client, platform, key)
-    assert (row["hidden"], row["payment_types"]) == (False, ["Gift cards"])
+    assert (row["hidden"], row["payment_types"]) == (False, ["Gift Cards"])
     assert _day(client, platform)["values"][key] == 900
 
 
 def test_a_field_does_not_move_beside_a_built_in_one_of_its_name(client, admin):
     key = _add(client, admin, name="Cards", column="sales")
     assert _switch(client, admin, key, column="tenders").status_code == 422
-    assert _switch(client, admin, key, column="tenders", name="Card slips").status_code == 200
+    assert _switch(client, admin, key, column="tenders", name="Card Slips").status_code == 200
 
 
 def test_two_of_one_name_from_before_still_take_another_tick(client, test_store_id, platform):
@@ -1070,7 +1070,7 @@ def test_a_field_of_the_stores_own_has_no_switch(client, admin):
     assert r.status_code == 422
     assert r.json()["detail"] == "A field your store added has no switch. Delete it instead."
     row = _row(client, admin, key)
-    assert (row["hidden"], row["name"]) == (False, "Ice bags")
+    assert (row["hidden"], row["name"]) == (False, "Ice Bags")
 
 
 @pytest.mark.parametrize("days", [
@@ -1188,7 +1188,7 @@ def test_a_field_the_register_fills_is_not_deleted(client, test_store_id, platfo
     assert _row(client, platform, key)["departments"] == ["Air pump", "Bait"]
     r = client.delete(f"{URL}/{key}", headers=platform)
     assert r.status_code == 409 and r.json()["detail"] == (
-        "Departments on 'Ice bags': Air pump, Bait. Put them somewhere else "
+        "Departments on 'Ice Bags': Air pump, Bait. Put them somewhere else "
         "first: Chart of accounts, Departments."), r.text
     assert not _row(client, platform, key)["hidden"]
     for dept in (one, two):
@@ -1250,7 +1250,7 @@ def test_with_the_register_switched_off_a_filled_field_is_not_deleted(
     r = client.delete(f"{URL}/{key}", headers=platform)
     name = "Number 9" if on_it == "payment type" else "Bait"
     assert r.status_code == 409 and r.json()["detail"] == (
-        f"The register fills 'Ice bags' from: {name}. Its day close is not on "
+        f"The register fills 'Ice Bags' from: {name}. Its day close is not on "
         "for this store's Daily book. Ask DineroBook support to switch it on "
         "first."), r.text
     assert _day(client, platform) == was and not _row(client, platform, key)["hidden"]
@@ -1290,7 +1290,7 @@ def test_all_that_is_on_a_field_is_named_with_the_register_off(
     set_store_modules(test_store_id, REGISTER_DAY_FLAG, enabled=False)
     r = client.delete(f"{URL}/{key}", headers=platform)
     assert r.status_code == 409 and r.json()["detail"].startswith(
-        "The register fills 'Ice bags' from: Bait, Worms, Number 9. "), r.text
+        "The register fills 'Ice Bags' from: Bait, Worms, Number 9. "), r.text
 
 
 @pytest.mark.parametrize("on_it", ["line", "discount_line", "refund_line"])
@@ -1304,7 +1304,7 @@ def test_an_old_department_added_again_does_not_bring_a_deleted_field_back(
     _ready_store(test_store_id)
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
     _dropped(test_store_id, 300)
-    mine = _add(client, platform, name="Safe drop", column="tenders", category="tender")
+    mine = _add(client, platform, name="Safe Drop", column="tenders", category="tender")
     with db_session():
         fee = int(db.session.query(Department).filter_by(
             store_id=test_store_id, name="Money Trans Fee").one().id)
@@ -1342,14 +1342,14 @@ def test_an_old_department_added_again_does_not_bring_a_deleted_field_back(
 def test_a_renamed_department_does_not_rename_a_deleted_field(
     client, test_store_id, platform, deleted,
 ):
-    """Called Safe drop like the field it was on. It left the field, which
+    """Called Safe Drop like the field it was on. It left the field, which
     was deleted: that one is the built-in line of its name, so the name
     stays with it and the 3.00 is on the day once."""
     _ready_store(test_store_id)
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
     _dropped(test_store_id, 300)
-    mine = _add(client, platform, name="Safe drop", column="tenders", category="tender")
-    dept, = _departments(test_store_id, "Safe drop", line=mine)
+    mine = _add(client, platform, name="Safe Drop", column="tenders", category="tender")
+    dept, = _departments(test_store_id, "Safe Drop", line=mine)
     with db_session():
         db.session.get(Department, dept).created_at -= timedelta(days=60)
         db.session.commit()
@@ -1361,7 +1361,7 @@ def test_a_renamed_department_does_not_rename_a_deleted_field(
     r = client.put(f"/api/v2/dayclose/departments/{dept}", headers=platform,
                    json={"name": "Drops"})
     assert r.status_code == 200, r.text
-    assert _row(client, platform, mine)["name"] == ("Safe drop" if deleted else "Drops")
+    assert _row(client, platform, mine)["name"] == ("Safe Drop" if deleted else "Drops")
     sheet = _take(client, platform)
     assert (sheet["values"]["safe_drop"], sheet["values"][mine]) == (0, 300)
 
@@ -1387,7 +1387,7 @@ def test_a_field_an_old_department_still_fills_is_not_deleted(
         db.session.commit()
     r = client.delete(f"{URL}/{key}", headers=platform)
     assert r.status_code == 409 and r.json()["detail"] == (
-        "The register still fills 'Ice bags' from a department deleted long "
+        "The register still fills 'Ice Bags' from a department deleted long "
         "ago: Money Trans Fee. Set up its number first: Departments."), r.text
     r = client.post("/api/v2/dayclose/departments", headers=platform, json={
         "name": "Fees", "department_type": "service", "pos_codes": [number]})
@@ -1459,13 +1459,13 @@ def test_an_old_page_does_not_bring_a_field_back_beside_the_built_in_one(
     client, test_store_id, platform, where, built_in,
 ):
     """Safe drops (3.00) typed on the store's own field; it was deleted and
-    the built-in Safe drop switched on. A page open since before still has
+    the built-in Safe Drop switched on. A page open since before still has
     the department there and saves: refused, and the 3.00 is on the day
     once. With the name free it is a field in use again."""
     _ready_store(test_store_id)
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
     _dropped(test_store_id, 300)
-    mine = _add(client, platform, name="Safe drop", column="tenders", category="tender")
+    mine = _add(client, platform, name="Safe Drop", column="tenders", category="tender")
     dept, = _departments(test_store_id, "Bait")
     _type(client, platform, mine, 300)
     _delete(client, platform, mine)
@@ -1500,8 +1500,8 @@ def test_one_switched_off_before_with_something_on_it_goes_on_as_it_was(
     saved again, or gets another name, which the field takes; or an old
     department that is on it too is added again: it keeps its place."""
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
-    key = _add(client, platform, name="Safe drop", column="tenders", category="tender")
-    dept, = _departments(test_store_id, "Safe drop", line=key)
+    key = _add(client, platform, name="Safe Drop", column="tenders", category="tender")
+    dept, = _departments(test_store_id, "Safe Drop", line=key)
     old, = _departments(test_store_id, "Worms", line=key)
     with db_session():
         db.session.get(Department, old).is_active = False
@@ -1604,7 +1604,7 @@ def test_a_field_in_a_formula_is_not_deleted(client, test_store_id, platform):
     half = _add(client, platform, name="Half", source="formula", formula=f"{code} / 2")
     r = client.delete(f"{URL}/{key}", headers=platform)
     assert r.status_code == 409
-    assert r.json()["detail"] == "'Half' uses 'Ice bags' in its formula; change that first."
+    assert r.json()["detail"] == "'Half' uses 'Ice Bags' in its formula; change that first."
     assert _row(client, platform, key)["used_by"] == "Half"
     # Kept by a locked day, the formula is deleted and stays behind: the
     # field it names goes too, and stays behind with it.
@@ -1625,7 +1625,7 @@ def test_a_carried_field_does_not_come_back_to_one_that_is_worked_out(client, pl
     (no page makes either any more)."""
     key = _add(client, platform)
     code = _row(client, platform, key)["code"]
-    opening = {"name": "Opening check", "column": "sales", "category": "revenue",
+    opening = {"name": "Opening Check", "column": "sales", "category": "revenue",
                "source": "carry", "carry_from": code}
     carried = _add(client, platform, **opening)
     day_before = (DAY - timedelta(days=1)).isoformat()
@@ -1698,7 +1698,7 @@ def test_money_typed_as_a_payment_type_leaves_its_line(client, test_store_id, ad
 
     def put(place, **over):
         return client.put(f"{BOOK}/accounts", headers=admin, json={"payment_types": [
-            {"code": "9", "place": place, "name": "Gift cards", **over}]})
+            {"code": "9", "place": place, "name": "Gift Cards", **over}]})
 
     assert put("own", add=True).status_code == 200
     event.listen(StoreBookLine, "before_delete", typed_meanwhile)
@@ -1709,7 +1709,7 @@ def test_money_typed_as_a_payment_type_leaves_its_line(client, test_store_id, ad
     assert r.status_code == 200, r.text
     row = next(p for p in r.json()["payment_types"] if p["code"] == "9")
     assert row["place"] == "cash"
-    assert "Gift cards" in [
+    assert "Gift Cards" in [
         x["name"] for x in client.get(URL, headers=admin).json()["lines"]]
 
 
@@ -1758,7 +1758,7 @@ def test_adding_changing_and_deleting_a_field_is_in_the_log(client, test_store_i
         said = [row.summary for row in db.session.query(OperatorAuditLog).filter_by(
             store_id=test_store_id, target_type="store_book_line",
         ).order_by(OperatorAuditLog.id)]
-    assert len(said) == 6 and all("Ice bags" in line for line in said), said
+    assert len(said) == 6 and all("Ice Bags" in line for line in said), said
     assert [w for line in said for w in ("added", "deleted", "brought back") if w in line] == [
         "added", "deleted", "brought back", "deleted", "brought back"]
 
@@ -1776,7 +1776,7 @@ def test_a_purged_store_leaves_no_field():
     with db_session():
         gone, other = _store("cf-gone"), _store("cf-stays")
         for sid in (gone, other):
-            line = add_line(db.session, sid, name="Ice bags", column="sales", user_id=None)
+            line = add_line(db.session, sid, name="Ice Bags", column="sales", user_id=None)
             db.session.flush()
             set_cents(get_or_create_entry(db.session, sid, DAY), f"line:{line.id}", 1_500)
         store = db.session.get(Store, gone)

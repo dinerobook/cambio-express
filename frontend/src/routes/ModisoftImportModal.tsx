@@ -14,9 +14,9 @@ import { fmtNumber } from "../lib/formatters";
 import { t, tn, useT, type PluralBase } from "../i18n";
 import styles from "./ModisoftImportModal.module.css";
 
-// Price book → "Import from Modisoft". The person picks the .xlsx that
-// Modisoft's price book exports; the server CHECKS it first (nothing
-// written) and the report shows what would happen. Import sends the
+// Price book → "Import" (owner, 2026-12-31: only that word). The person
+// picks the .xlsx that Modisoft's price book exports; the server CHECKS
+// it first (nothing written) and the report shows what would happen. Import sends the
 // same file again with apply=true. Rules (matching, "an empty or zero
 // cell never overwrites", departments by name) live in
 // api/Modules/Catalog/Services/modisoft_import.py.

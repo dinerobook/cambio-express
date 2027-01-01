@@ -91,7 +91,7 @@ def test_a_shop_is_offered_its_own_names(shop):
     account = _account(shop.store_id)
     groups = shop.bank_names()
     assert list(groups) == [EXPENSES, INCOME, OTHER]
-    assert groups[EXPENSES] == {rent: "Rent", "rec_fuel": "Fuel bought"}
+    assert groups[EXPENSES] == {rent: "Rent", "rec_fuel": "Fuel Bought"}
     (charge,) = [s for s in groups[OTHER] if s.startswith("bank_charge")]
     assert set(groups[OTHER]) == {
         "internal_transfer", "cash_deposited", "sales_tax_paid", "ignore", charge,
@@ -406,9 +406,9 @@ def test_no_returned_check_question(shop, desc):
     _run(shop.store_id, fresh=[row])
     said = _bank_rows(shop)[row]
     assert (said["answer"], said["review_reason"]) == ("to_review", "no_rule")
-    bad = shop.name("Bad checks")
+    bad = shop.name("Bad Checks")
     assert _pick(shop, row, bad).status_code == 200
-    assert lines(shop.pl(), "expenses") == {("bank", "Bad checks"): 12_000}
+    assert lines(shop.pl(), "expenses") == {("bank", "Bad Checks"): 12_000}
     # At a store with money services the same row is asked about.
     set_store_modules(shop.store_id, MSB, enabled=True)
     other = _txn(shop.store_id, account, -13_000, D, desc=desc)

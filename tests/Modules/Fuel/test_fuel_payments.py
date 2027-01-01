@@ -69,7 +69,7 @@ def test_the_jobber_holds_every_card_inside_and_at_the_pump():
         # Cash (1) is the drawer's, never the jobber's.
         assert rows == {
             ("3", "Credit"): 48_500, ("4", "Debit"): 85_500,
-            ("202", "Out side credit"): 97_000, ("203", "Out side debit"): 31_800,
+            ("202", "Out Side Credit"): 97_000, ("203", "Out Side Debit"): 31_800,
         }
         assert o.invoices_cents == 2_123_250
         assert o.cards_cents == 48_500 + 85_500 + 97_000 + 31_800
@@ -99,8 +99,8 @@ def test_ready_made_card_numbers_are_the_jobbers():
         _cards(sid, D, sent)
         assert {(r.code, r.name, r.gross_cents)
                 for r in open_items(db.session, sid).cards} == {
-            ("3", "Credit card", 48_500), ("4", "Debit card", 85_500),
-            ("202", "Pump credit", 97_000), ("203", "Pump debit", 31_800),
+            ("3", "Credit Card", 48_500), ("4", "Debit Card", 85_500),
+            ("202", "Pump Credit", 97_000), ("203", "Pump Debit", 31_800),
         }
         # Made cash, or deleted: not the jobber's.
         save_payment_types(db.session, other, [
@@ -181,7 +181,7 @@ def test_the_routes(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     body = client.get("/api/v2/fuel/payments/open", headers=h).json()
     assert body["due_cents"] == 2_123_250 - 48_500 - 97_000
-    assert [c["name"] for c in body["cards"]] == ["Credit", "Out side credit"]
+    assert [c["name"] for c in body["cards"]] == ["Credit", "Out Side Credit"]
 
     r = client.put("/api/v2/fuel/payments/card-fee", headers=h,
                    json={"day": D.isoformat(), "code": "3", "fee_cents": 100})

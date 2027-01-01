@@ -32,6 +32,7 @@ from api.Modules.Batches.Requests.ach import (
 from api.Modules.Batches.Services import ach_auto, ach_calendar, ach_days
 from api.Modules.Batches.Services.ach_auto import AchError, PullView
 from api.Modules.Batches.Services.owed import owed_on
+from api.Modules.Catalog.Services import bank_rows
 
 router = APIRouter()
 
@@ -60,6 +61,7 @@ def _write_scope(db: Session, claims: dict[str, Any]) -> int:
             "code": "ach_auto_off",
             "message": "ACH auto-reconcile is not switched on for this store.",
         })
+    bank_rows.hold(db, sid)     # a pull is a bank row too
     return sid
 
 

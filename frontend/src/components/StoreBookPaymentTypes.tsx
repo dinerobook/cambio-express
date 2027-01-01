@@ -27,7 +27,7 @@ import styles from "./StoreBookPaymentTypes.module.css";
 // setup (Tender maintenance): 3 can be a card in one store and a check
 // in the next. Every store starts with the six usual numbers set up
 // (owner, 2026-12-28) and changes what is different there. Cards on the
-// daily book adds up the numbers placed as cards, Gas POS cards the
+// daily book adds up the numbers placed as cards, Gas POS Cards the
 // ones paid at the pump; cash and "Don't show" go on no line. Any other
 // number is not placed until somebody says what it is (never guessed,
 // owner 2026-12-15) and the bell asks for it. The

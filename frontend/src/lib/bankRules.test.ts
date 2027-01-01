@@ -84,7 +84,7 @@ describe("form values ↔ API body", () => {
 describe("describeAppliedRule", () => {
   it("reads every part of the apply report, leading space included", () => {
     expect(describeAppliedRule({ tagged: 5, booked: 3, locked_skipped: 1, matched: 0, maybe_in_daily_book: 2 }))
-      .toBe(" 5 tagged, 3 booked on the daily book, 2 left in Needs you (maybe in the daily book already), 1 skipped (day locked).");
+      .toBe(" 5 tagged, 3 booked on the daily book, 2 left in Needs you (maybe entered already), 1 skipped (day locked).");
   });
 
   it("leaves out zero booked / skipped but always says how many were tagged", () => {

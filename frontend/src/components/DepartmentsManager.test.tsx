@@ -14,8 +14,9 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { pickFilter } from "../test/filters";
 
-// The store's department setup (Setup → Departments). Pinned: the empty catalog offers
-// Add department and Import, never a ready-made list; a department
+// The store's department setup (Setup → Departments). Pinned: the empty
+// catalog offers Add department, the default departments and Import, and
+// nothing is made before a press; a department
 // deletes only with the Delete box; a
 // refused save shows inside the popup; the Modisoft-style setup
 // fields (register number, type, tax, age, NACS) are sent as typed;
@@ -28,7 +29,13 @@ import { pickFilter } from "../test/filters";
 
 const createDepartment = vi.fn();
 const updateDepartment = vi.fn();
+const readDepartments = vi.fn();
 const deleteDepartment = vi.fn();
+const addDefaultDepartments = vi.fn();
+const FUEL_DEFAULT = {
+  key: "fuel", name: "Fuel", type_group: "fuel", side: "in", pos_codes: ["1024"],
+  fixed: true, register_name: null, existing_name: null, deleted: false,
+};
 let departments: unknown[] = [];
 let missing: unknown[] = [];
 // The Chart of accounts, null = a store without the register feed.
@@ -49,8 +56,13 @@ vi.mock("../api/dayclose", async (importOriginal) => ({
   useDepartmentSuggestion: (name: string) => seedSuggestionQuery(name),
   useDepartments: () => ({ data: { departments }, isLoading: false, isError: false, refetch: vi.fn() }),
   useMissingDepartmentNumbers: () => ({ data: { numbers: missing } }),
+  useDefaultDepartments: () => ({
+    data: { departments: [FUEL_DEFAULT], places: true }, isError: false, refetch: vi.fn(),
+  }),
+  addDefaultDepartments: (...a: unknown[]) => addDefaultDepartments(...a),
   createDepartment: (...a: unknown[]) => createDepartment(...a),
   updateDepartment: (...a: unknown[]) => updateDepartment(...a),
+  readDepartments: () => readDepartments(),
   deleteDepartment: (...a: unknown[]) => deleteDepartment(...a),
 }));
 
@@ -86,15 +98,15 @@ function renderManager(
 }
 
 const typeBox = (box: HTMLElement) => (
-  within(box).getByRole<HTMLSelectElement>("combobox", { name: /^Department type/ })
+  within(box).getByRole<HTMLSelectElement>("combobox", { name: /^Department Type/ })
 );
 /** The type picked now, as the box shows it. */
 const typeOf = (box: HTMLElement) => typeBox(box).selectedOptions[0]?.textContent;
 const NO_TYPE = "— Select —";
-const NEGATIVE = "Negative department (money goes out)";
+const NEGATIVE = "Negative Department (Money Goes Out)";
 const negative = (box: HTMLElement) => within(box).getByRole("checkbox", { name: NEGATIVE });
 const percentBox = (box: HTMLElement) => (
-  within(box).queryByRole("textbox", { name: /^Your commission/ })
+  within(box).queryByRole("textbox", { name: /^Your Commission/ })
 );
 
 /** Press the form's button once the name has been looked up. */
@@ -116,21 +128,39 @@ beforeEach(() => {
   accounts = null;
   createDepartment.mockReset().mockResolvedValue({});
   updateDepartment.mockReset().mockResolvedValue({});
+  readDepartments.mockReset().mockImplementation(async () => ({ departments }));
   deleteDepartment.mockReset().mockResolvedValue(undefined);
+  addDefaultDepartments.mockReset().mockResolvedValue({ created: 1 });
   departments = [];
 });
 
 describe("<DepartmentsManager>", () => {
-  it("offers Add department and Import on an empty catalog, no ready-made list", async () => {
-    // Owner, 2026-12-16: "starter departments ki list nahi rakhni bhai,
-    // import ya add department ka option de diya hai".
+  it("an empty list offers the default departments", async () => {
+    // Owner, 2026-12-31: "ek button banao import default department k
+    // naam se us ko press karne per sub ban jaye". Until then there was
+    // no ready-made list at all (2026-12-16); nothing is made by itself.
     renderManager();
     expect(screen.getByText("No departments yet")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "+ Add department" })).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "Import from Modisoft" })).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: /starter/i })).toBeNull();
-    await openAdd();
-    expect(createDepartment).not.toHaveBeenCalled();
+    // In the page's head, and again in the card of the empty list.
+    for (const name of ["+ Add department", "Import default departments", "Import"]) {
+      expect(screen.getAllByRole("button", { name })).toHaveLength(2);
+    }
+    await userEvent.click(screen.getAllByRole("button", { name: "Import default departments" })[1]);
+    const dialog = await screen.findByRole("dialog", { name: "Import default departments" });
+    expect(addDefaultDepartments).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add 1 department" }));
+    await waitFor(() => expect(addDefaultDepartments).toHaveBeenCalledWith([
+      { key: "fuel", pos_codes: ["1024"] },
+    ]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("without Add there is no import and no default departments", () => {
+    setCurrentIdentity({ ...TEST_ADMIN, permissions: ["day_close.read", "departments.update"] });
+    renderManager();
+    for (const name of ["+ Add department", "Import default departments", "Import"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
   });
 
   // Owner, 2026-12-10: no Active / Inactive; Add, Edit and Delete,
@@ -191,13 +221,13 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO, { ...LOTTERY, commission_rate: 0.05 }];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["POS no", "Department", "Type", "Tax", "Min age", "NACS", ""],
+      ["POS No", "Department", "Type", "Tax", "Min Age", "NACS", ""],
     );
     const lottery = screen.getByText("LOTTERY").closest("tr")!;
     expect(within(lottery).getByText("14")).toBeInTheDocument();
     expect(within(lottery).getByText("Lottery")).toBeInTheDocument();
     expect(within(lottery).getByText("5% commission")).toBeInTheDocument();
-    expect(within(lottery).getByText("Non taxable")).toBeInTheDocument();
+    expect(within(lottery).getByText("Non Taxable")).toBeInTheDocument();
     expect(within(lottery).getByText("18+")).toBeInTheDocument();
     expect(screen.getByText("2 departments")).toBeInTheDocument();
   });
@@ -205,7 +235,7 @@ describe("<DepartmentsManager>", () => {
   it("searches by name or register number and filters by type", async () => {
     departments = [TOBACCO, { ...LOTTERY, name: "LOTTERY PAID OUT", is_negative_sales: true }];
     renderManager();
-    expect(screen.getByText("Negative department")).toBeInTheDocument();
+    expect(screen.getByText("Negative Department")).toBeInTheDocument();
     const search = screen.getByRole("searchbox", { name: "Search" });
     await userEvent.type(search, "14");
     expect(screen.queryByText("Tobacco")).not.toBeInTheDocument();
@@ -237,8 +267,8 @@ describe("<DepartmentsManager>", () => {
     // The lottery is never taxed; its commission starts at the usual 5.
     expect(within(dialog).queryByRole("group", { name: "Is it taxed?" })).toBeNull();
     expect(percentBox(dialog)).toHaveValue("5");
-    await userEvent.type(within(dialog).getByLabelText(/^POS dept no/), "13");
-    await userEvent.selectOptions(within(dialog).getByLabelText("Age restriction"), "18");
+    await userEvent.type(within(dialog).getByLabelText(/^POS Dept No/), "13");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Age Restriction"), "18");
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
       name: "LOTTO", type_group: "lottery", commission_rate: 0.05,
@@ -251,11 +281,11 @@ describe("<DepartmentsManager>", () => {
   it("has every field of the register's department screen, with its defaults", async () => {
     renderManager();
     const dialog = await openAdd();
-    const nacs = within(dialog).getByLabelText(/^Network product code/);
+    const nacs = within(dialog).getByLabelText(/^Network Product Code/);
     expect(nacs).toHaveValue("400");
     const ticks = [
-      "Food stampable (EBT)", "Discountable", "May appear as a department key",
-      "Is a coupon key", "Show on the till close report",
+      "Food Stampable (EBT)", "Discountable", "May Appear As A Department Key",
+      "Is A Coupon Key", "Show On The Till Close Report",
     ];
     for (const name of ticks) {
       const box = within(dialog).getByRole("checkbox", { name });
@@ -369,7 +399,7 @@ describe("<DepartmentsManager>", () => {
     const name = within(dialog).getByLabelText(/^Name/);
     await userEvent.clear(name);
     await userEvent.type(name, "Snacks");
-    expect(within(dialog).queryByLabelText(/^Starts on/)).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Starts On/)).toBeNull();
     await press(dialog, "Save changes");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledTimes(1));
     expect(updateDepartment.mock.calls[0][1]).toMatchObject({
@@ -426,7 +456,7 @@ describe("<DepartmentsManager>", () => {
     await userEvent.clear(percentBox(dialog)!);
     await userEvent.type(percentBox(dialog)!, "6");
     expect(within(dialog).getByText("The days before keep the old percent.")).toBeInTheDocument();
-    const since = within(dialog).getByLabelText(/^Starts on/);
+    const since = within(dialog).getByLabelText(/^Starts On/);
     await userEvent.clear(since);
     await userEvent.type(since, "2026-01-01");
     await press(dialog, "Save changes");
@@ -458,12 +488,77 @@ describe("<DepartmentsManager>", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add department" });
     // The register's number and name are filled in, and the name says what it is.
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("MONEY ORDER");
-    expect(within(dialog).getByLabelText(/^POS dept no/)).toHaveValue("4");
+    expect(within(dialog).getByLabelText(/^POS Dept No/)).toHaveValue("4");
     await waitFor(() => expect(typeOf(dialog)).toBe("Service"));
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
       name: "MONEY ORDER", type_group: "services", pos_codes: ["4"],
     })));
+  });
+
+  const LOTTO_NUMBER = {
+    code: "31", name: "Lotto Ticket", first_day: "2026-12-01", last_day: "2026-12-09",
+    last_amount: 40, fits: { id: 8, name: "Lotto Sales" },
+  };
+  const LOTTO = { ...LOTTERY, id: 8, name: "Lotto Sales", pos_codes: [] as string[] };
+
+  it("a number that fits a department asks first", async () => {
+    departments = [TOBACCO, LOTTO];
+    missing = [LOTTO_NUMBER];
+    renderManager();
+    const setUp = () => userEvent.click(screen.getByRole("button", { name: "Set up department number 31" }));
+    await setUp();
+    let dialog = await screen.findByRole("dialog", { name: "Register number 31" });
+    expect(dialog).toHaveTextContent("Your register calls it Lotto Ticket.");
+    expect(dialog).toHaveTextContent("Is this your Lotto Sales?");
+    // No: another one, the form opens with what the register says.
+    await userEvent.click(within(dialog).getByRole("button", { name: "No, add a new one" }));
+    dialog = await screen.findByRole("dialog", { name: "Add department" });
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("Lotto Ticket");
+    expect(within(dialog).getByLabelText(/^POS Dept No/)).toHaveValue("31");
+    expect(updateDepartment).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    // Yes: only its number is saved, and no second one is made.
+    await setUp();
+    dialog = await screen.findByRole("dialog", { name: "Register number 31" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Yes, it is" }));
+    await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(8, { pos_codes: ["31"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(createDepartment).not.toHaveBeenCalled();
+  });
+
+  it("a number that fits is added to what the department has by now", async () => {
+    departments = [LOTTO];
+    missing = [LOTTO_NUMBER];
+    // Somebody gave it 12 since this page was opened.
+    readDepartments.mockResolvedValue({ departments: [{ ...LOTTO, pos_codes: ["12"] }] });
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Set up department number 31" }));
+    const dialog = await screen.findByRole("dialog", { name: "Register number 31" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Yes, it is" }));
+    await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(8, { pos_codes: ["12", "31"] }));
+  });
+
+  it("says in the popup why the number could not be saved", async () => {
+    departments = [LOTTO];
+    missing = [LOTTO_NUMBER];
+    updateDepartment.mockRejectedValue(
+      new ApiError(409, "POS dept no 31 already belongs to 'Beer'.", null),
+    );
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Set up department number 31" }));
+    const dialog = await screen.findByRole("dialog", { name: "Register number 31" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Yes, it is" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("already belongs to 'Beer'");
+  });
+
+  it("without Edit the form opens at once", async () => {
+    setCurrentIdentity({ ...TEST_ADMIN, permissions: ["day_close.read", "departments.create"] });
+    departments = [LOTTO];
+    missing = [LOTTO_NUMBER];
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Set up department number 31" }));
+    expect(await screen.findByRole("dialog", { name: "Add department" })).toBeInTheDocument();
   });
 
   it("shows no such list without the Add box", () => {
@@ -479,7 +574,7 @@ describe("<DepartmentsManager>", () => {
     renderManager();
     const dialog = await openAdd();
     await userEvent.type(within(dialog).getByLabelText(/^Name/), "CIGAR");
-    await userEvent.type(within(dialog).getByLabelText(/^POS dept no/), "3, 9");
+    await userEvent.type(within(dialog).getByLabelText(/^POS Dept No/), "3, 9");
     await press(dialog, "Add department");
     expect(await within(dialog).findByText("9 already belongs to Tobacco.")).toBeInTheDocument();
     expect(createDepartment).not.toHaveBeenCalled();
@@ -495,7 +590,7 @@ describe("<DepartmentsManager>", () => {
     renderManager();
     const dialog = await openAdd();
     await userEvent.type(within(dialog).getByLabelText(/^Name/), "CIGAR 2");
-    await userEvent.type(within(dialog).getByLabelText(/^POS dept no/), "3");
+    await userEvent.type(within(dialog).getByLabelText(/^POS Dept No/), "3");
     await press(dialog, "Add department");
     expect(await within(dialog).findByText(/already belongs to 'CIGAR'/)).toBeInTheDocument();
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
@@ -506,10 +601,10 @@ describe("<DepartmentsManager>", () => {
     renderManager();
     await userEvent.click(screen.getByRole("button", { name: "Open Tobacco" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
-    const pos = within(dialog).getByLabelText(/^POS dept no/);
+    const pos = within(dialog).getByLabelText(/^POS Dept No/);
     expect(pos).toHaveValue("9");
     await userEvent.type(pos, ", 27");
-    await userEvent.selectOptions(within(dialog).getByLabelText("Age restriction"), "");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Age Restriction"), "");
     await press(dialog, "Save changes");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(4, expect.objectContaining({
       name: "Tobacco", type_group: "merchandise",
@@ -518,16 +613,16 @@ describe("<DepartmentsManager>", () => {
     })));
   });
 
-  // Owner, 2026-12-23: Merchandise opens Taxable / Non taxable, as the
+  // Owner, 2026-12-23: Merchandise opens Taxable / Non Taxable, as the
   // register's tax group; the rate itself is the store's.
-  it("saves Taxable or Non taxable for merchandise", async () => {
+  it("saves Taxable or Non Taxable for merchandise", async () => {
     renderManager();
     const dialog = await openAdd();
     await userEvent.type(within(dialog).getByLabelText(/^Name/), "Grocery");
     await waitFor(() => expect(typeOf(dialog)).toBe("Merchandise"));
     expect(within(dialog).getByRole("button", { name: "Taxable" }))
       .toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Non taxable" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Non Taxable" }));
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Grocery", is_taxable: false }),
@@ -574,7 +669,7 @@ describe("<DepartmentsManager>", () => {
     expect(screen.getByText("Taxable · 8.25%")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Open Tobacco" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
-    const rate = () => within(dialog).queryByRole("textbox", { name: /^Sales tax/ });
+    const rate = () => within(dialog).queryByRole("textbox", { name: /^Sales Tax/ });
     expect(rate()).toHaveValue("8.25");
     await userEvent.clear(rate()!);
     await userEvent.type(rate()!, "825");
@@ -590,13 +685,13 @@ describe("<DepartmentsManager>", () => {
     ));
   });
 
-  it("has no percent box, and takes the percent off, when Non taxable", async () => {
+  it("has no percent box, and takes the percent off, when Non Taxable", async () => {
     departments = [{ ...TOBACCO, tax_rate: 0.0825 }];
     renderManager();
     await userEvent.click(screen.getByRole("button", { name: "Open Tobacco" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Non taxable" }));
-    expect(within(dialog).queryByRole("textbox", { name: /^Sales tax/ })).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Non Taxable" }));
+    expect(within(dialog).queryByRole("textbox", { name: /^Sales Tax/ })).toBeNull();
     await press(dialog, "Save changes");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(
       TOBACCO.id, expect.objectContaining({ is_taxable: false, tax_rate: 0 }),
@@ -651,7 +746,7 @@ describe("the Daily book", () => {
   const chart = {
     layout: [{
       column: "sales", label: "In",
-      sections: [{ key: "store_lines", label: "Your lines", fields: [{ key: "line:9", label: "Scratch" }] }],
+      sections: [{ key: "store_lines", label: "Your Lines", fields: [{ key: "line:9", label: "Scratch" }] }],
     }],
     lines: [], targets: ["line:9"], departments: [], fixed: [], last_close: null, payment_types: [],
   };
@@ -667,7 +762,7 @@ describe("the Daily book", () => {
     renderManager();
     const cell = (name: string) => within(screen.getByText(name).closest("tr")!)
       .getAllByRole("cell")[3].textContent;
-    expect(cell("Tobacco")).toBe("Store sales (Taxable / Non tax)");
+    expect(cell("Tobacco")).toBe("Store Sales (Taxable / Non Tax)");
     expect(cell("LOTTERY")).toBe("Scratch");
     expect(cell("LOTTO")).toBe("Waiting");
     expect(cell("DONATIONS")).toBe("Not shown");
@@ -826,7 +921,7 @@ describe("the department form: the scout, 2026-12-23", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.clear(percentBox(dialog)!);
     await userEvent.type(percentBox(dialog)!, "7");
-    const since = within(dialog).getByLabelText("Starts on");
+    const since = within(dialog).getByLabelText("Starts On");
     await userEvent.clear(since);
     await userEvent.type(since, "12/01/2026");
     await press(dialog, "Save changes");
@@ -842,7 +937,7 @@ describe("the department form: the scout, 2026-12-23", () => {
     const box = screen.getByRole("region", { name: "Departments that need you" });
     await userEvent.selectOptions(typeBox(box), "Merchandise");
     await userEvent.click(within(box).getByRole("button", { name: "Taxable" }));
-    await userEvent.type(within(box).getByLabelText(/^Sales tax/), "8.25");
+    await userEvent.type(within(box).getByLabelText(/^Sales Tax/), "8.25");
     await press(box, "Save and next");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(31, {
       type_group: "merchandise", is_negative_sales: false,

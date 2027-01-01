@@ -40,8 +40,8 @@ const LAYOUT = [
     ] },
   ] },
   { column: "tenders", label: "Out", sections: [
-    { key: "closing_cash", label: "Closing cash", fields: [
-      { key: "closing_cash", label: "Closing cash" },
+    { key: "closing_cash", label: "Closing Cash", fields: [
+      { key: "closing_cash", label: "Closing Cash" },
     ] },
   ] },
 ];
@@ -131,7 +131,7 @@ describe("Store daily book: saving", () => {
     await type("Taxable", "999999999");
     await type("Lottery sales", "40");
     await waitFor(() => expect(sent()).toHaveLength(2));
-    await type("Closing cash", "7");
+    await type("Closing Cash", "7");
     await waitFor(() => expect(sent()).toContainEqual({ lottery_sales: 4_000 }));
     expect(sent()).toContainEqual({ closing_cash: 700 });
     expect(await screen.findByText("Not saved")).toBeInTheDocument();

@@ -107,7 +107,7 @@ class DepartmentUpdateRequest(_DepartmentExtras):
     # (owner, 2026-12-10).
     department_type: DepartmentType | None = None
     is_taxable: bool | None = None
-    # 0 clears it, None = leave unchanged. Non taxable clears it too.
+    # 0 clears it, None = leave unchanged. Non Taxable clears it too.
     tax_rate:   float | None = Field(None, ge=0, le=1)
     # 0 clears the age limit (None = leave unchanged).
     min_age:    int | None = Field(None, ge=0, le=99)
@@ -185,10 +185,20 @@ class DepartmentSuggestionResponse(BaseModel):
     sure: bool
 
 
+class FittingDepartment(BaseModel):
+    """A department of the store without a number, that a number the
+    register sold under looks like."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    name: str
+
+
 class MissingDepartmentNumber(BaseModel):
     """A department number the register sold under that no department
     holds. `name` is the register's own name for it; `last_amount` is
-    what it sold on `last_day` (dollars, after refunds and promotions)."""
+    what it sold on `last_day` (dollars, after refunds and promotions).
+    `fits`: the department it most likely is, null = none or not sure."""
     model_config = ConfigDict(extra="forbid")
 
     code: str
@@ -196,6 +206,7 @@ class MissingDepartmentNumber(BaseModel):
     first_day: str
     last_day: str
     last_amount: float
+    fits: FittingDepartment | None
 
 
 class MissingDepartmentNumbersResponse(BaseModel):
@@ -208,6 +219,56 @@ class DepartmentResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     department: DepartmentRow
+
+
+# ── The ready-made departments ─────────────────────────────
+
+
+class DefaultDepartmentRow(BaseModel):
+    """A ready-made department as the store may take it. `pos_codes` is
+    what its number box starts with: `fixed` when the number is the same
+    in every store, else the one the register calls `register_name`.
+    `existing_name`: the store has it already, under this name.
+    `deleted`: the store had it and deleted it."""
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    name: str
+    type_group: TypeGroupKey
+    side: Literal["in", "out"]
+    pos_codes: list[str]
+    fixed: bool
+    register_name: str | None
+    existing_name: str | None
+    deleted: bool
+
+
+class DefaultDepartmentsResponse(BaseModel):
+    """`places`: what is made goes In or Out on the Daily book at once
+    (the register fills it, and this person may say so)."""
+    model_config = ConfigDict(extra="forbid")
+
+    departments: list[DefaultDepartmentRow]
+    places: bool
+
+
+class DefaultDepartmentPick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: DepartmentType
+    pos_codes: list[PosCode] = Field(default_factory=list, max_length=20)
+
+
+class DefaultDepartmentsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    departments: list[DefaultDepartmentPick] = Field(..., min_length=1, max_length=40)
+
+
+class DefaultDepartmentsAdded(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    created: int
 
 
 # ── Modisoft department import ─────────────────────────────

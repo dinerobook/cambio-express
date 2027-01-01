@@ -15,7 +15,7 @@ import type { Checked } from "../components/InvoiceLine";
 import { InvoiceLines, type LinesHandle } from "../components/InvoiceLines";
 import type { Waiting } from "../components/InvoiceScan";
 import { InvoiceCount } from "../components/InvoiceScanned";
-import { InvoiceState, InvoiceView } from "../components/InvoiceView";
+import { BankRowLink, InvoiceState, InvoiceView } from "../components/InvoiceView";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { PageState } from "../components/PageState";
 import { PaymentFields } from "../components/PaymentFields";
@@ -23,7 +23,7 @@ import { PickOrAdd } from "../components/PickOrAdd";
 import { VendorModal } from "../components/PriceBookForms";
 import {
   Alert, Button, ButtonLink, Card, DateInput, ErrorState, Field, FormActions,
-  Input, Loading, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
+  InfoTip, Input, Loading, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
   Section, Textarea, useToast,
 } from "../components/ui";
 import { apiErrorMessage } from "../lib/api";
@@ -563,6 +563,12 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
               ways={["open", "cash", "check", "bank"]}
               question={t("invForm.howPaid")} dateError={refused.paidOn}
             />
+            {existing?.in_bank && (
+              <p className="ds-muted">
+                {t("retMatch.bankTitle")}: <BankRowLink row={existing.in_bank} />
+                <InfoTip text={t("vendorPaid.inBankTip")} />
+              </p>
+            )}
           </div>
         </Card>}
         {step === "paper" && (

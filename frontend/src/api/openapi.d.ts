@@ -2097,8 +2097,8 @@ export interface paths {
         /**
          * Expected Route
          * @description What the books say should reach the bank and no bank row took
-         *     yet: ACH pulls due, and check deposits from the daily book
-         *     (BankSync INVARIANTS "One engine"). Read only.
+         *     yet: ACH pulls due, check deposits from the daily book, and checks
+         *     written to vendors (BankSync INVARIANTS "One engine"). Read only.
          */
         get: operations["expected_route_bank_reconcile_expected_get"];
         put?: never;
@@ -2605,6 +2605,77 @@ export interface paths {
          *     entry to remove: it is matched, and the typed one takes its line.
          */
         post: operations["use_entry_route_bank_transactions__txn_id__use_entry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/transactions/{txn_id}/vendor-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments Route
+         * @description The invoices this bank row is joined to, or the ones it may have
+         *     paid: the same amount, near the bank's day.
+         */
+        get: operations["payments_route_bank_transactions__txn_id__vendor_invoices_get"];
+        put?: never;
+        /**
+         * Join Route
+         * @description "Yes, this invoice": the bank row paid these. One not paid yet is
+         *     paid now, on the bank's day and with its check number. A row on an
+         *     expense leaves it, so the money counts once, through the invoice.
+         *     Sending the same again is OK.
+         */
+        post: operations["join_route_bank_transactions__txn_id__vendor_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/transactions/{txn_id}/vendor-invoices/of/{vendor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vendors Invoices Route
+         * @description One vendor's invoices that no bank row has: not paid yet, or paid
+         *     by check or bank around the bank's day.
+         */
+        get: operations["vendors_invoices_route_bank_transactions__txn_id__vendor_invoices_of__vendor_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/transactions/{txn_id}/vendor-invoices/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Route
+         * @description "No": none of the invoices that fit. Remembered, so the row is not
+         *     asked about them again. A bank rule that waited for this answer tags
+         *     it now, and a row it tagged before that may be them asks instead.
+         */
+        post: operations["reject_route_bank_transactions__txn_id__vendor_invoices_reject_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4556,6 +4627,37 @@ export interface paths {
         put?: never;
         /** Create Department Route */
         post: operations["create_department_route_dayclose_departments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dayclose/departments/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Default Departments Route
+         * @description The ready-made departments (Fuel, Lottery Sales, Money Order...),
+         *     each with the number the register's own name gives it, and the ones
+         *     the store has already. Writes nothing.
+         */
+        get: operations["default_departments_route_dayclose_departments_defaults_get"];
+        put?: never;
+        /**
+         * Add Default Departments Route
+         * @description Make the ready-made departments a person ticked, with the
+         *     register numbers they saw. All or nothing: one the store has by now,
+         *     or a number of another department, is a 409 and nothing is saved.
+         *     Each then goes In or Out as its row said, where the person may say
+         *     that (``places``); else it waits on the Chart of accounts like any
+         *     new department.
+         */
+        post: operations["add_default_departments_route_dayclose_departments_defaults_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11019,6 +11121,12 @@ export interface components {
              * @default
              */
             transfer_account: string;
+            /**
+             * Vendor Choices
+             * @default 0
+             */
+            vendor_choices: number;
+            vendor_payment?: components["schemas"]["VendorPaymentRow"] | null;
         };
         /** BankTxnBreakdownResponse */
         BankTxnBreakdownResponse: {
@@ -13637,6 +13745,65 @@ export interface components {
             /** Price */
             price: number | null;
         };
+        /** DefaultDepartmentPick */
+        DefaultDepartmentPick: {
+            /** Key */
+            key: string;
+            /** Pos Codes */
+            pos_codes?: string[];
+        };
+        /**
+         * DefaultDepartmentRow
+         * @description A ready-made department as the store may take it. `pos_codes` is
+         *     what its number box starts with: `fixed` when the number is the same
+         *     in every store, else the one the register calls `register_name`.
+         *     `existing_name`: the store has it already, under this name.
+         *     `deleted`: the store had it and deleted it.
+         */
+        DefaultDepartmentRow: {
+            /** Deleted */
+            deleted: boolean;
+            /** Existing Name */
+            existing_name: string | null;
+            /** Fixed */
+            fixed: boolean;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Pos Codes */
+            pos_codes: string[];
+            /** Register Name */
+            register_name: string | null;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "in" | "out";
+            /** Type Group */
+            type_group: string;
+        };
+        /** DefaultDepartmentsAdded */
+        DefaultDepartmentsAdded: {
+            /** Created */
+            created: number;
+        };
+        /** DefaultDepartmentsRequest */
+        DefaultDepartmentsRequest: {
+            /** Departments */
+            departments: components["schemas"]["DefaultDepartmentPick"][];
+        };
+        /**
+         * DefaultDepartmentsResponse
+         * @description `places`: what is made goes In or Out on the Daily book at once
+         *     (the register fills it, and this person may say so).
+         */
+        DefaultDepartmentsResponse: {
+            /** Departments */
+            departments: components["schemas"]["DefaultDepartmentRow"][];
+            /** Places */
+            places: boolean;
+        };
         /** DepartmentImportCheckRequest */
         DepartmentImportCheckRequest: {
             /** Content Base64 */
@@ -14450,7 +14617,8 @@ export interface components {
          * @description One thing the books say should reach the bank and has no bank
          *     row yet (Reconcile → Expected). ``kind`` ach_pull: a money
          *     transfer company's pull, ``pull`` its detail; entry: a daily book
-         *     deposit or cash drop.
+         *     deposit or cash drop; vendor_check: a check written for a vendor's
+         *     invoices, ``vendor_payment``.
          */
         ExpectedRow: {
             /** Amount */
@@ -14471,7 +14639,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "ach_pull" | "entry";
+            kind: "ach_pull" | "entry" | "vendor_check";
             /**
              * Label
              * @default
@@ -14480,6 +14648,7 @@ export interface components {
             pull?: components["schemas"]["AchPullRow"] | null;
             /** Status */
             status: string;
+            vendor_payment?: components["schemas"]["VendorPaymentRow"] | null;
         };
         /** ExpenseBuiltInRow */
         ExpenseBuiltInRow: {
@@ -14531,6 +14700,16 @@ export interface components {
             slug: string;
             /** Used */
             used: number;
+        };
+        /**
+         * ExpenseCategorySaved
+         * @description ``name``: as it was written down, every word with a capital.
+         */
+        ExpenseCategorySaved: {
+            /** Name */
+            name: string;
+            /** Ok */
+            ok: boolean;
         };
         /** ExpenseChangeRequest */
         ExpenseChangeRequest: {
@@ -14666,6 +14845,17 @@ export interface components {
             ratio: number;
             /** Tax */
             tax: number;
+        };
+        /**
+         * FittingDepartment
+         * @description A department of the store without a number, that a number the
+         *     register sold under looks like.
+         */
+        FittingDepartment: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /**
          * ForgotPasswordRequest
@@ -15454,6 +15644,16 @@ export interface components {
             /** Token */
             token: string;
         };
+        /**
+         * InvoiceBankRow
+         * @description The bank row that paid it (Money → Reconcile).
+         */
+        InvoiceBankRow: {
+            /** Day */
+            day: string;
+            /** Description */
+            description: string;
+        };
         /** InvoiceDetail */
         InvoiceDetail: {
             /** Check Number */
@@ -15464,6 +15664,7 @@ export interface components {
             entered_by: string;
             /** Id */
             id: number;
+            in_bank: components["schemas"]["InvoiceBankRow"] | null;
             /** Invoice Date */
             invoice_date: string;
             /** Invoice Number */
@@ -16272,6 +16473,11 @@ export interface components {
             /** Vendor Id */
             vendor_id?: number | null;
         };
+        /** JoinVendorInvoicesRequest */
+        JoinVendorInvoicesRequest: {
+            /** Invoice Ids */
+            invoice_ids: number[];
+        };
         /**
          * LineItemCreateRequest
          * @description POST body for /daily/{store}/{date}/line-items. Validates
@@ -16823,12 +17029,14 @@ export interface components {
          * @description A department number the register sold under that no department
          *     holds. `name` is the register's own name for it; `last_amount` is
          *     what it sold on `last_day` (dollars, after refunds and promotions).
+         *     `fits`: the department it most likely is, null = none or not sure.
          */
         MissingDepartmentNumber: {
             /** Code */
             code: string;
             /** First Day */
             first_day: string;
+            fits: components["schemas"]["FittingDepartment"] | null;
             /** Last Amount */
             last_amount: number;
             /** Last Day */
@@ -20993,7 +21201,7 @@ export interface components {
         };
         /**
          * StoreBookCardBrandList
-         * @description A card line (Cards, Gas POS cards) by brand, read-only (P5).
+         * @description A card line (Cards, Gas POS Cards) by brand, read-only (P5).
          *     `register_cents` is the register's figure for the line (null when
          *     the day close is not ready); `difference_cents` = the brands' total
          *     less it (null with no register figure).
@@ -21016,7 +21224,7 @@ export interface components {
         /**
          * StoreBookCashInvoices
          * @description The vendor invoices paid from the register's cash that day, and
-         *     the box they stand under: Cash purchases, or the deleted field that
+         *     the box they stand under: Cash Purchases, or the deleted field that
          *     is that line on this day.
          */
         StoreBookCashInvoices: {
@@ -21515,7 +21723,7 @@ export interface components {
          *     silently discarded a number.
          *
          *     ``null`` = the box was left empty: it takes the register's figure
-         *     when there is one (owner, 2026-12-24), Cash purchases the vendors'
+         *     when there is one (owner, 2026-12-24), Cash Purchases the vendors'
          *     cash invoices too. 0 is a number a person typed.
          */
         StoreBookUpdateRequest: {
@@ -24101,6 +24309,48 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * VendorInvoiceRef
+         * @description A purchase invoice, as the bank side names it.
+         */
+        VendorInvoiceRef: {
+            /**
+             * Check Number
+             * @default
+             */
+            check_number: string;
+            /** Id */
+            id: number;
+            /**
+             * Invoice Date
+             * Format: date
+             */
+            invoice_date: string;
+            /** Invoice Number */
+            invoice_number: string;
+            /**
+             * Paid How
+             * @default
+             */
+            paid_how: string;
+            /** Paid On */
+            paid_on?: string | null;
+            /** Status */
+            status: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * VendorInvoicesToPickResponse
+         * @description One vendor's invoices that no bank row has, to tick: the nearest to
+         *     the bank's day, and how many there are.
+         */
+        VendorInvoicesToPickResponse: {
+            /** Invoices */
+            invoices: components["schemas"]["VendorInvoiceRef"][];
+            /** Total */
+            total: number;
+        };
         /** VendorListResponse */
         VendorListResponse: {
             /** Vendors */
@@ -24118,6 +24368,33 @@ export interface components {
             vendor_id: number;
             /** Vendor Name */
             vendor_name: string;
+        };
+        /**
+         * VendorPaymentRow
+         * @description What one bank row pays a vendor: one invoice, or several on one
+         *     check, what went back taken off.
+         */
+        VendorPaymentRow: {
+            /** Invoices */
+            invoices: components["schemas"]["VendorInvoiceRef"][];
+            /** Same Check */
+            same_check: boolean;
+            /** Total */
+            total: number;
+            /** Vendor Id */
+            vendor_id: number;
+            /** Vendor Name */
+            vendor_name: string;
+        };
+        /**
+         * VendorPaymentsResponse
+         * @description The invoices a bank row is joined to, or the payments it may be,
+         *     the likeliest first.
+         */
+        VendorPaymentsResponse: {
+            /** Choices */
+            choices?: components["schemas"]["VendorPaymentRow"][];
+            joined?: components["schemas"]["VendorPaymentRow"] | null;
         };
         /** VendorResponse */
         VendorResponse: {
@@ -28957,6 +29234,151 @@ export interface operations {
             };
         };
     };
+    payments_route_bank_transactions__txn_id__vendor_invoices_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_route_bank_transactions__txn_id__vendor_invoices_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinVendorInvoicesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorizeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vendors_invoices_route_bank_transactions__txn_id__vendor_invoices_of__vendor_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+                vendor_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorInvoicesToPickResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_route_bank_transactions__txn_id__vendor_invoices_reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorizeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_route_batches_get: {
         parameters: {
             query?: {
@@ -33721,6 +34143,76 @@ export interface operations {
             };
         };
     };
+    default_departments_route_dayclose_departments_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultDepartmentsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_default_departments_route_dayclose_departments_defaults_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultDepartmentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultDepartmentsAdded"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     import_departments_route_dayclose_departments_import_modisoft_post: {
         parameters: {
             query?: never;
@@ -34371,7 +34863,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["ExpenseCategorySaved"];
                 };
             };
             /** @description Validation Error */
@@ -34410,7 +34902,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["ExpenseCategorySaved"];
                 };
             };
             /** @description Validation Error */

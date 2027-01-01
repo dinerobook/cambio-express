@@ -33,8 +33,8 @@ const BUILT_IN = [
   line({ ...builtIn, key: "taxable_sales", name: "Taxable", section: "sales",
     column: "sales", category: "revenue", register_fills: true }),
   line({ ...builtIn, key: "cards", name: "Cards", section: "cards", register_fills: true }),
-  line({ ...builtIn, key: "safe_drop", name: "Safe drop", section: "paid_out", hidden: true }),
-  line({ ...builtIn, key: "closing_cash", name: "Closing cash", section: "closing_cash", always_on: true }),
+  line({ ...builtIn, key: "safe_drop", name: "Safe Drop", section: "paid_out", hidden: true }),
+  line({ ...builtIn, key: "closing_cash", name: "Closing Cash", section: "closing_cash", always_on: true }),
 ];
 const LINES = [
   ...BUILT_IN,
@@ -89,10 +89,10 @@ describe("two of one name", () => {
   // the server compares the English name alone.
   it("are not on together", async () => {
     setLanguage("es");
-    const name = storeBookLabel("house_account", "House account");
-    expect(name).not.toBe("House account");
+    const name = storeBookLabel("house_account", "House Account");
+    expect(name).not.toBe("House Account");
     const calls = open({ [`GET ${URL}`]: { body: { ready: [], lines: [
-      line({ key: "house_account", name: "House account", custom: false, hidden: true }),
+      line({ key: "house_account", name: "House Account", custom: false, hidden: true }),
       line({ key: "line:9", name }),
     ] } } });
     const out = within(await screen.findByRole("group", { name: "Salidas" }));
@@ -124,7 +124,7 @@ describe("the two cards", () => {
     expect(within(outCard.getByText("Rent paid").closest("li")!)
       .getByText("Expense on the Retail P&L")).toBeInTheDocument();
     // Built-in ones that are on; a deleted one is nowhere.
-    expect(outCard.getByText("Already there: Cards, Closing cash")).toBeInTheDocument();
+    expect(outCard.getByText("Already there: Cards, Closing Cash")).toBeInTheDocument();
     expect(screen.queryByText(/Old deposit/)).toBeNull();
   });
 
@@ -145,7 +145,7 @@ describe("the two cards", () => {
       .getByText("Not on the Retail P&L")).toBeInTheDocument();
     expect(within(outCard.getByText("Milk bought").closest("li")!)
       .getByText("Cost of goods on the Retail P&L")).toBeInTheDocument();
-    // Taken off sales: neither sentence would be true.
+    // Taken Off Sales: neither sentence would be true.
     expect(within(outCard.getByText("Rewards").closest("li")!)
       .queryByText(/Retail P&L/)).toBeNull();
   });
@@ -356,12 +356,12 @@ describe("Edit fields", () => {
     const calls = open();
     const dialog = await press("Edit fields: Out");
     expect(dialog.getAllByRole("listitem").map((li) => li.querySelector("span span")?.textContent))
-      .toEqual(["Rent paid", "Lotto PO", "Cards", "Safe drop", "Closing cash"]);
+      .toEqual(["Rent paid", "Lotto PO", "Cards", "Safe Drop", "Closing Cash"]);
     expect(dialog.queryByText("Taxable")).toBeNull();
     expect(dialog.getByText("Always on")).toBeInTheDocument();
-    expect(dialog.queryByRole("switch", { name: "Closing cash on the Daily book" })).toBeNull();
+    expect(dialog.queryByRole("switch", { name: "Closing Cash on the Daily book" })).toBeNull();
     expect(dialog.getByText(/only if you count the drawer alone/)).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("switch", { name: "Safe drop on the Daily book" }));
+    await userEvent.click(dialog.getByRole("switch", { name: "Safe Drop on the Daily book" }));
     await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/safe_drop`)[0].body)
       .toEqual({ hidden: false }));
   });
@@ -370,7 +370,7 @@ describe("Edit fields", () => {
     open();
     const dialog = await press("Edit fields: Out");
     expect(dialog.getAllByRole("switch").map((s) => s.getAttribute("aria-label")))
-      .toEqual(["Cards on the Daily book", "Safe drop on the Daily book"]);
+      .toEqual(["Cards on the Daily book", "Safe Drop on the Daily book"]);
   });
 
   it("asks before a built-in field the register fills goes off, naming its departments", async () => {

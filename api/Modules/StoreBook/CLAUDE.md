@@ -12,7 +12,7 @@ book", so the two never share a name. In code, comments and these
 notes "store daily book" still means this Retail page.
 
 One row per store per day (`retail_store_daily_entry`), three columns
-that balance: In, Out, Deposit & balance (owner, 2026-12-15: named like
+that balance: In, Out, Deposit & Balance (owner, 2026-12-15: named like
 Modisoft; until then Sales and Tenders, and the code keeps the keys
 `sales` / `tenders`). Over/short is Out minus In. Money is integer cents.
 
@@ -21,19 +21,19 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   in every calendar day that has a sheet and on the day page, whatever
   the person left out (owner, 2026-12-24, replacing the "no closing
   cash, no red" of 2026-12-22): a missing figure is theirs to type. The
-  day page still says "Closing cash not typed yet" under it. The
+  day page still says "Closing Cash not typed yet" under it. The
   Retail P&L still counts no loss on a day with no closing cash.
 - **Only the register's own lines are built in** (owner, 2026-12-10:
   "bs wahi rehne do jo built in gilbarco se ati ha"): Taxable, Non
-  tax, Sales tax, Fuel, Cards, Gas POS cards, Cash purchases,
-  plus Opening balance and Closing cash, which are always on
+  Tax, Sales Tax, Fuel, Cards, Gas POS Cards, Cash Purchases,
+  plus Opening Balance and Closing Cash, which are always on
   (`ALWAYS_ON_FIELDS`). The register's other day close figures (pay-ins,
   safe loan, refunds, discounts, store coupons, safe drop) start off
-  (`DEFAULT_OFF_FIELDS`), and so do House account, EBT and Loyalty
-  rewards (2026-12-17). These three are
+  (`DEFAULT_OFF_FIELDS`), and so do House Account, EBT and Loyalty
+  Rewards (2026-12-17). These three are
   on while a payment type number is on them, so EBT is in every store
   the register fills (`lines._starts_off`). Refunds, discounts and store
-  coupons are already taken off Taxable / Non tax, so they are shown
+  coupons are already taken off Taxable / Non Tax, so they are shown
   and never added into a total (`NOT_IN_TOTAL_FIELDS`, `in_total`
   false). Everything else (lottery, money orders, deposits...) is a
   line of the store's own. The 45 lines the sheet had before are gone,
@@ -44,7 +44,7 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   that has it switched off keeps no gallons. Days filled before keep theirs in
   the table (`RETIRED_COUNT_FIELDS`, `BACKLOG.md`), and their register
   figure in thousandths among the originals: read originals through
-  `money_originals`, or it would pass for cents. Deposit & balance has no
+  `money_originals`, or it would pass for cents. Deposit & Balance has no
   built-in line: the day page
   shows that column only with a line of the store's own in it.
 - `FIELD_GROUPS` (Models) is the one list of built-in lines: it drives
@@ -141,7 +141,7 @@ before changing it; the short version:
     `null` for an empty box. A 0 is a typed number: sent as 0, kept in
     `StoreDailyEntry.typed_zeros` and shown as 0.00. Never treat a
     stored 0 as empty without asking `typed_zeros`.
-  - **Cash purchases hears two** (owner, 2026-12-29): the register's paid
+  - **Cash Purchases hears two** (owner, 2026-12-29): the register's paid
     out and the vendors' invoices paid from the register's cash are the
     same money, so the box takes the larger and never the two added
     (`Services/cash_purchases.py`; every case in `SCENARIOS.md`). The
@@ -181,7 +181,7 @@ before changing it; the short version:
   Payment table), never a fixed list: only the journal's tender NAMES
   are standard. Six usual numbers are set up in every store and the
   store says what any other is (below); a number
-  with no place is reported in `unplaced`. Closing cash is what a
+  with no place is reported in `unplaced`. Closing Cash is what a
   person counted and is never filled.
 - The register's other figures (`REGISTER_EXTRAS`: one MSM row each)
   go on their line as a plus amount, only while the line is on. **A
@@ -231,7 +231,7 @@ and never in a total.
 - **P5 — card brands** (`card_brands`): a card tender's brand is only
   in the journal (`card_brand`, from ProviderID); MSM has numbers. The
   inside card tenders open under Cards, the pay-at-the-pump ones
-  (`outside*`) under Gas POS cards, so each list is compared with the
+  (`outside*`) under Gas POS Cards, so each list is compared with the
   line its money is on (all of them under Cards would always "differ"
   by the pump total). `brand_of` gives one name per brand (MASTERCARD /
   MC → Mastercard, WEX FLEET → Fleet: WEX, a debit tender with no
@@ -272,7 +272,7 @@ not in the sidebar.
   put on it, each with its own plus or minus. Two departments on
   Taxable with a plus, 500.00 and 300.00, make 800.00.
 - A department goes to a daily book line (`TARGET_LINES`: the Sales
-  and Tenders columns, never Opening balance, Closing cash or a line
+  and Tenders columns, never Opening Balance, Closing Cash or a line
   kept out of the total), to `merchandise` (its sales stay in the tax report split) or
   to `none` (on no line; the day lists it).
 - **A person only says In, Out or Don't show** (owner, 2026-12-24: "bs
@@ -298,7 +298,11 @@ not in the sidebar.
   gilbarco mein ha woh dikhaye, baki jo human ko banana ha woh human
   khud banayega gilbarco mein phir apni web app mein"; it replaces the
   first department of a type making its line). Saving a department
-  makes nothing by itself. Three ways to a line, each asked for:
+  makes nothing by itself. Three ways to a line, each asked for (a
+  fourth is "Import default departments", which puts each on In or Out
+  the way 1 does, for a person who holds the Chart of accounts box while
+  the register feed is on: `DayClose/Services/default_departments.py`,
+  cases in `DayClose/SCENARIOS.md`):
   1. **In** or **Out** on the Chart of accounts → Departments
      (`Services/department_line.py`: `in` / `out` on
      `PUT /storebook/accounts`): a line with the department's own name
@@ -317,6 +321,11 @@ not in the sidebar.
   it is when the type's side changes. A type's line that nothing uses
   goes with its last department only when the app had made it itself
   (`delete_unused_made_line`).
+- **Every name starts each word with a capital** (owner, 2026-12-31):
+  a field, a payment type and its line, a starting field, an expense
+  name and a department are saved through `capital_words`
+  (`api/Core/Names.py`). Names are compared without their capitals
+  everywhere, so it joins and splits nothing.
 - **A new department waits** (owner, 2026-12-23: which departments show
   on the Daily book is the store's choice, "aur yeh cheez chart of
   account mein hongi k in mein dalna ha k out mein"). What the register
@@ -342,8 +351,8 @@ not in the sidebar.
     earns changes (a fee that is only a percent now), `kind_changed`
     turns its own empty line; a line with figures keeps its category for
     its days, so the department waits for a new In or Out.
-  - Each type has its own box: Merchandise **Taxable / Non taxable**;
-    Lottery and Service **Your commission (%)**; Fuel and Misc none. A
+  - Each type has its own box: Merchandise **Taxable / Non Taxable**;
+    Lottery and Service **Your Commission (%)**; Fuel and Misc none. A
     negative department has no commission.
   - `GET /dayclose/departments/suggest` says what a name looks like
     (type, tick, percent: lottery 5, a fee 100, a money order 0). The
@@ -390,7 +399,7 @@ not in the sidebar.
 - **Merchandise is not a sum of departments by default.** One
   department (Drinks, Grocery) sells taxed and untaxed items: on a
   real day no set of whole departments adds up to the tax report's
-  non-taxable figure. A department put on Taxable or Non tax by hand
+  non-taxable figure. A department put on Taxable or Non Tax by hand
   is taken out of the tax report's total first and then added to the
   line, so the Sales column still equals what the register sold. Only
   a store with no `merchandise` department left gets plain sums
@@ -428,7 +437,7 @@ not in the sidebar.
     Tenders line (`apart_effect`): In minus Out is the net sale either
     way.
   - A `merchandise` department stays in the tax report split (net):
-    what it takes apart is added back to its Taxable / Non tax side
+    what it takes apart is added back to its Taxable / Non Tax side
     (by its `is_taxable`), so the day's total is unchanged. A
     department on a line by hand is still taken out of the tax report
     at its net.
@@ -453,7 +462,7 @@ not in the sidebar.
   Payment types tab, `Services/payment_types.py`, table
   `retail_store_payment_type`). Each register number goes to `cash`
   (the drawer, no line), `card` (added to Cards), `pump` (added to Gas
-  POS cards) or `none` (off the sheet, not listed as unplaced), with
+  POS Cards) or `none` (off the sheet, not listed as unplaced), with
   the store's own name for it.
   **The numbers alone fill a payment line** (owner, 2026-12-25: "number
   se hi pharo aur koi faltu field ha toh hata do"). Never read the
@@ -469,8 +478,8 @@ not in the sidebar.
   **Every store starts with six numbers set up** (`READY_MADE`; owner,
   2026-12-28: "haar store k liya uper wala hi kardo but agar usko edit
   karna ho toh kar sake aur delete ki permission ho toh delete bhi kar
-  sake"; until then nothing was filled in): 1 Cash, 3 Credit card, 4
-  Debit card, 8 EBT Food, 202 Pump credit, 203 Pump debit. Every case:
+  sake"; until then nothing was filled in): 1 Cash, 3 Credit Card, 4
+  Debit Card, 8 EBT Food, 202 Pump Credit, 203 Pump Debit. Every case:
   [`SCENARIOS.md`](SCENARIOS.md).
   - They are worked out on read and never written into a store. Read
     the numbers through `payment_places`, **never by a query on
@@ -496,7 +505,7 @@ not in the sidebar.
   the store funds: items 10.00 + tax .83 = loyaltyOffer 1.00 + card
   9.83, so the $1 must sit in Out or the day looks short). Each adds
   its numbers to a built-in Out line of its own, EBT and Loyalty
-  rewards (`PLACE_LINES`), both `default_off`: the line is on while a
+  Rewards (`PLACE_LINES`), both `default_off`: the line is on while a
   number is there and a register line only then. **Never by what the
   register sent**: a line that came with the first EBT money went with
   it too, and a day sent again kept its old EBT beside the corrected
@@ -520,17 +529,17 @@ not in the sidebar.
   not asked.
   - Every payment is for a sale that is in In, so one on no line makes
     the day look short. Two more places say where the rest go: `house`
-    (House account) and `own`: a
+    (House Account) and `own`: a
     line of its own in Out called by its name (`line` on the row: gift
     card, coupon, delivery app, drive off). `none` says so under it.
   - Adding is only for a new number (`add` on the change): one a second
     person has put in meanwhile is refused, never changed.
   - A number the register never sent touches no day: only the days that
     have a newly placed number are taken again (`days_with`).
-  - It may not be called like a built-in payment line (House account,
+  - It may not be called like a built-in payment line (House Account,
     EBT, Cards…): two lines of one name.
   - The own line is made by that Save, shared by a second number of the
-    name, "Gift card payments" when In has a "Gift card". It follows the
+    name, "Gift Card Payments" when In has a "Gift Card". It follows the
     payment type's name while it is only its, cannot be deleted while a
     number is on it, and goes when the number leaves it empty
     (`made_for_payment`; a line a person added by hand stays).
@@ -563,13 +572,13 @@ The Daily book page has two tabs, Daily and Expenses
 (`StoreBookTabs.tsx`; owner, 2026-12-30). Expenses holds what the store
 paid by check, bank, card or other cash, and its other income: it goes to
 the Retail P&L and **never moves a day** (RetailPL CLAUDE.md). Cash that
-left the register is the day's own: a Custom field or Cash purchases.
+left the register is the day's own: a Custom field or Cash Purchases.
 
-## Opening balance and yesterday's closing cash
+## Opening Balance and yesterday's closing cash
 The day answers `previous_closing` (`formulas.previous_entry`: the
 closing cash counted on the store's sheet before this one; one that only
 a vendor's cash invoice made is no such sheet, `made_by_invoices`). The page
-shows it under Opening balance with a Use button; it is **never filled
+shows it under Opening Balance with a Use button; it is **never filled
 by itself**, because both figures are what a person counted.
 
 ## The store's own lines: Custom fields
@@ -609,14 +618,14 @@ different sets.
   or a department takes another name.
   Its key is `line:<id>`;
   it sits at the end of its column in the section `store_lines`
-  ("Your lines"; the day page shows no such heading: they read on from
+  ("Your Lines"; the day page shows no such heading: they read on from
   the lines above, owner 2026-12-24). Its Sales and Tenders lines are chart of accounts
   targets (`store_targets`), its Deposit lines are not, like the
   built-in ones.
 - **A built-in line the store does not use is switched off**, by who
   holds the Custom fields box; the store's own has no switch, only Delete
   (below). No row = the line's default (on, or off for a `default_off`
-  one; a payment line is on while a number is on it); Opening balance and Closing cash cannot be switched off (422).
+  one; a payment line is on while a number is on it); Opening Balance and Closing Cash cannot be switched off (422).
   The register never fills a built-in line that is off. **A day that
   holds money on a line still shows it**: off clears an empty box (0.00
   is one), never money, unless the register sends that day again with
@@ -675,7 +684,7 @@ still take these fields.
   equity) for the Retail P&L; a built-in line's is fixed
   (`BUILTIN_CATEGORY`). `cogs` (Cost of goods, owner 2026-12-11) is
   what the goods sold cost, so the P&L can show gross profit; the
-  register's Cash purchases line is one, as Modisoft keeps it.
+  register's Cash Purchases line is one, as Modisoft keeps it.
 - **In the total**: a store's own line may be a subtotal (`in_total`
   false): shown, never added into its column.
 - **A fourth column, `hidden`** (Hidden, P&L only): on no column of

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from api.Core.Database.lock_store import lock_store
 from api.Modules.Catalog.Models import PurchaseInvoice, Vendor
+from api.Modules.Catalog.Services import bank_rows
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError,
 )
@@ -39,7 +40,7 @@ class Owed:
 @dataclass(frozen=True)
 class Paid:
     invoices: list[PurchaseInvoice]
-    # The days whose Cash purchases in the Daily book it changed.
+    # The days whose Cash Purchases in the Daily book it changed.
     book_days: list[date]
 
 
@@ -121,9 +122,11 @@ def _put(
     payment: dict[str, Any],
 ) -> Paid:
     was = [cash_part(invoice) for invoice in invoices]
+    bills = [bank_rows.bill_of(invoice) for invoice in invoices]
     for invoice in invoices:
         put_payment(invoice, payment)
     db.flush()
+    bank_rows.follow(db, store_id, was=bills, now=invoices)
     return Paid(invoices, follow_invoices(
         db, store_id, was=was, now=[cash_part(i) for i in invoices],
     ))

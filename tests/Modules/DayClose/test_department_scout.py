@@ -57,7 +57,7 @@ def _place(dept):
 
 def _imported(sid, **row):
     apply_rows(db.session, sid, [{
-        "name": "Gift card", "pos_code": "7", "type_group": "services",
+        "name": "Gift Card", "pos_code": "7", "type_group": "services",
         "is_taxable": None, "tax_rate": None, "min_age": None, "nacs_code": None,
         "is_negative_sales": False, **row,
     }])
@@ -71,7 +71,7 @@ def _imported(sid, **row):
 def test_an_import_never_says_what_a_service_keeps(group, rate, before):
     with db_session():
         sid = _store(f"sc-import-{group}")
-        dept = _dept(sid, "Gift card", group, rate, pos_codes=["7"])
+        dept = _dept(sid, "Gift Card", group, rate, pos_codes=["7"])
         assert float(dept.commission_rate or 0) == before
         dept = _imported(sid)
         # Neither all of it nor the lottery's 5.
@@ -161,7 +161,7 @@ def test_a_word_in_the_middle_does_not_make_the_type(name, kind, negative):
 
 def test_only_a_fee_or_money_handed_on_says_what_is_kept():
     assert says_what_is_kept("Money Order Fee") and says_what_is_kept("Money Order")
-    assert not says_what_is_kept("Gift card")
+    assert not says_what_is_kept("Gift Card")
 
 
 # ── The route ──────────────────────────────────────────────

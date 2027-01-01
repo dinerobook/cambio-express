@@ -39,11 +39,12 @@ from api.Modules.Catalog.Models import (
     PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
 )
 from api.Modules.Catalog.Requests import (
-    InvoiceDetail, InvoiceLineRow, InvoiceListResponse, InvoiceResponse,
+    InvoiceBankRow, InvoiceDetail, InvoiceLineRow, InvoiceListResponse, InvoiceResponse,
     InvoiceRow, InvoiceTabCounts, InvoiceUpdateRequest, InvoiceWriteRequest,
     PaidInvoicesResponse, PayInvoicesRequest, UnpayInvoicesRequest,
     VendorOwedRow, VendorsOwedResponse,
 )
+from api.Modules.Catalog.Services import bank_rows
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
     SameInvoiceQuestion,
@@ -146,7 +147,20 @@ def _line_row(
     )
 
 
-def _answer(db: Session, saved: Saved) -> InvoiceResponse:
+def _in_bank(
+    db: Session, invoice: PurchaseInvoice, claims: dict[str, Any],
+) -> InvoiceBankRow | None:
+    if not has_permission(claims, "bank_sync", "read"):
+        return None
+    txn = bank_rows.bank_row_of(db, int(invoice.id))
+    return InvoiceBankRow(
+        day=bank_rows.bank_day(txn).isoformat(), description=txn.description or "",
+    ) if txn is not None else None
+
+
+def _answer(
+    db: Session, saved: Saved, claims: dict[str, Any],
+) -> InvoiceResponse:
     invoice = saved.invoice
     sold = sold_by_now(db, invoice)
     moved = {*saved.cost_changed, *saved.prices_changed}
@@ -161,6 +175,7 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
                 db, invoice, live_departments(db, int(invoice.store_id)), sold,
             ),
             lines=[_line_row(line, sold) for line in invoice.lines],
+            in_bank=_in_bank(db, invoice, claims),
         ),
         verified_now=saved.verified_now,
         items_cost_updated=sum(item.id in saved.cost_changed for item in changed),
@@ -177,12 +192,14 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
     )
 
 
-def _saved_answer(db: Session, saved: Saved) -> InvoiceResponse:
+def _saved_answer(
+    db: Session, saved: Saved, claims: dict[str, Any],
+) -> InvoiceResponse:
     """After the commit, read again in one go."""
     saved.invoice = live_invoice(
         db, int(saved.invoice.store_id), int(saved.invoice.id),
     )
-    return _answer(db, saved)
+    return _answer(db, saved, claims)
 
 
 def _refused(exc: Exception) -> HTTPException:
@@ -360,7 +377,7 @@ def get_invoice_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "read")
     try:
-        return _answer(db, Saved(live_invoice(db, sid, invoice_id)))
+        return _answer(db, Saved(live_invoice(db, sid, invoice_id)), claims)
     except _REFUSALS as exc:
         raise _refused(exc)
 
@@ -392,7 +409,7 @@ def create_invoice_route(
     )
     audit_followed(db, claims, saved.book_days)
     db.commit()
-    return _saved_answer(db, saved)
+    return _saved_answer(db, saved, claims)
 
 
 @router.put("/invoices/{invoice_id}", response_model=InvoiceResponse)
@@ -426,7 +443,7 @@ def update_invoice_route(
     )
     audit_followed(db, claims, saved.book_days)
     db.commit()
-    return _saved_answer(db, saved)
+    return _saved_answer(db, saved, claims)
 
 
 @router.delete(

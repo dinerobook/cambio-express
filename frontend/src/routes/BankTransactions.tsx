@@ -38,9 +38,10 @@ import { PageCrumbs } from "../components/PageCrumbs";
 import { PageState } from "../components/PageState";
 import { AnswerCell, ExpectedTable, LastTimeForAll, NextStep, RowPanel } from "../components/ReconcileParts";
 import { answerCsv, reasonText } from "../lib/reconcile";
+import { useSeesInvoices } from "../lib/useCanJoinInvoices";
 import { DismissBeforeDialog, DismissTicked, PossibleDoublesDialog, PossibleDoublesNotice } from "./BankMatching";
 import { canDismissRow, doublesCount } from "../lib/bankMatching";
-import { tn, useT } from "../i18n";
+import { t, tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // Reconcile at /app/bank-transactions (owner, 2026-12-16: "make it
@@ -78,6 +79,16 @@ function tabFilter(slug: string): BankTransactionFilters["tab"] {
   return slug === "reconciled" ? "reconciled" : "to_reconcile";
 }
 
+/** A tab's help, each business its own sentence. */
+function helpOf(expected: boolean, msb: boolean, invoices: boolean): string {
+  const own = expected ? "reconcile.expectedHelp" : "reconcile.doneHelp";
+  const theirs = expected ? "reconcile.expectedInvoices" : "reconcile.doneInvoices";
+  return [
+    ...(msb || !invoices || !expected ? [t(own)] : []),
+    ...(invoices ? [t(theirs)] : []),
+  ].join(" ");
+}
+
 export default function BankTransactions() {
   const identity = getCurrentIdentity();
   const accounts = useBankAccounts();
@@ -107,6 +118,8 @@ export default function BankTransactions() {
   const { params, setParams } = url;
   const msb = useHasMsb();
   const withBatches = msb && hasPermission("batches", "read");
+  // What the two tabs hold beside the money services' own.
+  const invoices = useSeesInvoices();
   const tabs = TABS.filter((x) => x.slug !== "batches" || withBatches);
   const tab = tabs.some((x) => x.slug === params.tab) ? params.tab : "";
 
@@ -215,9 +228,9 @@ export default function BankTransactions() {
 
       <Card>
         <TabsBar
-          tip={t(tab === "batches" ? "reconcile.batchesHelp"
-            : showExpected ? "reconcile.expectedHelp"
-              : needsYou ? "reconcile.needsYouHelp" : "reconcile.doneHelp")}
+          tip={tab === "batches" ? t("reconcile.batchesHelp")
+            : needsYou ? t("reconcile.needsYouHelp")
+              : helpOf(showExpected, msb, invoices)}
         >
           {tabs.map((x) => (
             <TabsButton

@@ -17,8 +17,10 @@ import {
   InfoTip, Loading, PageHeader, Pill, RowActions, type DataColumn,
 } from "./ui";
 import styles from "./DepartmentsManager.module.css";
+import { DefaultDepartmentsModal } from "./DefaultDepartmentsModal";
 import { DepartmentImportModal } from "./DepartmentImportModal";
 import { DepartmentModal } from "./DepartmentModal";
+import { NumberFitsModal } from "./NumberFitsModal";
 import { PageCrumbs } from "./PageCrumbs";
 import { DepartmentsToAnswer } from "./DepartmentsToAnswer";
 import { REGISTER_DAY_FLAG } from "./navConfig";
@@ -62,8 +64,12 @@ export default function DepartmentsManager() {
   // "Set up" on a number the register sold under: the form opens with
   // the number and the register's own name for it.
   const [prefill, setPrefill] = useState<MissingDepartmentNumber | null>(null);
+  // The same number, when a department without one looks like it: asked
+  // before the form opens.
+  const [fitting, setFitting] = useState<MissingDepartmentNumber | null>(null);
   const [editing, setEditing] = useState<Department | null>(null);
   const [importing, setImporting] = useState(false);
+  const [defaults, setDefaults] = useState(false);
   const [deleting, setDeleting] = useState<Department | null>(null);
   const filters = useLocalFilters({ q: "", type: "" });
   const { q: query, type: typeFilter } = filters.params;
@@ -208,21 +214,32 @@ export default function DepartmentsManager() {
       {t("deptImport.open")}
     </Button>
   );
+  const defaultsButton = (
+    <Button tone="secondary" perm={ADD_PERM} onClick={() => setDefaults(true)}>
+      {t("deptDefaults.open")}
+    </Button>
+  );
   const add = (
     <Button perm={ADD_PERM} onClick={() => setAdding(true)}>{t("dept.add")}</Button>
   );
+
+  function setUp(m: MissingDepartmentNumber) {
+    setPrefill(m);
+    setAdding(true);
+  }
 
   return (
     <>
       <PageCrumbs />
       <PageHeader
         title={t("dept.title")} tip={t("dept.tip")}
-        actions={canAdd && <>{importButton}{add}</>}
+        actions={canAdd && <>{importButton}{defaultsButton}{add}</>}
       />
       {missing.length > 0 && (
         <MissingNumbers
           numbers={missing}
-          onSetUp={(m) => { setPrefill(m); setAdding(true); }}
+          // Putting a number on a department is a change of it.
+          onSetUp={(m) => { if (m.fits && canEdit) setFitting(m); else setUp(m); }}
         />
       )}
       {all != null && canEdit && (
@@ -248,14 +265,14 @@ export default function DepartmentsManager() {
           onRetry={() => { void departments.refetch(); }}
         />
       )}
-      {/* No ready-made list to pick from (owner, 2026-12-16): a new
-          store adds its own departments or imports them. */}
+      {/* Nothing is in a new store by itself: the ready-made ones come
+          with their button (owner, 2026-12-31). */}
       {empty && (
         <Card>
           <EmptyState
             title={t("dept.empty")}
             body={t("dept.emptyBody")}
-            cta={canAdd && <>{add}{importButton}</>}
+            cta={canAdd && <>{add}{defaultsButton}{importButton}</>}
           />
         </Card>
       )}
@@ -301,6 +318,17 @@ export default function DepartmentsManager() {
         open={importing}
         onClose={() => setImporting(false)}
         onDone={() => { setImporting(false); refresh(); }}
+      />
+      <DefaultDepartmentsModal
+        open={defaults}
+        onClose={() => setDefaults(false)}
+        onDone={() => { setDefaults(false); refresh(); }}
+      />
+      <NumberFitsModal
+        number={fitting}
+        onNo={() => { if (fitting) setUp(fitting); setFitting(null); }}
+        onDone={() => { setFitting(null); refresh(); }}
+        onClose={() => setFitting(null)}
       />
       <ConfirmDelete
         item={deleting}

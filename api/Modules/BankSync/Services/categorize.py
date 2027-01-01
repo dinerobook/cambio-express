@@ -255,6 +255,7 @@ def categorize_transaction(
     """
     from api.Modules.BankSync.Services import reconcile, return_checks
     from api.Modules.BankSync.Services.categories import counts_on_pl
+    from api.Modules.Catalog.Services import bank_rows
 
     if txn.dismissed_at is not None:
         raise TransactionDismissedError()
@@ -305,8 +306,9 @@ def categorize_transaction(
         # A paired transfer a person re-tags lets its pair go.
         from api.Modules.BankSync.Services.transfers import release
         release(db, txn)
-        # So does a returned check's bank row.
+        # So does a returned check's bank row, and a vendor invoice's.
         return_checks.release(db, txn)
+        bank_rows.release(db, txn)
     txn.daily_line_item_id = None
     txn.category_slug = target_kind or ""
     if target_kind == return_checks.SLUG:
@@ -353,8 +355,10 @@ def uncategorize_transaction(
     # A transfer pair goes with it (the other row back to Needs you).
     from api.Modules.BankSync.Services import return_checks
     from api.Modules.BankSync.Services.transfers import release
+    from api.Modules.Catalog.Services import bank_rows
     release(db, txn)
     return_checks.release(db, txn)
+    bank_rows.release(db, txn)
     txn.category_slug = ""
     txn.matched_rule_id = None
     txn.report_date_override = None

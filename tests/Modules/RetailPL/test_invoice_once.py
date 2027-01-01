@@ -367,7 +367,7 @@ def test_paid_on_another_day_it_is_on_the_line_still():
 
 def test_a_line_a_person_changed_takes_nothing_new():
     """Both lines were changed: 160.00 and 50.00. The 100.00 paid from
-    the register is Cash purchases now, and what those come to is what
+    the register is Cash Purchases now, and what those come to is what
     the person said, 50.00, until they say otherwise."""
     with db_session():
         sid = _store("once-two")
@@ -413,7 +413,7 @@ def test_the_only_invoice_deleted_what_was_put_on_top_stays():
         _delete(sid, number)
         line = next(x for x in _pl(sid).cost if x.key == LINE)
         assert (line.amount_cents, line.auto_cents) == (2_000, 0)
-        assert (line.name, line.source) == ("Cash purchases", "book")
+        assert (line.name, line.source) == ("Cash Purchases", "book")
 
 
 def test_what_was_put_on_top_of_store_use_stays_an_expense():

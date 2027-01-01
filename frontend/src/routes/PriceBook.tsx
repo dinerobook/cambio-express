@@ -95,7 +95,7 @@ export default function PriceBook() {
     ) : undefined;
   const importButton = canManage && tab === "items" && (
     <Button tone="secondary" onClick={() => setImporting(true)}>
-      {t("pb.importModisoft")}
+      {t("pb.importOpen")}
     </Button>
   );
   const popup: PopupProps = { add, adding: adding.open, onAdded: adding.close };

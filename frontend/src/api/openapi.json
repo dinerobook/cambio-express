@@ -4226,6 +4226,21 @@
             "default": "",
             "title": "Transfer Account",
             "type": "string"
+          },
+          "vendor_choices": {
+            "default": 0,
+            "title": "Vendor Choices",
+            "type": "integer"
+          },
+          "vendor_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VendorPaymentRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -10184,6 +10199,163 @@
         "title": "DecidePriceRequest",
         "type": "object"
       },
+      "DefaultDepartmentPick": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "pattern": "^[a-z0-9_]{1,30}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "pos_codes": {
+            "items": {
+              "pattern": "^[0-9A-Za-z]{1,20}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Pos Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "DefaultDepartmentPick",
+        "type": "object"
+      },
+      "DefaultDepartmentRow": {
+        "additionalProperties": false,
+        "description": "A ready-made department as the store may take it. `pos_codes` is\nwhat its number box starts with: `fixed` when the number is the same\nin every store, else the one the register calls `register_name`.\n`existing_name`: the store has it already, under this name.\n`deleted`: the store had it and deleted it.",
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "existing_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Name"
+          },
+          "fixed": {
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pos_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pos Codes",
+            "type": "array"
+          },
+          "register_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Register Name"
+          },
+          "side": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "type_group": {
+            "pattern": "^[a-z0-9_]{1,20}$",
+            "title": "Type Group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "type_group",
+          "side",
+          "pos_codes",
+          "fixed",
+          "register_name",
+          "existing_name",
+          "deleted"
+        ],
+        "title": "DefaultDepartmentRow",
+        "type": "object"
+      },
+      "DefaultDepartmentsAdded": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created"
+        ],
+        "title": "DefaultDepartmentsAdded",
+        "type": "object"
+      },
+      "DefaultDepartmentsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultDepartmentPick"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "title": "Departments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "departments"
+        ],
+        "title": "DefaultDepartmentsRequest",
+        "type": "object"
+      },
+      "DefaultDepartmentsResponse": {
+        "additionalProperties": false,
+        "description": "`places`: what is made goes In or Out on the Daily book at once\n(the register fills it, and this person may say so).",
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultDepartmentRow"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "places": {
+            "title": "Places",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "departments",
+          "places"
+        ],
+        "title": "DefaultDepartmentsResponse",
+        "type": "object"
+      },
       "DepartmentImportCheckRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12796,7 +12968,7 @@
       },
       "ExpectedRow": {
         "additionalProperties": false,
-        "description": "One thing the books say should reach the bank and has no bank\nrow yet (Reconcile \u2192 Expected). ``kind`` ach_pull: a money\ntransfer company's pull, ``pull`` its detail; entry: a daily book\ndeposit or cash drop.",
+        "description": "One thing the books say should reach the bank and has no bank\nrow yet (Reconcile \u2192 Expected). ``kind`` ach_pull: a money\ntransfer company's pull, ``pull`` its detail; entry: a daily book\ndeposit or cash drop; vendor_check: a check written for a vendor's\ninvoices, ``vendor_payment``.",
         "properties": {
           "amount": {
             "title": "Amount",
@@ -12826,7 +12998,8 @@
           "kind": {
             "enum": [
               "ach_pull",
-              "entry"
+              "entry",
+              "vendor_check"
             ],
             "title": "Kind",
             "type": "string"
@@ -12849,6 +13022,16 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "vendor_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VendorPaymentRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -12989,6 +13172,26 @@
           "used"
         ],
         "title": "ExpenseCategoryRow",
+        "type": "object"
+      },
+      "ExpenseCategorySaved": {
+        "additionalProperties": false,
+        "description": "``name``: as it was written down, every word with a capital.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "name"
+        ],
+        "title": "ExpenseCategorySaved",
         "type": "object"
       },
       "ExpenseChangeRequest": {
@@ -13321,6 +13524,26 @@
           "ratio"
         ],
         "title": "FeesVsTaxTotals",
+        "type": "object"
+      },
+      "FittingDepartment": {
+        "additionalProperties": false,
+        "description": "A department of the store without a number, that a number the\nregister sold under looks like.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "FittingDepartment",
         "type": "object"
       },
       "ForgotPasswordRequest": {
@@ -15485,6 +15708,26 @@
         "title": "InviteTokenRequest",
         "type": "object"
       },
+      "InvoiceBankRow": {
+        "additionalProperties": false,
+        "description": "The bank row that paid it (Money \u2192 Reconcile).",
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "description"
+        ],
+        "title": "InvoiceBankRow",
+        "type": "object"
+      },
       "InvoiceDetail": {
         "additionalProperties": false,
         "properties": {
@@ -15510,6 +15753,16 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "in_bank": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceBankRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "invoice_date": {
             "title": "Invoice Date",
@@ -15641,7 +15894,8 @@
           "was_verified",
           "entered_by",
           "updated_at",
-          "lines"
+          "lines",
+          "in_bank"
         ],
         "title": "InvoiceDetail",
         "type": "object"
@@ -18083,6 +18337,25 @@
         "title": "ItemUpdateRequest",
         "type": "object"
       },
+      "JoinVendorInvoicesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "invoice_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Invoice Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "invoice_ids"
+        ],
+        "title": "JoinVendorInvoicesRequest",
+        "type": "object"
+      },
       "LineItemCreateRequest": {
         "additionalProperties": false,
         "description": "POST body for /daily/{store}/{date}/line-items. Validates\nagainst the same parsers the legacy form uses (`parse_at_time`,\n`parse_amount`) so error messages match for cutover parity.",
@@ -19182,7 +19455,7 @@
       },
       "MissingDepartmentNumber": {
         "additionalProperties": false,
-        "description": "A department number the register sold under that no department\nholds. `name` is the register's own name for it; `last_amount` is\nwhat it sold on `last_day` (dollars, after refunds and promotions).",
+        "description": "A department number the register sold under that no department\nholds. `name` is the register's own name for it; `last_amount` is\nwhat it sold on `last_day` (dollars, after refunds and promotions).\n`fits`: the department it most likely is, null = none or not sure.",
         "properties": {
           "code": {
             "title": "Code",
@@ -19191,6 +19464,16 @@
           "first_day": {
             "title": "First Day",
             "type": "string"
+          },
+          "fits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FittingDepartment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_amount": {
             "title": "Last Amount",
@@ -19210,7 +19493,8 @@
           "name",
           "first_day",
           "last_day",
-          "last_amount"
+          "last_amount",
+          "fits"
         ],
         "title": "MissingDepartmentNumber",
         "type": "object"
@@ -28659,7 +28943,7 @@
       },
       "StoreBookCardBrandList": {
         "additionalProperties": false,
-        "description": "A card line (Cards, Gas POS cards) by brand, read-only (P5).\n`register_cents` is the register's figure for the line (null when\nthe day close is not ready); `difference_cents` = the brands' total\nless it (null with no register figure).",
+        "description": "A card line (Cards, Gas POS Cards) by brand, read-only (P5).\n`register_cents` is the register's figure for the line (null when\nthe day close is not ready); `difference_cents` = the brands' total\nless it (null with no register figure).",
         "properties": {
           "difference_cents": {
             "anyOf": [
@@ -28715,7 +28999,7 @@
       },
       "StoreBookCashInvoices": {
         "additionalProperties": false,
-        "description": "The vendor invoices paid from the register's cash that day, and\nthe box they stand under: Cash purchases, or the deleted field that\nis that line on this day.",
+        "description": "The vendor invoices paid from the register's cash that day, and\nthe box they stand under: Cash Purchases, or the deleted field that\nis that line on this day.",
         "properties": {
           "cents": {
             "title": "Cents",
@@ -29982,7 +30266,7 @@
       },
       "StoreBookUpdateRequest": {
         "additionalProperties": false,
-        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24), Cash purchases the vendors'\ncash invoices too. 0 is a number a person typed.",
+        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24), Cash Purchases the vendors'\ncash invoices too. 0 is a number a person typed.",
         "properties": {
           "counts": {
             "anyOf": [
@@ -35873,6 +36157,87 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VendorInvoiceRef": {
+        "additionalProperties": false,
+        "description": "A purchase invoice, as the bank side names it.",
+        "properties": {
+          "check_number": {
+            "default": "",
+            "title": "Check Number",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_date": {
+            "format": "date",
+            "title": "Invoice Date",
+            "type": "string"
+          },
+          "invoice_number": {
+            "title": "Invoice Number",
+            "type": "string"
+          },
+          "paid_how": {
+            "default": "",
+            "title": "Paid How",
+            "type": "string"
+          },
+          "paid_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid On"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_number",
+          "invoice_date",
+          "total",
+          "status"
+        ],
+        "title": "VendorInvoiceRef",
+        "type": "object"
+      },
+      "VendorInvoicesToPickResponse": {
+        "additionalProperties": false,
+        "description": "One vendor's invoices that no bank row has, to tick: the nearest to\nthe bank's day, and how many there are.",
+        "properties": {
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/VendorInvoiceRef"
+            },
+            "title": "Invoices",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoices",
+          "total"
+        ],
+        "title": "VendorInvoicesToPickResponse",
+        "type": "object"
+      },
       "VendorListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -35929,6 +36294,69 @@
           "next_due"
         ],
         "title": "VendorOwedRow",
+        "type": "object"
+      },
+      "VendorPaymentRow": {
+        "additionalProperties": false,
+        "description": "What one bank row pays a vendor: one invoice, or several on one\ncheck, what went back taken off.",
+        "properties": {
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/VendorInvoiceRef"
+            },
+            "title": "Invoices",
+            "type": "array"
+          },
+          "same_check": {
+            "title": "Same Check",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "vendor_id": {
+            "title": "Vendor Id",
+            "type": "integer"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor_id",
+          "vendor_name",
+          "total",
+          "same_check",
+          "invoices"
+        ],
+        "title": "VendorPaymentRow",
+        "type": "object"
+      },
+      "VendorPaymentsResponse": {
+        "additionalProperties": false,
+        "description": "The invoices a bank row is joined to, or the payments it may be,\nthe likeliest first.",
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/VendorPaymentRow"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "joined": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VendorPaymentRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VendorPaymentsResponse",
         "type": "object"
       },
       "VendorResponse": {
@@ -43866,7 +44294,7 @@
     },
     "/bank/reconcile/expected": {
       "get": {
-        "description": "What the books say should reach the bank and no bank row took\nyet: ACH pulls due, and check deposits from the daily book\n(BankSync INVARIANTS \"One engine\"). Read only.",
+        "description": "What the books say should reach the bank and no bank row took\nyet: ACH pulls due, check deposits from the daily book, and checks\nwritten to vendors (BankSync INVARIANTS \"One engine\"). Read only.",
         "operationId": "expected_route_bank_reconcile_expected_get",
         "parameters": [
           {
@@ -45980,6 +46408,328 @@
           }
         },
         "summary": "Use Entry Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/transactions/{txn_id}/vendor-invoices": {
+      "get": {
+        "description": "The invoices this bank row is joined to, or the ones it may have\npaid: the same amount, near the bank's day.",
+        "operationId": "payments_route_bank_transactions__txn_id__vendor_invoices_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Payments Route",
+        "tags": [
+          "bank"
+        ]
+      },
+      "post": {
+        "description": "\"Yes, this invoice\": the bank row paid these. One not paid yet is\npaid now, on the bank's day and with its check number. A row on an\nexpense leaves it, so the money counts once, through the invoice.\nSending the same again is OK.",
+        "operationId": "join_route_bank_transactions__txn_id__vendor_invoices_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinVendorInvoicesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Join Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/transactions/{txn_id}/vendor-invoices/of/{vendor_id}": {
+      "get": {
+        "description": "One vendor's invoices that no bank row has: not paid yet, or paid\nby check or bank around the bank's day.",
+        "operationId": "vendors_invoices_route_bank_transactions__txn_id__vendor_invoices_of__vendor_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "vendor_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Vendor Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorInvoicesToPickResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vendors Invoices Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/transactions/{txn_id}/vendor-invoices/reject": {
+      "post": {
+        "description": "\"No\": none of the invoices that fit. Remembered, so the row is not\nasked about them again. A bank rule that waited for this answer tags\nit now, and a row it tagged before that may be them asks instead.",
+        "operationId": "reject_route_bank_transactions__txn_id__vendor_invoices_reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Route",
         "tags": [
           "bank"
         ]
@@ -56760,6 +57510,146 @@
         ]
       }
     },
+    "/dayclose/departments/defaults": {
+      "get": {
+        "description": "The ready-made departments (Fuel, Lottery Sales, Money Order...),\neach with the number the register's own name gives it, and the ones\nthe store has already. Writes nothing.",
+        "operationId": "default_departments_route_dayclose_departments_defaults_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultDepartmentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Default Departments Route",
+        "tags": [
+          "dayclose"
+        ]
+      },
+      "post": {
+        "description": "Make the ready-made departments a person ticked, with the\nregister numbers they saw. All or nothing: one the store has by now,\nor a number of another department, is a 409 and nothing is saved.\nEach then goes In or Out as its row said, where the person may say\nthat (``places``); else it waits on the Chart of accounts like any\nnew department.",
+        "operationId": "add_default_departments_route_dayclose_departments_defaults_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultDepartmentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultDepartmentsAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Default Departments Route",
+        "tags": [
+          "dayclose"
+        ]
+      }
+    },
     "/dayclose/departments/import/modisoft": {
       "post": {
         "description": "Create or update the rows the person kept after the check, each\nwith the type they chose. All or nothing: one refused row (a\nregister number another department holds, a name taken) is a 409\nand nothing is saved. Adding needs Departments Add; a row that\nchanges a department the store has also needs Edit.",
@@ -58285,7 +59175,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
+                  "$ref": "#/components/schemas/ExpenseCategorySaved"
                 }
               }
             },
@@ -58445,7 +59335,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
+                  "$ref": "#/components/schemas/ExpenseCategorySaved"
                 }
               }
             },

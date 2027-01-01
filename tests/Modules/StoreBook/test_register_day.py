@@ -213,7 +213,7 @@ def _seed_reports(store_id, *, families=("TLM", "MCM", "MSM", "FGM"), **kw):
             ("payouts", "vendorPay", "3", -12_000),
             ("payouts", "vendorPay", "3", -8_000),
             ("totalizer", "sales", "sales", 205_400),
-            # Never read: Gas POS cards is the pump payment numbers.
+            # Never read: Gas POS Cards is the pump payment numbers.
             ("totalizer", "sales", "outsideFuelSales", 53_000),
             # The register repeats some totalizer rows.
             ("totalizer", "sales", "mdseOnly", 145_400),
@@ -252,7 +252,7 @@ def test_a_day_close_fills_every_register_line():
 
 
 def test_department_sums_are_shown_beside_the_tax_report_split():
-    """Owner, 2026-12-15: Taxable / Non tax come from the day close's
+    """Owner, 2026-12-15: Taxable / Non Tax come from the day close's
     tax report; a button shows what the merchandise departments add up
     to by their taxable setup, and never replaces the report's figure.
     Department 1 sold 500.00 but the tax report took a 3.00 refund off."""
@@ -355,7 +355,7 @@ def test_a_department_with_no_line_is_reported():
             ("department", "7", "Money Order Fee", 300),
             ("payment_type", "6", "", 500),
         ]
-        # Still not merchandise: it stays out of Non tax.
+        # Still not merchandise: it stays out of Non Tax.
         assert figures.values["non_taxable_sales"] == 4_000
 
 
@@ -806,7 +806,7 @@ def test_register_lines_are_what_the_register_fills(test_store_id):
     with db_session():
         _setup_departments(test_store_id)
         own = add_line(
-            db.session, test_store_id, name="Car wash", column="sales",
+            db.session, test_store_id, name="Car Wash", column="sales",
             user_id=None,
         )
         update_line(

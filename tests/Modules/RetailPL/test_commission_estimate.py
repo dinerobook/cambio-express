@@ -337,7 +337,7 @@ def test_moving_a_department_leaves_past_months():
 def test_a_persons_line_takes_the_kind_of_what_goes_on_it():
     with db_session():
         sid = _store("way-own")
-        new, used = _line(sid, "Lottery sales"), _line(sid, "Old tickets")
+        new, used = _line(sid, "Lottery sales"), _line(sid, "Old Tickets")
         entry = _day(sid)
         set_cents(entry, used, 7_000)
         db.session.commit()
@@ -346,7 +346,7 @@ def test_a_persons_line_takes_the_kind_of_what_goes_on_it():
         pl = _pl(sid)
     # A line that already held money keeps what it was, and is named.
     assert (pl.sales_cents, pl.other_income_cents) == (7_000, 5_000)
-    assert [x.name for x in pl.checks.pass_through_in_sales] == ["Old tickets"]
+    assert [x.name for x in pl.checks.pass_through_in_sales] == ["Old Tickets"]
 
 
 def test_a_changed_estimate_moves_only_with_a_real_figure():

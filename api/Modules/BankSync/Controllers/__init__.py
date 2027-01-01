@@ -28,7 +28,9 @@ from sqlalchemy.orm import Session
 from api.Core.Database import get_db, lock_store
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
-from api.Modules.Auth.Services.principal import require_permission
+from api.Modules.Auth.Services.principal import (
+    has_permission, require_permission,
+)
 from api.Modules.BankSync.Models import (
     BankRule, BankTransaction, StripeBankAccount,
 )
@@ -69,6 +71,8 @@ from api.Modules.BankSync.Requests import (
     ExpectedRow,
     MatchedEntry,
     RowAchPull,
+    VendorInvoiceRef,
+    VendorPaymentRow,
 )
 from api.Modules.BankSync.Services.categories import DAILY_GROUP, past_options
 from api.Modules.BankSync.Services import (
@@ -153,6 +157,79 @@ def _entry(line: DailyLineItem) -> MatchedEntry:
     )
 
 
+def _invoice_ref(bill: Any) -> VendorInvoiceRef:
+    return VendorInvoiceRef(
+        id=bill.id, invoice_number=bill.number, invoice_date=bill.day,
+        total=to_dollars(bill.cents), status="paid" if bill.paid else "open",
+        paid_on=bill.paid_on, paid_how=bill.how, check_number=bill.check_number,
+    )
+
+
+def _payment_row(payment: Any, txn: BankTransaction | None = None) -> VendorPaymentRow:
+    return VendorPaymentRow(
+        vendor_id=payment.vendor_id, vendor_name=payment.vendor,
+        total=to_dollars(payment.cents),
+        same_check=txn is not None and payment.same_check(txn),
+        invoices=[_invoice_ref(bill) for bill in payment.bills],
+    )
+
+
+def _hide_invoices(answers: "dict[int, Any] | None", claims: dict[str, Any]) -> None:
+    """Who may not see Purchases is told of no invoice: the row asks as
+    any other, and a joined one only says what it is."""
+    from api.Modules.BankSync.Services import engine
+    if answers is None or has_permission(claims, "purchases", "read"):
+        return
+    for answer in answers.values():
+        answer.invoices = []
+        if answer.reason == engine.REASON_VENDOR_INVOICE:
+            answer.reason = engine.REASON_NO_RULE
+
+
+def _hold_row(
+    db: Session, claims: dict[str, Any], txn: BankTransaction,
+) -> list[int]:
+    """Before this row gets another answer (Catalog ``bank_rows.hold``).
+    Taking it off a vendor's invoice changes the invoice too, which needs
+    Purchases. Returns the invoices it is joined to, for
+    ``_let_invoices_go``."""
+    from api.Modules.Catalog.Services import bank_rows
+    held = bank_rows.hold(db, int(txn.store_id), txn)
+    if txn.category_slug != bank_rows.SLUG:
+        return []
+    if held:
+        require_permission(claims, "purchases", "update")
+    payment = bank_rows.joined(db, [int(txn.id)]).get(int(txn.id))
+    return payment.ids if payment else []
+
+
+def _audit_asked(
+    db: Session, claims: dict[str, Any], rows: "list[BankTransaction]",
+) -> None:
+    for row in rows:
+        _audit_bank_action(
+            db, claims=claims, action="bank_row_asks_again",
+            target_type="bank_transaction", target_id=str(row.id),
+            target_label=(row.description or "")[:160],
+            summary="may be a vendor's invoice",
+        )
+
+
+def _let_invoices_go(
+    db: Session, claims: dict[str, Any], txn: BankTransaction,
+    invoices: list[int],
+) -> str:
+    """After a joined row got another answer, or none: a row a rule put on
+    an expense may be their payment now. Returns the words for the audit
+    log."""
+    from api.Modules.Catalog.Services import bank_rows
+    if not invoices:
+        return ""
+    db.flush()
+    _audit_asked(db, claims, bank_rows.ask_again(db, int(txn.store_id)))
+    return f" was={bank_rows.SLUG} invoices={','.join(map(str, invoices))}"
+
+
 def _txn_row(
     r: BankTransaction, labels: dict[int, str], booked: dict[int, str],
     states: "dict[int, Any] | None" = None,
@@ -195,19 +272,28 @@ def _txn_row(
             expected_cents=pull.expected_cents, days=pull.days,
             suggested_days=pull.suggested_days,
         ) if pull is not None else None,
+        vendor_payment=(
+            _payment_row(ans.invoices[0], r)
+            if ans is not None and ans.invoices else None
+        ),
+        vendor_choices=(
+            len(ans.invoices) if ans is not None and ans.reason else 0),
     )
 
 
 def _answers(
     db: Session, store_id: int, rows: list[BankTransaction],
-    states: "dict[int, Any] | None",
+    states: "dict[int, Any] | None", claims: dict[str, Any],
 ) -> "dict[int, Any] | None":
-    """Each row's one answer, or None when the store has the one
-    reconcile engine off (the rows then read exactly as before)."""
+    """Each row's one answer as this caller may read it, or None when the
+    store has the one reconcile engine off (the rows then read exactly as
+    before)."""
     from api.Modules.BankSync.Services import engine
     if not engine.enabled(db, store_id):
         return None
-    return engine.answers(db, store_id, rows, states)
+    answers = engine.answers(db, store_id, rows, states)
+    _hide_invoices(answers, claims)
+    return answers
 
 
 def _books_states(
@@ -301,7 +387,7 @@ def list_transactions_route(
         db, [r.daily_line_item_id for r in page_obj.rows],
     )
     states = _books_states(db, sid, page_obj.rows)
-    answers = _answers(db, sid, page_obj.rows, states)
+    answers = _answers(db, sid, page_obj.rows, states, claims)
     rows = [_txn_row(r, labels, booked, states, answers) for r in page_obj.rows]
     counts = None
     if states is not None:
@@ -332,13 +418,14 @@ def list_transactions_route(
 
 def _expected(db: Session, claims: dict[str, Any], sid: int) -> list[Any]:
     """Reconcile → Expected for this caller: the ACH pulls only for
-    someone who may see ACH batches (``batches.read``)."""
+    someone who may see ACH batches (``batches.read``), the checks written
+    to vendors for someone who may see Purchases."""
     from api.Core.Clock import store_local_today
-    from api.Modules.Auth.Services.principal import has_permission
     from api.Modules.BankSync.Services import engine
     return engine.expected(
         db, sid, store_local_today(db, sid),
         with_ach=has_permission(claims, "batches", "read"),
+        with_invoices=has_permission(claims, "purchases", "read"),
     )
 
 
@@ -348,8 +435,8 @@ def expected_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ExpectedResponse:
     """What the books say should reach the bank and no bank row took
-    yet: ACH pulls due, and check deposits from the daily book
-    (BankSync INVARIANTS "One engine"). Read only."""
+    yet: ACH pulls due, check deposits from the daily book, and checks
+    written to vendors (BankSync INVARIANTS "One engine"). Read only."""
     require_permission(claims, "bank_sync", "read")
     sid = resolve_store_scope(claims)
     from api.Modules.BankSync.Services import engine
@@ -362,6 +449,7 @@ def expected_route(
             status=e.status, label=e.label, entry_id=e.entry_id,
             entry_kind=e.entry_kind,
             pull=pull_row(e.pull) if e.pull is not None else None,
+            vendor_payment=_payment_row(e.payment) if e.payment is not None else None,
         )
         for e in _expected(db, claims, sid)
     ])
@@ -493,22 +581,25 @@ def balances_route(
     )
 
 
-def _adapt_txn(db: Session, txn: BankTransaction) -> BankTransactionRow:
+def _adapt_txn(
+    db: Session, txn: BankTransaction, claims: dict[str, Any],
+) -> BankTransactionRow:
     """Build the response row for a single BankTransaction."""
-    return _adapt_txns(db, int(txn.store_id), [txn])[0]
+    return _adapt_txns(db, int(txn.store_id), [txn], claims)[0]
 
 
 def _adapt_txns(
     db: Session, store_id: int, txns: list[BankTransaction],
+    claims: dict[str, Any],
 ) -> list[BankTransactionRow]:
-    """The response rows for these transactions of one store, in a
-    fixed number of queries."""
+    """The response rows for these transactions of one store, as this
+    caller may read them, in a fixed number of queries."""
     if not txns:
         return []
     labels = _account_labels(db, [t.stripe_bank_account_id for t in txns])
     booked = _booked_dates(db, [t.daily_line_item_id for t in txns])
     states = _books_states(db, store_id, txns)
-    answers = _answers(db, store_id, txns, states)
+    answers = _answers(db, store_id, txns, states, claims)
     return [_txn_row(t, labels, booked, states, answers) for t in txns]
 
 
@@ -566,6 +657,7 @@ def categorize_route(
                 "message": "Unknown category for this store.",
             },
         )
+    invoices = _hold_row(db, claims, txn)
     from api.Modules.BankSync.Services.reconcile import FORCED, line_label as twin_label, reject
     from api.Modules.Monthly.Services.ledger import daily_twins
     twins = daily_twins(db, txn, body.target_kind)
@@ -627,6 +719,7 @@ def categorize_route(
         # Which check it is, when only one it can be was typed.
         db.flush()
         return_checks.link_store(db, sid)
+    was = _let_invoices_go(db, claims, txn, invoices)
     _audit_bank_action(
         db, claims=claims, action="categorize",
         target_type="bank_transaction", target_id=str(txn.id),
@@ -638,12 +731,12 @@ def categorize_route(
             + (
                 f" day={txn.report_date_override.isoformat()}"
                 if txn.report_date_override else ""
-            )
-        ),
+            ) + was
+        )[:500],
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 @router.post("/suggestions/accept", response_model=AcceptSuggestionsResponse)
@@ -659,10 +752,12 @@ def accept_suggestions_route(
     touched; a row whose day is locked or that may already be typed is
     left for a person. One audit row for the batch."""
     from api.Modules.BankSync.Services import engine
+    from api.Modules.Catalog.Services import bank_rows
     from api.Modules.Monthly.Services.ledger import daily_twins
 
     require_permission(claims, "bank_sync", "update")
     sid = resolve_store_scope(claims)
+    bank_rows.hold(db, int(sid))
     txns = db.query(BankTransaction).filter(
         BankTransaction.store_id == sid, BankTransaction.id.in_(set(body.txn_ids)),
     ).order_by(BankTransaction.id).all()
@@ -713,6 +808,7 @@ def uncategorize_route(
     require_permission(claims, "bank_sync", "update")
     sid = resolve_store_scope(claims)
     txn = _find_owned_txn(db, sid, txn_id)
+    invoices = _hold_row(db, claims, txn)
     previous = txn.category_slug or ""
     try:
         uncategorize_transaction(db, txn)
@@ -732,15 +828,16 @@ def uncategorize_route(
                 "message": str(exc),
             },
         )
+    was = _let_invoices_go(db, claims, txn, invoices)
     _audit_bank_action(
         db, claims=claims, action="uncategorize",
         target_type="bank_transaction", target_id=str(txn.id),
         target_label=(txn.description or "")[:160],
-        summary=f"was={previous}",
+        summary=(was.strip() or f"was={previous}")[:500],
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 # ── Rule CRUD ────────────────────────────────────────────────

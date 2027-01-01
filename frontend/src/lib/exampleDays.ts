@@ -91,7 +91,7 @@ export const EXAMPLE_DAYS: ExampleDay[] = [
     label: "site.day.msb",
     note: "site.day.msbNote",
     moneyIn: [
-      { label: "sb.opening_balance", cents: 120_000, from: "yesterday" },
+      { label: "site.line.openingBalance", cents: 120_000, from: "yesterday" },
       { label: "site.line.transfers", cents: 864_000, from: "transfers" },
       { label: "daily.moneyOrders", cents: 115_000, from: "typed" },
       { label: "daily.billPayments", cents: 38_650, from: "typed" },
@@ -99,7 +99,7 @@ export const EXAMPLE_DAYS: ExampleDay[] = [
     moneyOut: [
       { label: "site.line.checksCashed", cents: 241_500, from: "typed" },
       { label: "site.line.cashDrops", cents: 750_000, from: "typed" },
-      { label: "sb.closing_cash", cents: 146_150, from: "typed" },
+      { label: "site.line.closingCash", cents: 146_150, from: "typed" },
     ],
   },
 ];

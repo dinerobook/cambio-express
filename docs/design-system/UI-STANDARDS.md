@@ -597,7 +597,7 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
   store's cash is not counted) passes `pending`: the reason under it,
   and no red. The Retail Daily book never passes it: its over / short
   is always green or red (owner, 2026-12-24), with a `note` under it
-  ("Closing cash not typed yet") while it is not even and no closing
+  ("Closing Cash not typed yet") while it is not even and no closing
   cash is typed.
 - `<ColumnHeader>`: one per column, sticky under the toolbar (not on a
   phone), a 3px stripe on top and the column's total in mono. Stripe
@@ -635,8 +635,8 @@ mark and a "Use" button that takes the figure back. The mark is an
 from the register.") and the caption is the box's `aria-describedby`,
 so the meaning never rests on colour. Every line the machine fills
 shows its figure, "$0.00" when it sent nothing or 0 (then there is no
-"Use": nothing to take back); a line it never fills (Opening balance,
-Closing cash, a line of the store's own with no department on it)
+"Use": nothing to take back); a line it never fills (Opening Balance,
+Closing Cash, a line of the store's own with no department on it)
 shows no caption (owner, 2026-12-11). The server names those lines
 (`register_day.lines`). No second column. An empty box always takes the register's figure, also
 one a person empties; a number a person typed is never replaced, a 0
@@ -675,7 +675,7 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
 - **Each business has its own list of P&L names** (owner, 2026-12-30:
   two modules). Retail's is the Chart of accounts' **Expense categories**
   tab (`components/ExpenseCategories.tsx`): one card for Expenses, one
-  for Other income, "+ Add category" over them, Edit and Delete on each
+  for Other Income, "+ Add category" over them, Edit and Delete on each
   row. **Retail has no Archive / Restore**: what is not wanted is deleted
   (its own box), and past amounts keep the name. A row that is always
   there says "Always in the list" and has no buttons.
@@ -712,7 +712,9 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   categories): the superadmin's list, a popup of kit
   `<Checkbox>` rows with one plain sentence each, nothing ticked
   beforehand, one it has already ticked and disabled ("Already
-  added"), and the button says how many it adds.
+  added"), and the button says how many it adds. The default
+  departments are the one list ticked beforehand ("press karne per sub
+  ban jaye", below).
 - **Bank & rules: one page for every rule** (`/bank/rules`; owner,
   2026-12-18). On top, the bank's own rules: one kit `<Table>` row per
   rule with a kit `<Switch>` (on / off is the only choice a store
@@ -760,6 +762,12 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   - **A returned check** (money services on) asks "Which check is it?"
     (`<ReturnedCheckModal>`): one already typed, add it as a new one,
     or not a returned check. The check's own page shows its bank side.
+  - **A vendor's invoice** (Purchases on) asks "Did this pay invoice
+    4417 of Frio?" with "Yes, this invoice" and "No, something else";
+    several that fit are one button, "Which invoice is it?"
+    (`<VendorInvoiceModal>`), and a row nothing fits has "Find the
+    vendor's invoice" beside its category. The invoice's own page says
+    "In the bank" with the way back. Never "Ignore" for a paid invoice.
   - **"Last time: X · Use it"** when the store tagged the same words
     before, and one button for every row shown that has one.
   - **Bank rows are answered here and nowhere else** (owner,
@@ -990,6 +998,7 @@ Known shared components, and what they own:
 | `describeAppliedRule` (`lib/bankRules`) | your own "N tagged, N booked, N skipped (day locked)" toast text |
 | `StatementTable` (`components/StatementTable.tsx`) | a profit and loss part: lines with a "From" pill, a note, an optional button, sums and the total — the Monthly P&L and the Retail P&L both render it |
 | `BankCategoryCell` + `BankRuleFromRow` (`components/`) | a bank row's own category dropdown, "Change day" / locked-day recovery, double-count question ("Is it the same money as…") or "Make a rule" popup — the Reconcile page |
+| `InvoiceTicks` (`components/InvoiceTicks.tsx`) | a vendor's invoices to tick with their sum against an amount — "Pay" on Purchases and "Find the vendor's invoice" on Reconcile both render it |
 | `TransferForm` (`components/TransferForm.tsx`, schema + starting values in `lib/transferForm.ts`) | a new or edit money transfer page with its own fields, company / country lists, employee picker, payout / debit card rules or save flow — New transfer and Edit transfer both render it and keep only their title, trail and save call (they were two copies that drifted: Edit had no "(USD)" on the amounts and no roster error, New had no "(former)" employee) |
 | `MoneyInput` | `<input type="number">` + your own cents parsing |
 | `PartyNameInput` (`components/PartyNameInput.tsx`) | a plain text box for a returned check's company or customer — it suggests the names the store already used (a native `<datalist>`, never clipped) so the same party is typed the same way and the By company / By customer counts add up |
@@ -1430,9 +1439,21 @@ fails on each rule below.
   cards and report columns: only the first word and proper nouns
   (MSB, ACH, P&L, TV, Intermex, Stripe…) start with a capital —
   "Edit employee", "Bank accounts", "Total sent", never "Edit
-  Employee". The server's report card names
+  Employee". The one exception is a name of the Daily book or of a
+  department (next rule). The server's report card names
   (`api/Modules/Reports/Services/categories.py`) follow the same
   rule (`test_every_report_card_label_is_sentence_case`).
+- **Every word of a Daily book or department name starts with a
+  capital** (owner, 2026-12-31: "daily book ho ya department us k Ander
+  har word ka phela character capital rakho"): built-in and own fields,
+  departments, payment types, expense names, and the labels and
+  headings of those forms and cards ("Closing Cash", "Department
+  Type", "Lottery Paid Out"). ATM, EBT, POS keep theirs. A typed name is
+  written so when it is saved (`capital_words`, `api/Core/Names.py`);
+  one whose capitals alone a person changed stays. Buttons, tabs,
+  sentences, answers ("Don't show") and the pages' own names stay
+  sentence case, and so does the Retail P&L's own wording. Spanish
+  keeps Spanish spelling. `src/lib/names.test.ts` holds it.
 - **One name per page.** A page in the sidebar is titled exactly its
   sidebar label (`NAV` in `components/navConfig.tsx`), and a report
   page is titled exactly its card in the report center. Renaming a
@@ -1565,30 +1586,33 @@ This is enforced by the kit, not by per-page checks:
   and the Departments page lists each one above the table ("Sold on
   the register, not set up": number, the register's name, what it sold
   on its latest day) with **Set up**, which opens Add with the number
-  and that name filled in; the store only picks the type.
+  and that name filled in; the store only picks the type. When the name
+  fits a department that still has no number, it asks first: "Is this
+  your Lotto Sales?" (`NumberFitsModal`).
 - **A department is one of five types** (owner, 2026-12-23, retail
   only): Merchandise, Lottery, Service, Fuel, Misc (Other Income), in one
-  "Department type" select box, never a wall of cards
+  "Department Type" select box, never a wall of cards
   (`DepartmentAnswerFields`, `useDepartmentAnswer`); a line under it
   says what the picked type holds.
-  Each opens only its own box: Taxable / Non taxable for Merchandise,
-  "Your commission (%)" for Lottery and Service, none for the other
+  Each opens only its own box: Taxable / Non Taxable for Merchandise,
+  "Your Commission (%)" for Lottery and Service, none for the other
   two. The name picks the type and the percent beforehand; a pick that
   does not look like the name says "This name looks like ..." with a
   button that takes it, and never refuses the save. A changed percent
-  asks "Starts on". Under it sits every field of the register's own
-  department screen ("Same as on your register"), visible, and **no
+  asks "Starts On". Under it sits every field of the register's own
+  department screen ("Same As On Your Register"), visible, and **no
   field that screen does not have** (owner, 2026-12-23: "sirf gilbarco
-  wali field rakho"), but one he asked for: Taxable opens **"Sales tax
-  (%)"**, which may stay empty. "Negative department" is there for every
-  type. The type sits beside POS dept no, on one row.
+  wali field rakho"), but one he asked for: Taxable opens **"Sales Tax
+  (%)"**, which may stay empty. "Negative Department" is there for every
+  type. The type sits beside POS Dept No, on one row.
 - **A form of more than a few boxes gets room** (owner, 2026-12-23:
   "spacing itni out ha"): `ds-form--roomy` on the `ds-form` (larger
   labels and boxes, one gap between rows, a hint nearer its own box than
   the next label), short boxes two to a row, never one stretched over
   the whole popup. Look at it on a desktop and at 375px before it ships.
 - **In or Out belongs to the Chart of accounts, never to the
-  department's form.** A department nobody has placed is first in that
+  department's form.** Only the default departments come with theirs
+  ("Import default departments", below). A department nobody has placed is first in that
   list as "Waiting for you", with In, Out and Don't show side by side
   (`SegmentedControl`). A placed one has the same three in a `Select`
   and nothing else (owner, 2026-12-24); the line it is on is named under
@@ -1609,9 +1633,20 @@ This is enforced by the kit, not by per-page checks:
 - **The five department types are fixed** (owner, 2026-12-23): no page
   adds, renames or deletes them, and the accounting rules behind them
   never show. A name shows in the person's language (`groupName`).
-  There is no ready-made list of departments to pick from (owner,
-  2026-12-16): an empty list offers "+ Add department" and "Import
-  from Modisoft", the same two buttons as the page header.
+- **"Import default departments"** (owner, 2026-12-31; it replaces his
+  2026-12-16 "no ready-made list"): the page header and the empty list
+  have it beside "+ Add department" and "Import". Its popup shows the 13
+  ready-made ones, ticked, each with In or Out and a box for its
+  register number; one the store has says so and has no tick, a deleted
+  one starts without. Nothing is made until a person presses Add, and
+  the numbers are never guessed: only Fuel's 1024 is the same
+  everywhere, another comes from the register's own name for it.
+- **Enter in a form of many boxes goes on to the next box**, its text
+  marked, and never saves a half-typed form: `goToNextBox`
+  (`lib/nextBox.ts`), used by that popup and the invoice's lines.
+- **A button that reads another program's file says "Import"**, without
+  that program's name (owner, 2026-12-31); one line in its popup says
+  which file it reads.
 - **The store's Admin role is the platform's to edit** (owner,
   2026-12-10). The superadmin store page's Roles tab lists Admin
   first, with what it opens and an Edit popup (the shared
@@ -2057,7 +2092,7 @@ always the same Spanish word):
 | Owed to us / We owe | Nos deben / Debemos |
 | Expected back / We pay this back | Se espera de vuelta / Lo devolvemos |
 | Payroll / Purchases / Expenses | Nómina / Compras / Gastos |
-| Cash purchases (Daily book line) | Compras en efectivo |
+| Cash Purchases (Daily book line) | Compras en efectivo |
 | For store use (on an invoice) | Para uso de la tienda |
 | Sales / Sales tax / Taxable | Ventas / Impuesto de venta / Gravable |
 | Payouts | Pagos a beneficiarios |
@@ -2085,10 +2120,11 @@ always the same Spanish word):
 | Bank transaction | Movimiento bancario |
 | Matched (bank row to daily book) / Dismiss | Conciliado / Descartar |
 | Needs you / Done / Waiting for the bank (Reconcile tabs) | Requiere su atención / Listos / Esperando al banco |
+| Vendor invoice (a bank row's answer) | Factura de proveedor |
 | Bank rule / Template | Regla bancaria / Plantilla |
 | Monthly P&L / P&L categories | P&L mensual / Categorías del P&L |
 | Retail P&L / Expense categories | P&L de la tienda / Categorías de gastos |
-| Expense / Other income / Other cash | Gasto / Otros ingresos / Otro efectivo |
+| Expense / Other Income / Other Cash | Gasto / Otros ingresos / Otro efectivo |
 | Report / Report center | Reporte / Reportes |
 | Commit (an import) | Confirmar |
 | Linked stores | Tiendas vinculadas |

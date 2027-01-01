@@ -34,6 +34,7 @@ import {
   BOOKS_STATUS_LABELS, canDismissRow, dayGap, doublesCount,
 } from "../lib/bankMatching";
 import { hasPermission } from "../lib/permissions";
+import { useHasMsb } from "../lib/useHasMsb";
 import styles from "./BankTransactions.module.css";
 
 // Bank transactions matched to daily book entries (BankSync
@@ -161,6 +162,7 @@ export function BooksCell({ row }: { row: BankTransactionRow }) {
   const status = row.books_status ?? "";
   const pill = PILL[status];
   const canEdit = hasPermission("bank_sync", "update");
+  const hasMsb = useHasMsb();
   useT();
 
   async function run(fn: () => Promise<unknown>, done: string) {
@@ -201,7 +203,8 @@ export function BooksCell({ row }: { row: BankTransactionRow }) {
           {t("match.review")}
         </Button>
       )}
-      {(status === "not_on_books" || (status === "" && !row.category_slug)) && canEdit && (
+      {(status === "not_on_books" || (status === "" && !row.category_slug))
+        && canEdit && hasMsb && (
         <Button size="sm" tone="ghost" onClick={() => setReviewing(true)}>
           {t("match.find")}
         </Button>

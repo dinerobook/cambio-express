@@ -6,10 +6,10 @@
   date. What a person marked "For store use" (bags, cleaning) is an
   expense, everything else on it the cost of the goods.
 * Paid from the register's cash: on the day it was paid, verified or
-  not, inside the Daily book's Cash purchases. The same split comes off
+  not, inside the Daily book's Cash Purchases. The same split comes off
   that line, never on top of it.
 
-What Cash purchases comes to on a day is ``cash_days``' to say. A locked
+What Cash Purchases comes to on a day is ``cash_days``' to say. A locked
 day cannot take an invoice that came later; the statement still counts
 it, or the money would be nowhere (or twice, when it left the day).
 """
@@ -76,7 +76,7 @@ def _papers(
 
 
 def _used_of(bought: CashDay | None, them: list[_Paper]) -> int:
-    """What of a day's Cash purchases the store used itself. A day that
+    """What of a day's Cash Purchases the store used itself. A day that
     comes to its invoices or more holds the whole of each. Of a day that
     comes to less, the goods are first: a person who typed only the goods
     has the bags somewhere else."""
@@ -93,7 +93,7 @@ def add_invoices(
     db: Session, store_id: int, out: RetailPL, cash: dict[date, CashDay],
 ) -> None:
     """Retail → Purchases on the statement. ``cash``: the days' Cash
-    purchases; their line is on it already (``book.add_book``) and gives
+    Purchases; their line is on it already (``book.add_book``) and gives
     up what the store used itself."""
     goods: list[int] = []
     own: list[int] = []

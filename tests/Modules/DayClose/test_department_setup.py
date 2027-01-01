@@ -81,9 +81,9 @@ def test_a_number_held_by_another_department_is_refused(client, test_store_id):
     beer = _create(client, h, name="BEER", pos_codes=["4"])
     resp = client.post(URL, headers=h, json={"name": "WINE", "pos_codes": ["5", "4"]})
     assert resp.status_code == 409
-    assert "4" in resp.json()["detail"] and "BEER" in resp.json()["detail"]
+    assert "4" in resp.json()["detail"] and "Beer" in resp.json()["detail"]
     # Nothing was created or moved.
-    assert [d["name"] for d in client.get(URL, headers=h).json()["departments"]] == ["BEER"]
+    assert [d["name"] for d in client.get(URL, headers=h).json()["departments"]] == ["Beer"]
     assert _mapped(test_store_id) == [("4", beer["id"])]
 
     wine = _create(client, h, name="WINE", pos_codes=["5"])

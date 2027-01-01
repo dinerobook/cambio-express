@@ -98,7 +98,7 @@ export function usualEffect(data: StoreBookAccounts, line: string): 1 | -1 {
 }
 
 /** What a person sees for a department's place: In, Out, or NONE for
- *  one with no line of its own (goods counted in Taxable / Non tax
+ *  one with no line of its own (goods counted in Taxable / Non Tax
  *  included). */
 export function sideOf(data: StoreBookAccounts, line: string): string {
   if (!isLine(line)) return NONE;

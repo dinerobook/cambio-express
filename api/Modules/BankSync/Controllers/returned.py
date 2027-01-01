@@ -23,6 +23,7 @@ from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import require_permission
 from api.Modules.BankSync.Controllers import (
     _adapt_txn, _adapt_txns, _audit_bank_action, _find_owned_txn,
+    _hold_row, _let_invoices_go,
 )
 from api.Modules.BankSync.Models import BankTransaction
 from api.Modules.BankSync.Requests import (
@@ -30,6 +31,7 @@ from api.Modules.BankSync.Requests import (
     ReturnCheckCandidateRow, ReturnCheckCandidatesResponse, ReturnCheckRef,
 )
 from api.Modules.BankSync.Services import engine, return_checks
+from api.Modules.Catalog.Services import bank_rows
 from api.Modules.ReturnChecks.Models import ReturnCheck
 
 
@@ -113,20 +115,24 @@ def link_route(
     has = [int(c.id) for c in return_checks.linked_checks(db, [txn_id]).get(txn_id, [])]
     if has != want:
         try:
+            invoices = _hold_row(db, claims, txn)
             return_checks.check_link(db, txn, checks)
         except return_checks.LinkError as exc:
             raise _conflict(exc.code, str(exc))
         was = str(txn.category_slug or "")
         return_checks.link(db, txn, checks)
+        gone = _let_invoices_go(db, claims, txn, invoices)
         _audit_bank_action(
             db, claims=claims, action="link_returned_check",
             target_type="bank_transaction", target_id=str(txn.id),
             target_label=(txn.description or "")[:160],
-            summary=f"checks={','.join(str(i) for i in want)}" + (f" was={was}" if was else ""),
+            summary=(
+                f"checks={','.join(str(i) for i in want)}"
+                + (gone or (f" was={was}" if was else "")))[:500],
         )
         db.commit()
         db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 @router.post(
@@ -141,6 +147,7 @@ def reject_route(
     again. A bank rule that waited for this answer tags it now."""
     sid = _scope(claims, "update")
     txn = _find_owned_txn(db, sid, txn_id)
+    bank_rows.hold(db, sid, txn)
     if return_checks.linked_checks(db, [txn_id]):
         raise _conflict(
             "already_linked", "This transaction is a returned check. Clear its category first.")
@@ -159,7 +166,7 @@ def reject_route(
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 @router.get("/return-checks/{rc_id}", response_model=ReturnCheckBankResponse)
@@ -180,9 +187,9 @@ def check_bank_route(
         if check.bank_transaction_id else None
     )
     if linked is not None and (linked.status or "") != "void":
-        return ReturnCheckBankResponse(linked=_adapt_txn(db, linked))
+        return ReturnCheckBankResponse(linked=_adapt_txn(db, linked, claims))
     rows = return_checks.bank_rows_for(db, check)
-    return ReturnCheckBankResponse(candidates=_adapt_txns(db, sid, rows[:5]))
+    return ReturnCheckBankResponse(candidates=_adapt_txns(db, sid, rows[:5], claims))
 
 
 __all__ = ["candidate_row", "check_ref", "router"]

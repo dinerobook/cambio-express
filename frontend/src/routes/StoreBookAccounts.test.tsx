@@ -69,16 +69,16 @@ const LAYOUT = [
     sections: [
       { key: "sales", label: "Sales", fields: [
         { key: "taxable_sales", label: "Taxable" },
-        { key: "non_taxable_sales", label: "Non tax" },
+        { key: "non_taxable_sales", label: "Non Tax" },
         { key: "gross_sales", label: "Gross sales" },
-        { key: "sales_tax", label: "Sales tax" },
+        { key: "sales_tax", label: "Sales Tax" },
       ] },
       { key: "lottery", label: "Lottery", fields: [
         { key: "lottery_sales", label: "Lottery sales" },
         { key: "lotto_sales", label: "Lotto sales" },
       ] },
-      { key: "fuel_sales", label: "Fuel sales", fields: [
-        { key: "fuel_amount", label: "Fuel sales" },
+      { key: "fuel_sales", label: "Fuel Sales", fields: [
+        { key: "fuel_amount", label: "Fuel Sales" },
       ] },
     ],
   },
@@ -89,9 +89,9 @@ const LAYOUT = [
         { key: "lotto_paid_out", label: "Lotto / lottery PO" },
       ] },
       { key: "cards", label: "Cards", fields: [{ key: "cards", label: "Cards" }] },
-      { key: "paid_out", label: "Paid out", fields: [
+      { key: "paid_out", label: "Paid Out", fields: [
         { key: "paid_out_expenses", label: "Expenses" },
-        { key: "paid_out_purchases", label: "Cash purchases" },
+        { key: "paid_out_purchases", label: "Cash Purchases" },
       ] },
     ],
   },
@@ -178,10 +178,10 @@ const ADDED = {
 // What every store starts with (owner, 2026-12-28), before the register
 // sent anything.
 const READY_MADE = [
-  ["1", "Cash", "cash", null], ["3", "Credit card", "card", "cards"],
-  ["4", "Debit card", "card", "cards"], ["8", "EBT Food", "ebt", "ebt"],
-  ["202", "Pump credit", "pump", "gas_pos_cards"],
-  ["203", "Pump debit", "pump", "gas_pos_cards"],
+  ["1", "Cash", "cash", null], ["3", "Credit Card", "card", "cards"],
+  ["4", "Debit Card", "card", "cards"], ["8", "EBT Food", "ebt", "ebt"],
+  ["202", "Pump Credit", "pump", "gas_pos_cards"],
+  ["203", "Pump Debit", "pump", "gas_pos_cards"],
 ].map(([code, name, place, line]) => ({
   code, name, place, line, last_date: null, last_amount_cents: null,
 }));
@@ -245,7 +245,7 @@ describe("Chart of accounts", () => {
   it("shows where each department goes and what that puts on the line", async () => {
     renderPage();
     const paidOut = await row("Lottery Paid Out");
-    expect(paidOut.getByText("POS no 6 · Lottery")).toBeInTheDocument();
+    expect(paidOut.getByText("POS No 6 · Lottery")).toBeInTheDocument();
     expect(
       paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book"),
     ).toHaveValue("out");
@@ -259,10 +259,10 @@ describe("Chart of accounts", () => {
 
     // Merchandise stays in the tax report split.
     const grocery = await row("Grocery");
-    expect(grocery.getByText("Taxable / Non tax")).toBeInTheDocument();
+    expect(grocery.getByText("Taxable / Non Tax")).toBeInTheDocument();
 
     const phone = await row("Phone cards");
-    expect(phone.getByText("POS no 50, 51 · Service")).toBeInTheDocument();
+    expect(phone.getByText("POS No 50, 51 · Service")).toBeInTheDocument();
     expect(phone.getByText("Waiting for you")).toBeInTheDocument();
     expect(phone.getByText("Not said yet")).toBeInTheDocument();
 
@@ -274,7 +274,7 @@ describe("Chart of accounts", () => {
   it("asks only In, Out or Don't show", async () => {
     renderPage();
     for (const [name, value] of [
-      // Counted in Taxable / Non tax: no line of its own.
+      // Counted in Taxable / Non Tax: no line of its own.
       ["Grocery", "none"], ["Lottery Paid Out", "out"], ["Fuel 1", "in"],
     ]) {
       const select = (await row(name)).getByLabelText(`Where ${name} shows on the Daily book`);
@@ -284,7 +284,7 @@ describe("Chart of accounts", () => {
     }
   });
 
-  it("store goods stay counted in Taxable / Non tax when they are not shown", async () => {
+  it("store goods stay counted in Taxable / Non Tax when they are not shown", async () => {
     fetchAccounts.mockResolvedValue(page({
       departments: [{ ...GROCERY, name: "Beer", line: "line:9" }],
     }));
@@ -294,14 +294,14 @@ describe("Chart of accounts", () => {
     await userEvent.selectOptions(
       beer.getByLabelText("Where Beer shows on the Daily book"), "none",
     );
-    expect(beer.getByText("Taxable / Non tax")).toBeInTheDocument();
+    expect(beer.getByText("Taxable / Non Tax")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
     expect(saveStoreBookAccounts.mock.calls[0][0].departments[0])
       .toMatchObject({ department_id: 1, line: "merchandise" });
   });
 
-  it("gas put back in In goes to the sheet's own Fuel sales", async () => {
+  it("gas put back in In goes to the sheet's own Fuel Sales", async () => {
     fetchAccounts.mockResolvedValue(page({
       departments: [{ ...FUEL, line: "none" }],
     }));
@@ -310,7 +310,7 @@ describe("Chart of accounts", () => {
     await userEvent.selectOptions(
       fuel.getByLabelText("Where Fuel 1 shows on the Daily book"), "in",
     );
-    expect(fuel.getByText("Fuel sales", { selector: "span" })).toBeInTheDocument();
+    expect(fuel.getByText("Fuel Sales", { selector: "span" })).toBeInTheDocument();
   });
 
   it("marks a changed row and saves only that row", async () => {
@@ -668,8 +668,8 @@ const OWN_LAYOUT = LAYOUT.map((column) => ({
   sections: [
     ...column.sections,
     ...(column.column === "sales"
-      ? [{ key: "store_lines", label: "Your lines", fields: [{ key: "line:7", label: "Club Citgo" }] }]
-      : [{ key: "store_lines", label: "Your lines", fields: [{ key: "line:8", label: "EBT" }] }]),
+      ? [{ key: "store_lines", label: "Your Lines", fields: [{ key: "line:7", label: "Club Citgo" }] }]
+      : [{ key: "store_lines", label: "Your Lines", fields: [{ key: "line:8", label: "EBT" }] }]),
   ],
 }));
 const OWN = page({
@@ -762,7 +762,7 @@ describe("Chart of accounts: lines and payment types", () => {
     fetchAccounts.mockResolvedValue(page({ payment_types: READY_MADE }));
     saveStoreBookAccounts.mockResolvedValue(page({ payment_types: READY_MADE }));
     renderPage("/account/chart-of-accounts?tab=payments");
-    expect(await screen.findByLabelText("Name for payment type 3")).toHaveValue("Credit card");
+    expect(await screen.findByLabelText("Name for payment type 3")).toHaveValue("Credit Card");
     expect(screen.getByLabelText("Kind of payment for number 3")).toHaveValue("card");
     expect(screen.getByLabelText("Kind of payment for number 8")).toHaveValue("ebt");
     expect(screen.getByLabelText("Kind of payment for number 203")).toHaveValue("pump");

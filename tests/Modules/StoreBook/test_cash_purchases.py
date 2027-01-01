@@ -1,10 +1,10 @@
-"""The Daily book's Cash purchases (owner, 2026-12-29): vendors paid
+"""The Daily book's Cash Purchases (owner, 2026-12-29): vendors paid
 from the register's cash. The register's paid out and the vendor's
 invoice are the same money, so the larger figure is in the box and never
 the two together; a number a person typed stays.
 
 Every case is a row of ``api/Modules/StoreBook/SCENARIOS.md``, "Cash
-purchases: every case".
+Purchases: every case".
 """
 from datetime import timedelta
 
@@ -120,7 +120,7 @@ def test_typed_on_a_field_of_its_name_deleted_since_it_is_not_put_here_too(
     give_admin_boxes(
         book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
     book.switch_line(off=True)
-    lines = book.call("post", "/storebook/lines", name="Cash purchases",
+    lines = book.call("post", "/storebook/lines", name="Cash Purchases",
                       column="tenders", category="expense")["lines"]
     mine = next(x["key"] for x in lines if x["custom"])
     if sheet_first:
@@ -146,15 +146,15 @@ def test_typed_on_a_field_of_its_name_deleted_since_it_is_not_put_here_too(
 
 
 def _typed_on_its_own(book, cents, day=ISO, *, delete=True, back=True):
-    """Cash purchases typed on a field of the store's own of that name,
+    """Cash Purchases typed on a field of the store's own of that name,
     which is deleted since and the built-in line switched on again."""
     give_admin_boxes(
         book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
     book.switch_line(off=True)
-    lines = book.call("post", "/storebook/lines", name="Cash purchases",
+    lines = book.call("post", "/storebook/lines", name="Cash Purchases",
                       column="tenders", category="expense")["lines"]
     mine = next(
-        x["key"] for x in lines if x["custom"] and x["name"] == "Cash purchases")
+        x["key"] for x in lines if x["custom"] and x["name"] == "Cash Purchases")
     book.call("patch", f"/storebook/{day}", values={mine: cents})
     if delete:
         book.call("delete", f"/storebook/lines/{mine}")
@@ -276,7 +276,7 @@ def test_two_on_together_from_before_are_one_line_once_one_is_deleted(book):
         book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
     with db_session():
         line = StoreBookLine(
-            store_id=book.store_id, name="Cash purchases", column="tenders",
+            store_id=book.store_id, name="Cash Purchases", column="tenders",
             category="expense", code="CP", source="entry", in_total=True, sort_order=1)
         db.session.add(line)
         db.session.commit()
@@ -303,7 +303,7 @@ def test_emptied_beside_the_same_money_on_a_deleted_field_it_stays_empty(book):
         book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
     book.invoice("90.00")
     book.switch_line(off=True)
-    lines = book.call("post", "/storebook/lines", name="Cash purchases",
+    lines = book.call("post", "/storebook/lines", name="Cash Purchases",
                       column="tenders", category="expense")["lines"]
     mine = next(x["key"] for x in lines if x["custom"])
     book.call("patch", f"/storebook/{ISO}", values={mine: 9_000})
@@ -757,7 +757,7 @@ def test_a_day_only_an_invoice_made_is_not_the_day_before(book, test_store_id):
     from api.Modules.StoreBook.Services.lines import add_line
     with db_session():
         carried = add_line(
-            db.session, test_store_id, name="Cash carried", column="sales",
+            db.session, test_store_id, name="Cash Carried", column="sales",
             user_id=None, source="carry", carry_from="closing_cash")
         key = f"line:{carried.id}"
         db.session.commit()
@@ -965,7 +965,7 @@ def test_every_day_it_changed_is_in_the_audit_log(book, test_store_id):
             .order_by(OperatorAuditLog.id)
         ]
     assert [day for day, _ in said] == [ISO, ISO, NEXT, NEXT]
-    assert all("Cash purchases" in words for _, words in said)
+    assert all("Cash Purchases" in words for _, words in said)
 
 
 def test_another_stores_invoice_is_not_in_this_book(book, test_store_id):
@@ -1014,7 +1014,7 @@ def test_the_day_answers_one_dated_as_the_invoice_when_no_paid_day_was_kept(book
 
 def test_the_line_is_called_cash_purchases():
     from api.Modules.StoreBook.Models import LINE_LABELS
-    assert LINE_LABELS[LINE] == "Cash purchases"
+    assert LINE_LABELS[LINE] == "Cash Purchases"
 
 
 @pytest.mark.parametrize("sheets", [False, True])
@@ -1158,7 +1158,7 @@ def test_one_the_register_still_fills_and_an_invoice_are_two(book, papers, invoi
 
 
 def test_a_deleted_field_that_was_not_on_the_retail_pl(book):
-    """90.00 typed on the store's own Cash purchases with its P&L tick off.
+    """90.00 typed on the store's own Cash Purchases with its P&L tick off.
     Deleted, with the vendor's invoice of that money: the statement has
     what it had. Taken off the field, the built-in line has the invoice."""
     mine = _typed_on_its_own(book, 9_000, delete=False, back=False)
@@ -1179,12 +1179,12 @@ def test_a_deleted_field_that_was_not_on_the_retail_pl(book):
 def test_a_day_with_money_on_both_loses_the_built_in_one_once_it_is_0(book):
     """40.00 on the store's own and an invoice of 90.00 on the built-in
     one, from when both were on. The invoice is taken back: the day has
-    one Cash purchases from then on, and the invoice, paid again, stands
+    one Cash Purchases from then on, and the invoice, paid again, stands
     under it."""
     from api.Modules.StoreBook.Models import StoreBookLine
     with db_session():
         line = StoreBookLine(
-            store_id=book.store_id, name="Cash purchases", column="tenders",
+            store_id=book.store_id, name="Cash Purchases", column="tenders",
             category="expense", code="CP", source="entry", in_total=True,
             sort_order=1)
         db.session.add(line)

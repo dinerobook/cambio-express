@@ -6,8 +6,9 @@ import {
   type LineDraft,
 } from "../lib/invoiceLines";
 import { paidWord } from "../lib/invoicePayment";
+import { reconcileRowLink } from "../lib/reconcile";
 import {
-  Card, DataTable, InfoList, InfoRow, Pill, Section, type DataColumn,
+  AppLink, Card, DataTable, InfoList, InfoRow, Pill, Section, type DataColumn,
 } from "./ui";
 import styles from "./InvoiceView.module.css";
 import { t, tn, useT } from "../i18n";
@@ -73,6 +74,9 @@ export function InvoiceView({ invoice }: { invoice: InvoiceDetail }) {
           {invoice.paid_on && (
             <InfoRow label={t("invForm.paidOn")} value={formatDate(invoice.paid_on)} />
           )}
+          {invoice.in_bank && (
+            <InfoRow label={t("retMatch.bankTitle")} value={<BankRowLink row={invoice.in_bank} />} />
+          )}
           {invoice.due_date && (
             <InfoRow label={t("inv.dueCsv")} value={formatDate(invoice.due_date)} />
           )}
@@ -92,6 +96,16 @@ export function InvoiceView({ invoice }: { invoice: InvoiceDetail }) {
         </Section>
       </Card>
     </>
+  );
+}
+
+/** The bank row that paid it, where it is answered: "Nov 14, 2026 ·
+ *  CHECK 1042". */
+export function BankRowLink({ row }: { row: NonNullable<InvoiceDetail["in_bank"]> }) {
+  return (
+    <AppLink to={reconcileRowLink(row.day, row.description)} fallback="text">
+      {[formatDate(row.day), row.description].filter(Boolean).join(" · ")}
+    </AppLink>
   );
 }
 
