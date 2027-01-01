@@ -16,7 +16,7 @@ import { GetCheckDesk } from "../components/GetCheckDesk";
 import { CHECK_DESK_FLAG } from "../components/navConfig";
 import {
   Alert, AppLink, Button, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
-  Field, FormActions, InfoTip, Input, Loading, Modal, ModalActions,
+  Field, FormActions, IconButton, InfoTip, Input, Loading, Modal, ModalActions,
   MoneyInput, Pill, RowActions, Section, SectionTitle, Select, Switch, useToast,
   type DataColumn,
 } from "../components/ui";
@@ -623,8 +623,7 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
           {draft.countries.map((c, i) => (
             <span key={c} className={styles.countryChip}>
               {c}
-              <Button
-                type="button"
+              <IconButton
                 tone="ghost"
                 size="sm"
                 aria-label={t("money.removeCountry", { name: c })}
@@ -634,7 +633,7 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
                 }))}
               >
                 ×
-              </Button>
+              </IconButton>
             </span>
           ))}
         </div>
@@ -899,7 +898,6 @@ function AddCountryRow({
       <Button
         type="button"
         tone="secondary"
-        size="sm"
         disabled={disabled || !value.trim()}
         onClick={add}
         aria-label={t("money.addCountryAria")}

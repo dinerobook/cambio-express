@@ -1044,6 +1044,20 @@ needed if the kit had been checked first.
   literal, a fallback, an undeclared variable, a colour token with
   no light value, or a stylesheet under `static/` that no page
   links.
+- **Text can be read** (owner, 2027-01-01). Every accent and state
+  colour is 4.5:1 or better as text, on the page, on a card and on its
+  own tint, in both themes; `tests/test_theme_tokens.py` measures the
+  tokens, so a new colour goes in its list. No text is under `0.7rem`.
+  Buttons, fields and `<code>` take our fonts from `styles.css`.
+- **One height in a row.** A control beside a field is the default
+  button size (2.5rem); beside small buttons a `<Select>` takes
+  `className="ds-input--sm"`. Everything in the top bar is 2.25rem tall.
+  A small control gets a finger-sized area on a touch screen without
+  growing on the page (`ui.css`, `pointer: coarse`).
+- **One space between a page's blocks**, from `PageShell`; a page does
+  not pass `gap`. Only the two day books, where the whole day should
+  fit, are tighter. On a phone the buttons of a `PageHeader` start
+  under the title, at its left edge, on every page.
 - Tables: kit `<Table>`; the permission matrix uses the shared
   matrix component, not a per-route copy. **A table always fills its
   card**: it stays a real table at `width: 100%` and, when it is wider
@@ -1402,6 +1416,13 @@ fails on each rule below.
   its own address says `<PageCrumbs tab …>`: no Back to its own page), and a
   form that made a record is skipped. A day book has its own way back
   to the calendar (`back={false}`).
+- **Loading and failing.** A page that loads, could not load, or that
+  this login or link cannot open is `<PageState title=… current=…>`
+  (`components/PageState.tsx`): the page's own trail, way back, title
+  and width, over a grey outline or the kit's `<ErrorState>` /
+  `<EmptyState>`. Nothing jumps when the page arrives and nobody is
+  left on a red box with no way out (owner, 2027-01-01). Never a bare
+  `<PageShell>` around a `<Loading />`. The MSB daily book keeps its own.
 - **One name per role.** A built-in role is named by `roleLabel()`
   (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee",
   "Accountant", "Superadmin", "Staff"; there is no support role (those

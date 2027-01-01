@@ -44,6 +44,12 @@ body {
   text-underline-offset: 0.15em;
 }
 
+/* A browser gives its own controls and <code> a font of their own
+   (Arial, Courier): everything here reads in ours. `:where()` again,
+   so any class still wins. */
+:where(button, input, select, textarea) { font-family: inherit; }
+:where(code, kbd, pre, samp) { font-family: var(--db-font-mono); }
+
 #root {
   min-height: 100vh;
   display: flex;
@@ -211,7 +217,9 @@ body {
    no room, so there it sits at the top of the drawer instead. */
 .app-workspace-switch {
   display: inline-flex;
-  padding: 0.2rem;
+  box-sizing: border-box;
+  min-height: 2.25rem;  /* everything in the bar is this tall */
+  padding: 0.15rem;
   gap: 0.2rem;
   border-radius: var(--db-radius-pill);
   border: 1px solid var(--db-border-strong);
@@ -220,12 +228,11 @@ body {
 .app-workspace-switch > button {
   flex: 0 0 auto;
   padding: 0.3rem 0.8rem;
-  font-size: 0.88rem;
   border: 0;
   border-radius: var(--db-radius-pill);
   background: transparent;
   color: var(--db-text-muted);
-  font: inherit;
+  font-size: 0.88rem;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -245,6 +252,7 @@ body {
 .app-workspace-switch.is-drawer > button {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 2.5rem;  /* a finger */
   padding: 0.35rem 0.4rem;
   font-size: 0.85rem;
 }
@@ -286,6 +294,8 @@ body {
    two. */
 
 .app-trial-chip {
+  box-sizing: border-box;
+  min-height: 2.25rem;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -345,6 +355,8 @@ body {
    The one sanctioned gold sub-theme (design-tokens.css "Referral
    rewards accents"); the same gold as the /account/referrals card. */
 .app-referral-badge {
+  box-sizing: border-box;
+  min-height: 2.25rem;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;

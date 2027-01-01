@@ -111,7 +111,7 @@ describe("Who a new entry can be for", () => {
     await userEvent.click(screen.getByRole("button", { name: "+ New entry" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Nobody is on payroll yet")).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "Open Employees" }))
+    expect(within(dialog).getByRole("link", { name: "Open employees" }))
       .toHaveAttribute("href", "/employees");
     expect(within(dialog).queryByLabelText(/^Roster name/)).toBeNull();
   });

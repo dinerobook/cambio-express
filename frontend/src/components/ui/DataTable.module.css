@@ -41,6 +41,16 @@
   cursor: pointer;
 }
 
+/* A finger's worth around it, without moving the row. */
+@media (pointer: coarse) {
+  .toggle { position: relative; }
+  .toggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.4rem;
+  }
+}
+
 .toggle:hover {
   background: var(--db-fill-subtle);
 }

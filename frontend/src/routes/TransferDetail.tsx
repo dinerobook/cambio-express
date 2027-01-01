@@ -10,7 +10,7 @@ import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import {
   Button,
-  ButtonLink, Card, ConfirmDialog, Empty, ErrorState, Loading, PageHeader,
+  ButtonLink, Card, ConfirmDialog, Empty, ErrorState, PageHeader,
   PageShell, Section, tokens, useToast, InfoList, InfoRow,
 } from "../components/ui";
 import TransferKindPill from "../components/TransferKindPill";
@@ -19,6 +19,7 @@ import {
 } from "../lib/transferKinds";
 import { leftAt } from "../lib/places";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { useT } from "../i18n";
 
 // Single-transfer detail page. Backed by /api/v2/transfers/{id}
@@ -55,38 +56,39 @@ export default function TransferDetail() {
     }
   }
 
+  const title = Number.isNaN(id) ? t("transfer.word") : t("transfer.number", { id: String(id) });
+  const page = { maxWidth: "52rem", current: title, title };
+
   if (Number.isNaN(id)) {
     return (
-      <PageShell maxWidth="52rem" gap="1rem">
+      <PageState {...page}>
         <Empty>{t("transfer.invalidId")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
   if (identity?.store_id == null) {
     return (
-      <PageShell maxWidth="52rem" gap="1rem">
+      <PageState {...page}>
         <Empty>{t("transfer.detailSignIn")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
   if (isLoading) {
     return (
-      <PageShell maxWidth="52rem" gap="1rem">
-        <Loading />
-      </PageShell>
+      <PageState {...page} />
     );
   }
 
   if (isError) {
     return (
-      <PageShell maxWidth="52rem" gap="1rem">
+      <PageState {...page}>
         <ErrorState
           message={apiErrorMessage(error, t("transfer.loadFailed"))}
           onRetry={() => { void refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -95,7 +97,7 @@ export default function TransferDetail() {
   const words = transferWording(row.service_type);
 
   return (
-    <PageShell maxWidth="52rem" gap="1rem">
+    <PageShell maxWidth="52rem">
       <PageCrumbs current={t("transfer.number", { id: String(id) })} />
 
 

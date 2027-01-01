@@ -132,7 +132,7 @@ export function PeriodStepper({
         <ChevronRightIcon />
       </button>
       {onToday && (
-        <Button tone="secondary" size="sm" className={styles.today} onClick={() => { pressed.current = null; onToday(); }}>
+        <Button tone="secondary" className={styles.today} onClick={() => { pressed.current = null; onToday(); }}>
           {todayLabel ?? t("calendar.today")}
         </Button>
       )}

@@ -173,7 +173,7 @@ export default function Bank() {
   const atCap = accountList.length >= MAX_ACCOUNTS;
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
 
       <PageCrumbs />
 

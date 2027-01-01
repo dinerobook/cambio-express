@@ -299,6 +299,10 @@ a Filters button; never a page's own filter row (UI-STANDARDS §7
 returns to a list navigates to `leftAt("/the-list")`
 (`src/lib/places.ts`), never the plain path.
 
+**A page that loads or fails keeps its trail and title**: return
+`<PageState title current>` (`src/components/PageState.tsx`), never a bare
+`<PageShell>` around `<Loading />` or `<ErrorState>` (UI-STANDARDS §7b).
+
 ## Language — English and Spanish (root invariant 23)
 Each person picks English or Español in Settings → Profile; English is
 the default and never changes. In a screen listed in `COVERED_FILES`

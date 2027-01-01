@@ -143,7 +143,7 @@ export default function RolesAccess({
   }));
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs />
       <PageHeader
         title={navWord("Roles & access")}

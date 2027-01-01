@@ -28,7 +28,7 @@
   width: 4.75rem;
   /* `border-box` so the explicit width includes the horizontal
      padding.  With the default content-box, total width would
-     be 4.75rem + 0.4rem + 0.4rem = 5.55rem — wider than the
+     be 4.75rem + 0.25rem + 0.25rem = 5.25rem — wider than the
      grid cell, so flex-stretched buttons paint their hover
      background past the sidebar's right border. */
   box-sizing: border-box;
@@ -37,7 +37,7 @@
      group buttons. Background + border live on `.app-sidebar`
      (styles.css) so the dark column fills the full viewport
      height regardless of group count. */
-  padding: 0 0.4rem 0.6rem;
+  padding: 0 0.25rem 0.6rem;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -66,7 +66,7 @@
   min-height: var(--db-topbar-h);
   box-sizing: border-box;
   padding: 0;
-  margin: 0 -0.4rem 0.4rem;
+  margin: 0 -0.25rem 0.4rem;
   border-bottom: 1px solid var(--db-border);
 }
 
@@ -142,9 +142,9 @@
 }
 
 .groupLabel {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0;
+  letter-spacing: -0.02em;
   line-height: 1;
   text-align: center;
   /* A long single word ("Configuración", "Administración") wider

@@ -5,10 +5,11 @@ import {
   boInBoxKindLabel, devBoInBoxRawUrl, devFileSize, useDevBoInBoxFile,
 } from "../api/developer";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { XmlLines } from "../components/XmlLines";
 import {
   Alert, ButtonLink, Card, CopyButton, ErrorState, KpiCard, KpiGrid,
-  Loading, PageHeader, PageShell, Section, tokens,
+  PageHeader, PageShell, Section, tokens,
 } from "../components/ui";
 import { homePathFor } from "../lib/home";
 import { getCurrentIdentity } from "../lib/auth";
@@ -27,32 +28,33 @@ export default function DeveloperBoInBoxFile() {
   const impersonating = !!session.data?.impersonation;
   const query = useDevBoInBoxFile(Number.isFinite(fileId) ? fileId : null, impersonating);
 
+  const back = [{ label: t("dev.tab.inbox"), to: "/developer/files/boinbox" }];
+
   if (session.data && !impersonating) {
     return <Navigate to={homePathFor(identity, session.data.features)} replace />;
   }
   if (!session.data || query.isLoading) {
     return (
-      <PageShell maxWidth="76rem">
-        <PageCrumbs />
-        <Loading />
-      </PageShell>
+      <PageState
+        maxWidth="76rem" via={back} current={t("dev.colFile")} title={t("dev.colFile")}
+      />
     );
   }
   if (query.isError || !query.data) {
     return (
-      <PageShell maxWidth="76rem">
-        <PageCrumbs />
+      <PageState
+        maxWidth="76rem" via={back} current={t("dev.colFile")} title={t("dev.colFile")}
+      >
         <ErrorState
           message={t("dev.loadFileFailed")}
           onRetry={() => { void query.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
   const detail = query.data;
   const file = detail.file;
-  const back = [{ label: t("dev.tab.inbox"), to: "/developer/files/boinbox" }];
   return (
     <PageShell maxWidth="76rem">
       <PageCrumbs via={back} current={file.filename} />

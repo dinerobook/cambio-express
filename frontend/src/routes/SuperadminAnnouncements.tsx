@@ -28,6 +28,7 @@ import {
 } from "../lib/datetime";
 import styles from "./SuperadminAnnouncements.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { fmtNumber } from "../lib/formatters";
 import { planLabel } from "../api/billing";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
@@ -71,10 +72,9 @@ export default function SuperadminAnnouncements() {
 
   if (!canDo("sa_announcements.read")) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Announcements")} />
+      <PageState title={navWord("Announcements")}>
         <Empty>{t("sa.scopeRequired")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 

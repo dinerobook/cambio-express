@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AddressFields } from "../components/AddressFields";
 import {
@@ -77,7 +77,7 @@ export default function Settings() {
   // to an empty page. An employee without settings rights sees
   // Profile + Security; superadmin sees no General (no store).
   return (
-    <PageShell maxWidth="60rem" gap="1rem">
+    <PageShell maxWidth="60rem">
 
       <PageCrumbs />
 
@@ -175,6 +175,7 @@ function ProfileCard() {
   const [draft, setDraft] = useState<ProfileUpdateBody>({});
   // Last-saved snapshot; the form is "dirty" when `draft` drifts from it.
   const [baseline, setBaseline] = useState<ProfileUpdateBody>({});
+  const saved = useRef<ProfileUpdateBody>({});
   const [busy, setBusy]   = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -195,9 +196,16 @@ function ProfileCard() {
       theme_preference: data.theme_preference,
       language:         data.language,
     };
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable draft + dirty baseline from server-fetched profile so inputs are controlled from first paint
-    setDraft(hydrated);
+    // A box the person is in the middle of changing keeps what they
+    // typed when the rest arrives again (the theme changed up top).
+    const was: ProfileUpdateBody = saved.current;
+    setDraft((now) => ({
+      ...hydrated,
+      ...Object.fromEntries(Object.entries(now).filter(
+        ([key, value]) => value !== was[key as keyof ProfileUpdateBody])),
+    }));
     setBaseline(hydrated);
+    saved.current = hydrated;
   }, [data]);
 
   const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline);
@@ -224,6 +232,7 @@ function ProfileCard() {
     setFieldErrors({});
     try {
       await updateProfile(draft);
+      saved.current = draft;
       setBaseline(draft);  // edits are now the saved state — clear dirty
       // The app switches language as soon as the choice is saved.
       if (isLanguage(draft.language)) setLanguage(draft.language);

@@ -102,7 +102,7 @@ export default function RetailPL() {
   );
 
   return (
-    <PageShell gap="1rem">
+    <PageShell>
       <PageCrumbs />
       <PageHeader
         title={navWord("Retail P&L")}

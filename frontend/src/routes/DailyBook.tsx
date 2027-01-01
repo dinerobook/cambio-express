@@ -62,7 +62,7 @@ export default function DailyBook() {
   const today = todayIso();
 
   return (
-    <PageShell gap="1.5rem">
+    <PageShell>
 
       <PageCrumbs />
 

@@ -691,3 +691,43 @@ describe("one look for the same thing", () => {
       .toEqual([]);
   });
 });
+
+// The third round (2027-01-01, owner: "make UI overall better,
+// consistent and robust"). UI-STANDARDS §3, §7b.
+describe("nothing too small, nothing stranded", () => {
+  const sheets = import.meta.glob(["../**/*.css"],
+    { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+  it("sets no text under 0.7rem", () => {
+    const small = (src: string) => [
+      ...src.matchAll(/font-?size:\s*["']?(\d*\.?\d+)(rem|px)/gi),
+    ].filter(([, n, unit]) => Number(n) > 0 && Number(n) < (unit === "rem" ? 0.7 : 11));
+    expect(Object.keys(sheets).length).toBeGreaterThan(50);
+    expect(Object.entries({ ...sheets, ...sources })
+      .flatMap(([p, src]) => small(src).map((m) => `${p}: ${m[0]}`))).toEqual([]);
+  });
+
+  it("gives buttons, fields and code our own fonts", () => {
+    expect(shellCss).toMatch(/:where\(button, input, select, textarea\) \{ font-family: inherit; \}/);
+    expect(shellCss).toMatch(/:where\(code, kbd, pre, samp\) \{ font-family: var\(--db-font-mono\); \}/);
+  });
+
+  it("keeps the trail on a page that loads or fails", () => {
+    // A day book keeps its own bar; these draw the trail in a part of theirs.
+    const own = /\/(EditDailyBook|Dashboard|SectionHub|Departments|ReturnChecks|ReturnCheckBatches|ReturnCheckParties|Transactions|TransactionItems)\.tsx$/;
+    const bare = Object.entries(sources)
+      .filter(([p]) => p.startsWith("../routes/") && !own.test(p))
+      .flatMap(([p, src]) => src.split("<PageShell").slice(1)
+        .map((rest) => rest.split("</PageShell>")[0])
+        .filter((page) => !/<PageCrumbs|\{(head|top)\}/.test(page))
+        .map(() => p));
+    expect(bare).toEqual([]);
+  });
+
+  it("leaves the space between a page's blocks to PageShell", () => {
+    expect(Object.entries(sources)
+      .filter(([p, src]) => /<Page(Shell|State)\b[^>]*\sgap=/.test(src)
+        && !/\/(EditDailyBook|StoreBookDay|PageState)\.tsx$/.test(p))
+      .map(([p]) => p)).toEqual([]);
+  });
+});
