@@ -365,6 +365,17 @@
   color: var(--db-negative);
 }
 
+/* Found missing on Save (Field.tsx): its box gives one small nudge. */
+.ds-field[data-nudge] .ds-field__main > :not(.ds-field__label) {
+  animation: ds-nudge 340ms var(--ds-ease);
+}
+
+@keyframes ds-nudge {
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+}
+
 /* The one required mark (`<Field required>`). Quiet on purpose: it
  * marks, it doesn't alarm — red is for errors. */
 .ds-field__required {
