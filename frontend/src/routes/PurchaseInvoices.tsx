@@ -209,11 +209,10 @@ export default function PurchaseInvoices() {
       error={invoices.error}
       errorMessage={t("inv.loadFailed")}
       onRetry={() => { void invoices.refetch(); }}
-      emptyTitle={t(narrowed ? "inv.noMatch" : "inv.nothingHere")}
-      emptyBody={t(filters.params.q && dated ? "inv.noMatchThoseDays"
-        : filters.params.q ? "inv.noMatchBody"
-        : dated ? "inv.noneThoseDays"
+      emptyTitle={t(dated ? "table.noMatch" : "inv.nothingHere")}
+      emptyBody={t(dated ? "inv.noneThoseDays"
         : tab === "to_verify" ? "inv.allVerified" : "inv.nonePaidSo")}
+      noMatchBody={t(dated ? "inv.noMatchThoseDays" : "inv.noMatchBody")}
       sort={filters.sort}
       page={data && {
         page: data.page, totalPages: data.total_pages, total: data.total,

@@ -1270,7 +1270,15 @@ needed if the kit had been checked first.
     with `render: (r) => formatDate(r.day)`: one look and one line in
     every list, never a page's own styled span.
   - **An empty list's title** has no full stop; the sentence under it
-    has one.
+    has one. It says what is true with nothing searched ("No tickets
+    yet"). While its own search or a filter is on, `<DataTable>` says
+    "Nothing matches" by itself, the same words in every list: a page
+    never asks which one it is. `noMatchTitle` is only for a filter
+    whose empty answer is news ("Nothing is running low").
+  - **An empty list that says what to add shows the button**
+    (`emptyCta`), never "click the button above".
+  - **A day written by the server** is `day_label()`
+    (`api/Core/Clock.py`): "Jan 1, 2027", never "Jan 01".
   - **Every box counts its padding in its width** (`border-box` for
     everything, `styles.css`): never `box-sizing: content-box`, and no
     rule needs to say `border-box` again. Tabs over a card's content

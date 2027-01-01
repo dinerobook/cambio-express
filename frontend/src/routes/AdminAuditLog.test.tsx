@@ -82,7 +82,7 @@ describe("Admin audit log", () => {
   it("says so when nothing matches", () => {
     useAdminAuditLog.mockReturnValue(ok({ rows: [], total: 0, total_pages: 1 }));
     renderRoute(<AdminAuditLog />);
-    expect(screen.getByText("No activity matches these filters")).toBeInTheDocument();
+    expect(screen.getByText("No activity yet")).toBeInTheDocument();
   });
 
   it("offers a retry when the load fails", async () => {
@@ -127,6 +127,6 @@ describe("Admin audit log in Spanish", () => {
     setLanguage("es");
     useAdminAuditLog.mockReturnValue(ok({ rows: [], total: 0, total_pages: 1 }));
     renderRoute(<AdminAuditLog />);
-    expect(screen.getByText("Ninguna actividad coincide con estos filtros")).toBeInTheDocument();
+    expect(screen.getByText("Aún no hay actividad")).toBeInTheDocument();
   });
 });

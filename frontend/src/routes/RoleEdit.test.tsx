@@ -60,6 +60,13 @@ const PATH = "/team/roles/:roleId";
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("RoleEdit — saved role", () => {
+  it("says so for a role that is not one, without asking the server for its people", async () => {
+    const calls = mockFetch(routes());
+    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(calls.filter((c) => JSON.stringify(c).includes("NaN"))).toEqual([]);
+  });
+
   it("saves an edit to a role nobody is in", async () => {
     const calls = mockFetch(routes({
       "PUT /api/v2/admin/roles/2": { body: { ...ROLES.roles[0], affected_members: [] } },

@@ -41,7 +41,7 @@ export function useStaffRoles(enabled = true) {
 
 export function useStaffRole(id: number | null) {
   return useQuery<StaffRoleDetail>({
-    enabled: id != null,
+    enabled: Number.isInteger(id),
     queryKey: STAFF_KEYS.role(id ?? 0),
     queryFn: () => api<StaffRoleDetail>(`${BASE}/staff-roles/${id}`),
   });

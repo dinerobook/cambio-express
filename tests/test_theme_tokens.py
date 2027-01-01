@@ -169,7 +169,6 @@ def test_every_custom_property_reference_is_declared():
 # Colour tokens that are the same in both themes on purpose.
 _THEME_FIXED_TOKENS = {
     "--db-brand", "--db-brand-ink", "--db-brand-glow",  # logo badge
-    "--db-on-negative",                                  # white on red
     # The referral share card + crown: one gold-on-navy sub-theme.
     "--db-referral-gold", "--db-referral-gold-deep", "--db-referral-navy",
     "--db-referral-navy-deep", "--db-referral-border", "--db-referral-text",
@@ -309,6 +308,12 @@ def test_coloured_text_is_readable(theme, token, tint):
         behind = _over(colours[token], tint, colours[surface])
         ratio = _contrast(colours[token], behind)
         assert ratio >= _AA, f"{theme}: {token} on {surface} is {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_the_number_on_the_bell_is_readable(theme):
+    colours = _palette(theme)
+    assert _contrast(colours["--db-on-negative"], colours["--db-negative"]) >= _AA
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])

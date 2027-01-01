@@ -56,9 +56,9 @@ def test_default_prior_is_immediately_preceding_window():
             db.session, [s.id],
             date(2026, 5, 8), date(2026, 5, 14),
         )
-        assert "May 01" in totals["prior_label"]
-        assert "May 07" in totals["prior_label"]
-        assert "May 08" in totals["current_label"]
+        assert "May 1 " in totals["prior_label"]
+        assert "May 7," in totals["prior_label"]
+        assert "May 8 " in totals["current_label"]
 
 
 # ── custom comparison window ─────────────────────────────
@@ -78,7 +78,7 @@ def test_custom_compare_window_used_when_both_set():
         # Label format: "May 01 – May 31, 2025" — year only on
         # the second date.
         assert "May 31, 2025" in totals["prior_label"]
-        assert "May 01" in totals["prior_label"]
+        assert "May 1 " in totals["prior_label"]
 
 
 def test_custom_compare_normalises_backwards_dates():
@@ -94,7 +94,7 @@ def test_custom_compare_normalises_backwards_dates():
             compare_to=date(2025, 5, 1),
         )
         # Should still display May 01 → May 31.
-        assert "May 01" in totals["prior_label"]
+        assert "May 1 " in totals["prior_label"]
         assert "May 31, 2025" in totals["prior_label"]
 
 

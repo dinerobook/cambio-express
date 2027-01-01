@@ -161,7 +161,7 @@ export function ItemPicker({
             isEmpty={items.data != null}
             onRetry={() => { void items.refetch(); }}
             errorMessage={t("pb.loadFailed")}
-            emptyTitle={t(q || departmentId ? "pb.noMatch" : "pb.none")}
+            emptyTitle={t(q || departmentId ? "table.noMatch" : "pb.none")}
             emptyCta={(
               <Button tone="secondary" onClick={onNewItem}>
                 {t("itemList.newItem")}

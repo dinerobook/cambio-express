@@ -83,7 +83,7 @@ function renderPage(qc = new QueryClient({ defaultOptions: { queries: { retry: f
 const rowOf = (msg: string) => screen.getByText(msg).closest("tr")!;
 
 // The form is a popup the header button opens (UI-STANDARDS §2).
-async function openForm(label = "Post a new banner") {
+async function openForm(label = "+ New announcement") {
   await userEvent.click(screen.getByRole("button", { name: label }));
   return screen.getByRole("dialog");
 }
@@ -175,7 +175,7 @@ describe("SuperadminAnnouncements", () => {
   it("posts a global banner with the form's values, then closes", async () => {
     renderPage();
     await openForm();
-    const post = screen.getByRole("button", { name: "Post banner" });
+    const post = screen.getByRole("button", { name: "Post announcement" });
     expect(post).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Message"), "  Rates updated  ");
     await userEvent.selectOptions(screen.getByLabelText("Kind of message"), "warning");
@@ -208,7 +208,7 @@ describe("SuperadminAnnouncements", () => {
     renderPage();
     await openForm();
     await userEvent.type(screen.getByLabelText("Message"), "Hi");
-    const post = screen.getByRole("button", { name: "Post banner" });
+    const post = screen.getByRole("button", { name: "Post announcement" });
     fireEvent.click(post);
     fireEvent.click(post);
     fireEvent.submit(post.closest("form")!);
@@ -224,7 +224,7 @@ describe("SuperadminAnnouncements", () => {
     renderPage(qc);
     await openForm();
     await userEvent.type(screen.getByLabelText("Message"), "Hi");
-    await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Post announcement" }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["announcements", "active"] }));
     expect(spy).toHaveBeenCalledWith({ queryKey: ["announcements", "list"] });
   });
@@ -242,7 +242,7 @@ describe("SuperadminAnnouncements", () => {
     expect(email).not.toBeChecked();
     expect(screen.getByText(/The email goes only with a banner posted now/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Message"), "Later");
-    await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Post announcement" }));
     await waitFor(() => expect(createAnnouncement).toHaveBeenCalledWith(
       expect.objectContaining({ broadcast: false }),
     ));
@@ -259,7 +259,7 @@ describe("SuperadminAnnouncements", () => {
     Object.defineProperty(box, "validity", {
       value: { ...box.validity, badInput: true, valid: false },
     });
-    await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Post announcement" }));
     expect(await screen.findByText("Finish the date and the time, or clear it to post now."))
       .toBeInTheDocument();
     expect(createAnnouncement).not.toHaveBeenCalled();
@@ -272,7 +272,7 @@ describe("SuperadminAnnouncements", () => {
     fireEvent.change(screen.getByLabelText("Start later (optional)"), {
       target: { value: boxTime(-2) },
     });
-    await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Post announcement" }));
     expect(await screen.findByText(/That time has passed/)).toBeInTheDocument();
     expect(createAnnouncement).not.toHaveBeenCalled();
   });
@@ -282,7 +282,7 @@ describe("SuperadminAnnouncements", () => {
     await openForm();
     await userEvent.type(screen.getByLabelText("Message"), "Hi");
     await userEvent.click(screen.getByRole("radio", { name: "Specific stores" }));
-    await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Post announcement" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Pick at least one store");
     expect(createAnnouncement).not.toHaveBeenCalled();
   });
@@ -306,7 +306,7 @@ describe("SuperadminAnnouncements", () => {
     renderPage();
     await openForm();
     await userEvent.type(screen.getByLabelText("Message"), "Hello");
-    await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Post announcement" }));
     expect(await screen.findByText("Message too long.")).toBeInTheDocument();
     expect(screen.getByLabelText("Message")).toHaveValue("Hello");
   });
@@ -361,12 +361,12 @@ describe("SuperadminAnnouncements", () => {
     expect(within(old).getByText("No enviado")).toBeInTheDocument();
     // A level the SPA doesn't list shows as sent.
     expect(within(rowOf("Odd level")).getByText("critical")).toBeInTheDocument();
-    await openForm("Publicar un aviso nuevo");
+    await openForm("+ Nuevo anuncio");
     await userEvent.click(screen.getByRole("radio", { name: "Tiendas específicas" }));
     expect(screen.getByRole("checkbox", { name: /South Prueba/ })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saAnn."])).toEqual([]);
     await userEvent.type(screen.getByLabelText("Mensaje"), "Hola");
-    await userEvent.click(screen.getByRole("button", { name: "Publicar aviso" }));
+    await userEvent.click(screen.getByRole("button", { name: "Publicar anuncio" }));
     expect(await screen.findByText("Elija al menos una tienda o cambie a Todas las tiendas.")).toBeInTheDocument();
   });
 });
@@ -388,7 +388,7 @@ describe("SuperadminAnnouncements as platform staff", () => {
   it("posts and toggles, without the email or delete", async () => {
     renderPage();
     await openForm();
-    expect(screen.getByRole("button", { name: "Post banner" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Post announcement" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Also email/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

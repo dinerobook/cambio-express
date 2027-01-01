@@ -200,7 +200,7 @@ describe("the list", () => {
   it("a search that finds nothing keeps the box to change it", () => {
     list = { data: { rows: [], total: 0, page: 1, total_pages: 0, counts: NONE } };
     open("/purchase-invoices?q=zzz");
-    expect(screen.getByText("No invoices match")).toBeInTheDocument();
+    expect(screen.getByText("Nothing matches")).toBeInTheDocument();
     expect(screen.getByLabelText("Search")).toHaveValue("zzz");
   });
 
@@ -224,7 +224,7 @@ describe("the list", () => {
   it("no invoice in those days: says to choose others, never that there is none at all", () => {
     list = { data: { rows: [], total: 0, page: 1, total_pages: 0, counts: NONE } };
     open("/purchase-invoices?start=2026-01-01&end=2026-01-31");
-    expect(screen.getByText("No invoices match")).toBeInTheDocument();
+    expect(screen.getByText("Nothing matches")).toBeInTheDocument();
     expect(screen.getByText('Choose other dates, or "All dates".')).toBeInTheDocument();
     expect(button(/^Invoice dates:/)).toHaveTextContent("Jan 1, 2026 – Jan 31, 2026");
   });

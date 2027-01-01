@@ -160,11 +160,7 @@ export default function ReturnChecks() {
           rowLabel={(r) => t("returnCheck.openFrom", { name: r.customer_name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={q || party
-            ? t("returnCheck.noMatches")
-            : status
-              ? t("returnCheck.emptyWithStatus", { status: returnCheckStatusLabel(status).toLowerCase() })
-              : t("returnCheck.empty")}
+          emptyTitle={t(party ? "table.noMatch" : "returnCheck.empty")}
           sort={filters.sort}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,

@@ -62,7 +62,7 @@ describe("My activity", () => {
   it("shows the empty state for a new person", () => {
     useMyActivity.mockReturnValue(ok({ rows: [], total: 0, total_pages: 1 }));
     renderRoute(<AccountActivity />);
-    expect(screen.getByText(/Nothing here yet/)).toBeInTheDocument();
+    expect(screen.getByText("No activity yet")).toBeInTheDocument();
   });
 });
 

@@ -318,6 +318,11 @@ describe("Employees hub", () => {
     mockFetch(routes({ "GET /api/v2/admin/employees": { body: { rows: [] } } }));
     renderRoute(<Employees />, { path: "/employees" });
     expect(await screen.findByText("No employees yet")).toBeInTheDocument();
+    // The next step is right there, not only at the top of the page.
+    const adds = screen.getAllByRole("button", { name: "+ Add employee" });
+    expect(adds).toHaveLength(2);
+    await userEvent.click(adds[1]);
+    expect(await screen.findByRole("dialog", { name: "Add employee" })).toBeInTheDocument();
   });
 
   it("offers a retry when the list fails", async () => {

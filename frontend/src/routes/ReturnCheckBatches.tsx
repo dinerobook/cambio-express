@@ -87,8 +87,8 @@ export default function ReturnCheckBatches() {
           rowLabel={(r) => t("returnCheck.openBatch", { name: batchName(r, formatDate) })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={filters.params.q ? t("returnCheck.noMatches") : t("returnCheck.noBatches")}
-          emptyBody={filters.params.q ? undefined : t("returnCheck.noBatchesBody")}
+          emptyTitle={t("returnCheck.noBatches")}
+          emptyBody={t("returnCheck.noBatchesBody")}
           sort={filters.sort}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,

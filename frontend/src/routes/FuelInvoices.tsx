@@ -170,9 +170,9 @@ export default function FuelInvoices() {
           })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={filters.params.q ? t("fuel.inv.noMatches") : t("fuel.inv.empty")}
-          emptyBody={filters.params.q ? undefined : t("fuel.inv.emptyBody")}
-          emptyCta={!filters.params.q && add}
+          emptyTitle={t("fuel.inv.empty")}
+          emptyBody={t("fuel.inv.emptyBody")}
+          emptyCta={add}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
             onPage: filters.setPage,

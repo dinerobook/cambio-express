@@ -204,8 +204,11 @@ describe("Transfers list", () => {
     useTransfers.mockReturnValue(result({
       data: { rows: [], total: 0, page: 1, per_page: 50, total_pages: 0, page_amount: 0 },
     }));
-    const { unmount } = renderPage();
-    expect(screen.getByText("No transfers match these filters")).toBeInTheDocument();
+    const first = renderPage();
+    expect(screen.getByText("No transfers yet")).toBeInTheDocument();
+    first.unmount();
+    const { unmount } = renderPage("/transfers?q=maria");
+    expect(screen.getByText("Nothing matches")).toBeInTheDocument();
     unmount();
 
     useTransfers.mockReturnValue(result({

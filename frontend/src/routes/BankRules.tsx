@@ -262,8 +262,8 @@ export default function BankRules() {
           isError={rules.isError}
           errorMessage={t("rules.loadFailed")}
           onRetry={() => { void rules.refetch(); }}
-          emptyTitle={rows.length === 0 ? t("rules.emptyTitle") : t("rules.noMatch")}
-          emptyBody={rows.length === 0 ? t("rules.emptyBody") : undefined}
+          emptyTitle={t("rules.emptyTitle")}
+          emptyBody={t("rules.emptyBody")}
         />
       </Card>
 

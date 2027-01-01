@@ -17,6 +17,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import Any
 
+from api.Core.Clock import day_label
+
 
 # Daily-book P&L line items. Income lines flow from `DailyReport`
 # columns + the period's transfer fees. Expense lines flow from
@@ -151,11 +153,10 @@ def period_comparison(
         })
     totals = {
         "current_label": (
-            f"{d_from.strftime('%b %d')} – {d_to.strftime('%b %d, %Y')}"
+            f"{day_label(d_from, year=False)} – {day_label(d_to)}"
         ),
         "prior_label": (
-            f"{prior_from.strftime('%b %d')} – "
-            f"{prior_to.strftime('%b %d, %Y')}"
+            f"{day_label(prior_from, year=False)} – {day_label(prior_to)}"
         ),
     }
     return rows, totals

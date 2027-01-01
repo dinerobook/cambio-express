@@ -73,7 +73,7 @@ export default function RoleEdit() {
   const users = useAdminUsers();
   const userPerms = useAdminUserPermissions(fromUser);
   const members = useQuery({
-    enabled: savedId != null,
+    enabled: Number.isInteger(savedId),
     queryKey: ["admin", "roles", savedId, "members"],
     queryFn: () => fetchRoleMembers(savedId as number),
   });

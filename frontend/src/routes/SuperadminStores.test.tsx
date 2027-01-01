@@ -145,7 +145,7 @@ describe("SuperadminStores", () => {
     expect(screen.getByTestId("search")).toHaveTextContent("q=brav");
     await userEvent.clear(screen.getByRole("searchbox", { name: "Search stores" }));
     await userEvent.type(screen.getByRole("searchbox", { name: "Search stores" }), "zzz");
-    expect(await screen.findByText("No stores match these filters")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing matches")).toBeInTheDocument();
   });
 
   it("reads the search from a shared link", () => {

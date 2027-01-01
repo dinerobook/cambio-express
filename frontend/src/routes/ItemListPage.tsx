@@ -285,8 +285,8 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
           error={items.error}
           errorMessage={t("pb.loadFailed")}
           onRetry={() => { void items.refetch(); }}
-          emptyTitle={t(filters.params.q ? "pb.noMatch" : "itemList.empty")}
-          emptyBody={canManage && !filters.params.q
+          emptyTitle={t("itemList.empty")}
+          emptyBody={canManage
             ? t("itemList.emptyBody") : undefined}
           sort={filters.sort}
           page={data && {

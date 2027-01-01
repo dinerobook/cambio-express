@@ -664,17 +664,26 @@ describe("one look for the same thing", () => {
     const bad = routeFiles.flatMap(([p, src]) => tags(src, "PageHeader")
       .flatMap((h) => [...h.matchAll(/\bt\("([^"]+)"\)\}\s*<\/(?:Button|ButtonLink)>/g)])
       .map((m) => (en as Record<string, string>)[m[1]] ?? "")
-      .filter((text) => /^(Add|New)\b/.test(text))
+      .filter((text) => /^(Add|New|Post|Create)\b/.test(text))
       .map((text) => `${p}: ${text}`));
     expect(bad).toEqual([]);
   });
 
   it("ends no empty title with a full stop", () => {
     const keys = routeFiles.flatMap(([, src]) =>
-      [...src.matchAll(/(?:emptyTitle|<EmptyState\s+title)=\{t\("([^"]+)"/g)].map((m) => m[1]));
+      [...src.matchAll(/(?:\bempty|emptyTitle|<EmptyState\s+title)=\{t\(([^}]*)\)\}/g)]
+        .flatMap((m) => [...m[1].matchAll(/"([^"]+\.[^"]+)"/g)].map((k) => k[1])));
     expect(keys.length).toBeGreaterThan(40);
     expect(keys.filter((k) =>
       [en, es].some((words) => (words as Record<string, string>)[k]?.endsWith(".")))).toEqual([]);
+  });
+
+  it("leaves \"nothing matches\" to the table", () => {
+    const bad = routeFiles.filter(([, src]) =>
+      tags(src, "DataTable").some((tag) => /emptyTitle=\{[^}]*\b(q|narrowed|filter(s|ed|ing))\b/.test(tag)));
+    expect(bad.map(([p]) => p)).toEqual([]);
+    const words = Object.entries(en).filter(([k, v]) => /^No .* match(es)? (these|the (current )?)filters/.test(v) && k !== "");
+    expect(words).toEqual([]);
   });
 
   it("shows a day in a list only through the column's kind", () => {

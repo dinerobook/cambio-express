@@ -178,6 +178,10 @@ export default function Employees() {
   const sorted = sortRows(data?.rows ?? [], SORT_KEYS, filters.sort?.key, filters.sort?.direction);
   const shown = pageOf(sorted, filters.page, filters.perPage);
 
+  const addButton = (
+    <Button perm="users.create" onClick={add.show}>{t("employee.add")}</Button>
+  );
+
   return (
     <PageShell>
       <PageCrumbs />
@@ -191,12 +195,7 @@ export default function Employees() {
             >
               {t("invite.button")}
             </Button>
-            <Button
-              tone="primary" perm="users.create"
-              onClick={add.show}
-            >
-              {t("employee.add")}
-            </Button>
+            {addButton}
           </>
         )}
       />
@@ -217,6 +216,7 @@ export default function Employees() {
           onRetry={() => { void refetch(); }}
           emptyTitle={t("employee.emptyTitle")}
           emptyBody={t("employee.emptyBody")}
+          emptyCta={addButton}
           sort={filters.sort}
           page={{
             page: shown.page, totalPages: shown.totalPages, total: shown.total,
