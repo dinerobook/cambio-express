@@ -520,7 +520,7 @@ def test_list_search_finds_company_reference_status_and_notes(client, test_store
 
     def refs(q):
         body = client.get(
-            f"/api/v2/batches?{urlencode({"page": 1, "q": q})}", headers=h,
+            "/api/v2/batches?" + urlencode({"page": 1, "q": q}), headers=h,
         ).get_json()
         assert body["total"] == len(body["rows"])
         return sorted(r["batch_ref"] for r in body["rows"])
@@ -533,5 +533,5 @@ def test_list_search_finds_company_reference_status_and_notes(client, test_store
 
 def test_list_search_refuses_an_endless_text(client, test_store_id):
     h = {"Authorization": f"Bearer {_login(client, test_store_id)}"}
-    resp = client.get(f"/api/v2/batches?{urlencode({"page": 1, "q": "x" * 121})}", headers=h)
+    resp = client.get("/api/v2/batches?" + urlencode({"page": 1, "q": "x" * 121}), headers=h)
     assert resp.status_code == 422

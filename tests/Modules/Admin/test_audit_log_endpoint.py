@@ -449,7 +449,7 @@ def test_audit_log_search_stays_in_the_store(client, test_store_id):
         _seed_op_row(other.id, action="lock")
     h = {"Authorization": f"Bearer {_login(client, test_store_id)}"}
     body = client.get(
-        f"/api/v2/admin/audit-log?{urlencode({"q": "seeded"})}", headers=h,
+        "/api/v2/admin/audit-log?" + urlencode({"q": "seeded"}), headers=h,
     ).get_json()
     assert body["rows"] == []
 
@@ -460,6 +460,6 @@ def test_audit_log_csv_holds_what_was_searched(client, test_store_id):
         _seed_tx_row(test_store_id)
     h = {"Authorization": f"Bearer {_login(client, test_store_id)}"}
     text = client.get(
-        f"/api/v2/admin/audit-log.csv?{urlencode({"q": "cashier"})}", headers=h,
+        "/api/v2/admin/audit-log.csv?" + urlencode({"q": "cashier"}), headers=h,
     ).get_data(as_text=True)
     assert "Created transfer #1" in text and "seeded by tests" not in text
