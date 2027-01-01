@@ -94,6 +94,13 @@ def list_route(
         description="1-based page. Omit for every batch (the legacy shape).",
     ),
     per_page: int = Query(50, ge=1, le=200),
+    q: str = Query(
+        "", max_length=120,
+        description=(
+            "Search a page's list: the company, the reference, the "
+            "status and the notes."
+        ),
+    ),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> BatchListResponse:
@@ -111,7 +118,7 @@ def list_route(
         )
     summaries, total, total_pages = page_store_batches(
         db, int(store_id), PaginationParams(page=page, per_page=per_page),
-        sort=sort, direction=direction,
+        sort=sort, direction=direction, search=q,
     )
     return BatchListResponse(
         rows=[_row(r) for r in summaries],

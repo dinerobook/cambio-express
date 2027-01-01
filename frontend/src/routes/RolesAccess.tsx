@@ -12,6 +12,7 @@ import {
   actionsFor, adminBoxes, areasWithBoxes, hasPermission, onlyAllowed,
 } from "../lib/permissions";
 import { areasGranted } from "../lib/roleTemplates";
+import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   actionLabel, actionShort, groupResources, resourceLabel,
 } from "../components/PermissionMatrixTable";
@@ -74,6 +75,8 @@ export default function RolesAccess({
   view?: "roles" | "area";
 }) {
   const navigate = useNavigate();
+  // In the address: Back from a row finds the list as it was.
+  const found = useUrlFilterState({ q: "" });
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -223,6 +226,7 @@ export default function RolesAccess({
                 })),
               ]}
               rowKey={(row) => `${row.kind}-${row.id}`}
+              controls={found}
               // The row opens the role (UI-STANDARDS §7 "Opening a row"):
               // to edit, or to view a built-in this store may not change.
               onRowClick={(row) => navigate(`/team/roles/${row.id}`)}

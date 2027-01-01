@@ -62,7 +62,7 @@ export interface paths {
         /**
          * Export Admin Audit Log Csv Route
          * @description CSV export of the operator audit feed for the principal's
-         *     store.  Honors the same filter triplet as the paginated
+         *     store.  Honors the same filters and search as the paginated
          *     JSON endpoint above so the operator can preview filters in
          *     the UI, then click "Download CSV" to pull the same slice.
          *
@@ -24387,6 +24387,10 @@ export interface operations {
                 target?: string;
                 action?: string;
                 user?: string;
+                /** @description Search: what was done (a space counts as '_'), who did it, what it was done to, and the details. */
+                q?: string;
+                /** @description Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too. */
+                actions?: string;
                 page?: number;
                 per_page?: number;
             };
@@ -24426,6 +24430,10 @@ export interface operations {
                 target?: string;
                 action?: string;
                 user?: string;
+                /** @description Search: what was done (a space counts as '_'), who did it, what it was done to, and the details. */
+                q?: string;
+                /** @description Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too. */
+                actions?: string;
             };
             header?: {
                 authorization?: string | null;
@@ -26457,6 +26465,10 @@ export interface operations {
             query?: {
                 target?: string;
                 action?: string;
+                /** @description Search: what was done (a space counts as '_'), who did it, what it was done to, and the details. */
+                q?: string;
+                /** @description Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too. */
+                actions?: string;
                 page?: number;
                 per_page?: number;
             };
@@ -28954,6 +28966,8 @@ export interface operations {
                 /** @description 1-based page. Omit for every batch (the legacy shape). */
                 page?: number | null;
                 per_page?: number;
+                /** @description Search a page's list: the company, the reference, the status and the notes. */
+                q?: string;
             };
             header?: {
                 authorization?: string | null;
@@ -30517,6 +30531,8 @@ export interface operations {
     item_purchases_route_catalog_items__item_id__purchases_get: {
         parameters: {
             query?: {
+                /** @description Search: the vendor and the invoice number. */
+                q?: string;
                 /** @description 1-based page number */
                 page?: number;
                 /** @description Rows per page (1 to 200) */
@@ -35030,6 +35046,8 @@ export interface operations {
     list_payments_route_fuel_payments_get: {
         parameters: {
             query?: {
+                /** @description Search: who was paid, the reference and the bank. */
+                q?: string;
                 page?: number;
                 per_page?: number;
             };

@@ -4,6 +4,7 @@ The activity feed returns every OperatorAuditLog + TransferAudit
 row authored by the current user across every store they've
 touched. Available to every authed role.
 """
+from urllib.parse import urlencode
 from datetime import datetime
 
 from tests._app import db, db_session
@@ -284,3 +285,21 @@ def test_activity_pages_past_the_old_500_cap(client, test_store_id, test_admin_i
     assert body["per_page"] == 100
     assert mine and mine[-1]["summary"] == "mine 539"
     assert client.get("/api/v2/auth/activity?per_page=201", headers=h).status_code == 422
+
+
+def test_activity_search_finds_only_my_rows(client, test_store_id, test_admin_id):
+    with db_session():
+        _seed_op_log(user_id=test_admin_id, store_id=test_store_id,
+                     action="lock", target_type="daily_report", summary="May book")
+        _seed_tx_audit(user_id=test_admin_id, store_id=test_store_id, summary="$200 to Juan")
+        _seed_tx_audit(user_id=test_admin_id + 999, store_id=test_store_id, summary="$9 to Juan")
+    h = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
+
+    def found(**params):
+        body = client.get(f"/api/v2/auth/activity?{urlencode(params)}", headers=h).get_json()
+        return [r["summary"] for r in body["rows"]]
+
+    assert found(q="juan") == ["$200 to Juan"]
+    assert found(q="daily report") == ["May book"]
+    assert found(q="cerrar", actions="lock") == ["May book"]
+    assert found(q="nobody") == []

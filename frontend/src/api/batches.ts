@@ -117,16 +117,19 @@ export type BatchLinkedTransferRow = components["schemas"]["BatchLinkedTransferR
 
 export interface BatchListQuery {
   sort?: BatchSort; direction?: BatchDir; page?: number; perPage?: number;
+  /** The company, the reference, the status or the notes. */
+  q?: string;
 }
 
 /** One page of the ACH batches list — the request the list page and
  *  its CSV export both make. */
 export function fetchBatchesPage({
-  sort = "", direction = "desc", page = 1, perPage = 50,
+  sort = "", direction = "desc", page = 1, perPage = 50, q = "",
 }: BatchListQuery = {}): Promise<BatchListResponse> {
   const params = new URLSearchParams();
   if (sort) params.set("sort", sort);
   params.set("direction", direction);
+  if (q) params.set("q", q);
   params.set("page", String(page));
   params.set("per_page", String(perPage));
   return api<BatchListResponse>(`/api/v2/batches?${params.toString()}`);
@@ -135,10 +138,10 @@ export function fetchBatchesPage({
 export function useBatches(query: BatchListQuery = {}) {
   const identity = getCurrentIdentity();
   const enabled = identity?.store_id != null;
-  const { sort = "", direction = "desc", page = 1, perPage = 50 } = query;
+  const { sort = "", direction = "desc", page = 1, perPage = 50, q = "" } = query;
   return useQuery<BatchListResponse>({
     enabled,
-    queryKey: ["batches", "list", identity?.store_id, sort, direction, page, perPage],
+    queryKey: ["batches", "list", identity?.store_id, sort, direction, page, perPage, q],
     queryFn: () => fetchBatchesPage(query),
     placeholderData: (prev) => prev,
   });

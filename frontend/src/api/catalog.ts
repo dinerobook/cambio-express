@@ -115,11 +115,11 @@ export function useItemChanges(id: number, page: number) {
 }
 
 /** Every time the store bought an item, newest first. */
-export function useItemPurchases(id: number, page: number) {
+export function useItemPurchases(id: number, page: number, q = "") {
   return useQuery<ItemPurchaseList>({
-    queryKey: ["catalog", "item", id, "purchases", page],
+    queryKey: ["catalog", "item", id, "purchases", page, q],
     queryFn: () => api<ItemPurchaseList>(
-      `/api/v2/catalog/items/${id}/purchases?page=${page}`,
+      `/api/v2/catalog/items/${id}/purchases?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
     ),
     placeholderData: (prev) => prev,
   });

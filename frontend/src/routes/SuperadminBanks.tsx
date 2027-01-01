@@ -65,7 +65,7 @@ export default function SuperadminBanks() {
 
   const columns: DataColumn<Bank>[] = [
     {
-      key: "name", header: t("banks.colName"),
+      key: "name", header: t("banks.colName"), sortBy: (b) => b.name,
       render: (b) => (
         <>
           <span className={styles.name}>{b.name}</span>{" "}
@@ -79,7 +79,7 @@ export default function SuperadminBanks() {
     },
     { key: "accounts", header: t("banks.colAccounts"), render: (b) => b.accounts.join(", ") },
     { key: "rules", header: t("banks.colRules"), align: "right", render: (b) => b.rules.length },
-    { key: "stores", header: t("banks.colStores"), align: "right", render: (b) => b.stores },
+    { key: "stores", header: t("banks.colStores"), align: "right", sortBy: (b) => b.stores, sortFirst: "desc", render: (b) => b.stores },
     {
       key: "actions", header: "", label: "",
       render: (b) => (

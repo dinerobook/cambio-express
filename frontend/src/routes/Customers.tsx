@@ -455,6 +455,7 @@ function CustomerTable({
     <DataTable
       columns={columns}
       rows={rows}
+      search={false} // the box above finds them
       rowKey={(c) => c.id}
       rowClassName={(c) => (picks.some((p) => p.id === c.id) ? styles.rowPicked : undefined)}
       emptyTitle={t("customer.empty")}

@@ -91,12 +91,12 @@ function csvExtras(t: Translate): CsvColumn<BatchRow>[] {
 export function BatchesTable() {
   const t = useT();
   const navigate = useNavigate();
-  const filters = useUrlFilterState({}, {
+  const filters = useUrlFilterState({ q: "" }, {
     pageSizeKey: "batches",
     defaultSort: { key: "ach_date", direction: "desc" },
   });
   const sort = filters.sort!;
-  const listQuery = { sort: sort.key as BatchSort, direction: sort.direction };
+  const listQuery = { sort: sort.key as BatchSort, direction: sort.direction, q: filters.params.q };
   const { data, isLoading, isError, error, refetch } = useBatches({
     ...listQuery, page: filters.page, perPage: filters.perPage,
   });
@@ -110,6 +110,7 @@ export function BatchesTable() {
       isLoading={isLoading} isError={isError} error={error}
       onRetry={() => { void refetch(); }}
       emptyTitle={t("batch.empty")}
+      controls={filters} search={t("batch.search")}
       sort={sort}
       page={data && {
         page: data.page ?? 1, totalPages: data.total_pages ?? 1,

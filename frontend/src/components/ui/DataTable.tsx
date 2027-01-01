@@ -1,5 +1,5 @@
 import {
-  Fragment, useCallback, useEffect, useRef, useState,
+  Fragment, useCallback, useEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode,
 } from "react";
 
@@ -11,11 +11,13 @@ import {
 import { cardLabel, exportTable } from "./dataTableCsv";
 import { apiErrorMessage } from "../../lib/api";
 import { fmtNumber } from "../../lib/formatters";
+import { sortRows } from "../../lib/pagination";
 import { rowOpened, takeOpenedRow } from "../../lib/places";
+import { useLocalFilters } from "../../lib/useLocalFilters";
 import { useT } from "../../i18n";
 import { Button } from "./Button";
 import { Caret } from "./Caret";
-import { FilterBar, type FilterBarProps } from "./FilterBar";
+import { FilterBar, type FilterBarProps, type FilterControls } from "./FilterBar";
 import { isNarrowed } from "./filterWords";
 import { Pager } from "./Pager";
 import { Table } from "./Table";
@@ -23,6 +25,7 @@ import { TableStates } from "./TableStates";
 import { useToast } from "./Toast";
 import { tdStyle, thStyle } from "./tokens";
 import { moves, useLeavingRow } from "./useLeavingRow";
+import { searchRows, SHORT_LIST } from "./wholeList";
 import styles from "./DataTable.module.css";
 
 /** One column of a ``<DataTable>``. ``render`` draws the cell;
@@ -38,6 +41,12 @@ export interface DataColumn<T> {
    *  ``render`` is only ``formatDate(...)``, never a styled span. */
   kind?: "date";
   sortKey?: string;
+  /** For a list the browser holds whole: what the table sorts this
+   *  column by, all on its own (a name, a count, an ISO day). */
+  sortBy?: (row: T) => string | number;
+  /** What the cell says, for the table's own search, when a component
+   *  writes it and neither ``render`` nor ``csv`` holds the words. */
+  words?: (row: T) => string;
   /** Direction a first click sorts this column in (dates and money
    *  read best newest / largest first). Defaults to "asc". */
   sortFirst?: "asc" | "desc";
@@ -144,6 +153,13 @@ export interface DataTablePage {
  * permission grid) keep the bare ``<Table>``; this is for lists.
  */
 interface TableProps<T> {
+  /** The search box's placeholder ("Search by name or phone").
+   *  A paged list must give it, with `controls`, and asks its server.
+   *  A list the browser holds whole needs nothing: the table itself
+   *  searches what its rows show, and the box is there once there are
+   *  more rows than one reads at a glance (`SHORT_LIST`). `false`: no
+   *  box, for a form drawn as a table or a list inside a list. */
+  search?: string | false;
   columns: DataColumn<T>[];
   rows: T[] | undefined;
   /** Stable key per row; the index is there for feeds with no id. */
@@ -187,7 +203,7 @@ interface TableProps<T> {
 }
 
 export type DataTableProps<T, K extends string = string> =
-  TableProps<T> & Omit<FilterBarProps<K>, "className">;
+  TableProps<T> & Omit<FilterBarProps<K>, "className" | "search">;
 
 export function DataTable<T, K extends string = string>({
   columns, rows, rowKey, onRowClick, rowOpens, rowLabel, rowClassName,
@@ -196,8 +212,30 @@ export function DataTable<T, K extends string = string>({
   exportCsv, controls, search, searchLabel, filters, tools, actions,
 }: DataTableProps<T, K>) {
   const t = useT();
-  const list = rows ?? NO_ROWS as T[];
-  const { shown, gap, leavingRow } = useLeavingRow(list, rowKey);
+  // A list held whole (not paged, no totals row under it) is searched
+  // and sorted right here, whatever page it is on.
+  const whole = page == null && footer == null;
+  const ownBox = useLocalFilters({ q: "" });
+  const box = (controls ?? ownBox) as FilterControls;
+  const searchesHere = whole && search == null && "q" in box.params;
+  const typed = searchesHere ? box.params.q : "";
+  const [ownSort, setOwnSort] = useState<OwnSort | null>(null);
+  const sortsHere = whole && columns.some((c) => c.sortBy);
+  const order: DataTableSort | undefined = sort ?? (sortsHere ? {
+    key: ownSort?.key ?? "", direction: ownSort?.direction ?? "asc",
+    onSort: (key, direction) => setOwnSort({ key, direction }),
+  } : undefined);
+  const list = useMemo(() => {
+    const found = searchRows(rows ?? NO_ROWS as T[], columns, typed);
+    const by = sortsHere && columns.find((c) => c.sortBy && c.key === order?.key)?.sortBy;
+    return by ? sortRows(found, { by }, "by", order?.direction) : found;
+  }, [rows, columns, typed, sortsHere, order?.key, order?.direction]);
+  const searchBox = searchesHere
+    ? (typed || (rows?.length ?? 0) > SHORT_LIST ? t("table.search") : undefined)
+    : controls ? search || undefined : undefined;
+  const { shown, gap, leavingRow } = useLeavingRow(
+    list, rowKey, `${typed}|${order?.key}|${order?.direction}`,
+  );
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string | number>>(() => new Set());
   // The panel just closed: drawn until it has folded away.
   const [folds, setFolds] = useState<string | number | null>(null);
@@ -241,24 +279,28 @@ export function DataTable<T, K extends string = string>({
   const canExport = Boolean(exportCsv && canDo(exportCsv.perm ?? EXPORT_PERM)) && !showStates;
   // The bar is always the first child, so the search box inside it is
   // never remounted (no lost focus) when the list swaps for a state.
-  const hasSearch = controls != null && (search != null || (filters?.length ?? 0) > 0);
+  const hasSearch = searchBox != null || (controls != null && (filters?.length ?? 0) > 0);
   const bar = (hasSearch || tools || actions || canExport) ? (
     <FilterBar
       className={styles.toolbar}
-      controls={controls} search={search} searchLabel={searchLabel}
+      controls={box as FilterControls<K>} search={searchBox} searchLabel={searchLabel}
       filters={filters} tools={tools}
       actions={(actions || canExport) && (
         <>
           {actions}
           {canExport && exportCsv && (
-            <ExportButton spec={exportCsv} columns={columns} rowKey={rowKey} />
+            <ExportButton
+              // The file is what is on screen: searched and sorted.
+              spec={whole && exportCsv.allRows ? { ...exportCsv, allRows: list } : exportCsv}
+              columns={columns} rowKey={rowKey}
+            />
           )}
         </>
       )}
     />
   ) : null;
   if (showStates) {
-    const empty = isNarrowed({ controls, search, filters })
+    const empty = isNarrowed({ controls: box as FilterControls<K>, search: searchBox, filters })
       ? {
         emptyTitle: noMatchTitle ?? t("table.noMatch"),
         emptyBody: noMatchBody ?? (noMatchTitle ? undefined : t("table.noMatchBody")),
@@ -294,7 +336,7 @@ export function DataTable<T, K extends string = string>({
               </th>
             )}
             {columns.map((c) => (
-              <HeaderCell key={c.key} column={c} sort={sort} />
+              <HeaderCell key={c.key} column={c} sort={order} />
             ))}
           </tr>
         </thead>
@@ -404,6 +446,13 @@ export function DataTable<T, K extends string = string>({
         </tbody>
         {footer && <tfoot>{footer}</tfoot>}
       </Table>
+      {/* A list long enough to search says how many it holds. */}
+      {!page && searchesHere && searchBox && (
+        <Pager
+          page={1} totalPages={1} onPage={() => {}}
+          total={list.length} pageRows={list.length}
+        />
+      )}
       {page && (
         <Pager
           page={page.page}
@@ -421,6 +470,7 @@ export function DataTable<T, K extends string = string>({
   );
 }
 
+interface OwnSort { key: string; direction: "asc" | "desc" }
 const NO_ROWS: unknown[] = [];
 const EXPORT_PERM = "reports.read";
 
@@ -484,18 +534,18 @@ function HeaderCell<T>({
   column, sort,
 }: { column: DataColumn<T>; sort?: DataTableSort }) {
   const align = column.align === "right" ? "right" : "left";
-  if (!sort || !column.sortKey) {
+  const sortKey = column.sortKey ?? (column.sortBy && column.key);
+  if (!sort || !sortKey) {
     return (
       <th scope="col" style={{ ...thStyle, textAlign: align }}>
         {column.header}
       </th>
     );
   }
-  const active = sort.key === column.sortKey;
+  const active = sort.key === sortKey;
   const ariaSort = active
     ? sort.direction === "asc" ? "ascending" : "descending"
     : "none";
-  const sortKey = column.sortKey;
   return (
     <th scope="col" aria-sort={ariaSort} style={{ ...thStyle, textAlign: align, padding: 0 }}>
       <button

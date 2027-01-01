@@ -18,7 +18,7 @@ import { useAddPopup } from "../lib/useAddPopup";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Button, Card, ConfirmDialog, DataTable, PageHeader,
-  PageShell, Pill, RowActions, useToast, type DataColumn, type RowActionItem,
+  PageShell, Pill, RowActions, useToast, type DataColumn, type RowActionItem, searchRows,
 } from "../components/ui";
 import { EmployeeFormModal } from "../components/EmployeeFormModal";
 import { InviteModal } from "../components/InviteModal";
@@ -51,7 +51,7 @@ export default function Employees() {
   const identity = getCurrentIdentity();
   const { data, isLoading, isError, error, refetch } = useEmployees();
   const invites = useStoreInvites();
-  const filters = useUrlFilterState({}, {
+  const filters = useUrlFilterState({ q: "" }, {
     pageSizeKey: "employees",
     defaultSort: { key: "name", direction: "asc" },
   });
@@ -140,7 +140,11 @@ export default function Employees() {
     { key: "name", header: t("common.name"), sortKey: "name", render: (r) => <strong>{r.name}</strong>,
       csv: (r) => r.name },
     { key: "login", header: t("employee.login"), sortKey: "login", render: (r) => <LoginCell row={r} invite={inviteOf(r)} />,
-      csv: (r) => r.login?.username ?? "" },
+      csv: (r) => r.login?.username ?? "",
+      words: (r) => [
+        r.login ? accountTypeLabel(r.login.role) : inviteOf(r)?.email ?? t("employee.noLogin"),
+        r.login?.store_role_name,
+      ].filter(Boolean).join(" ") },
     {
       key: "rate", header: t("employee.rate"), sortKey: "rate", sortFirst: "desc",
       render: (r) => (!r.payroll_enabled
@@ -175,7 +179,8 @@ export default function Employees() {
   // <Gate>), not a role check duplicated in the page.
   if (!identity) return null;
 
-  const sorted = sortRows(data?.rows ?? [], SORT_KEYS, filters.sort?.key, filters.sort?.direction);
+  const found = searchRows(data?.rows ?? [], columns, filters.params.q);
+  const sorted = sortRows(found, SORT_KEYS, filters.sort?.key, filters.sort?.direction);
   const shown = pageOf(sorted, filters.page, filters.perPage);
 
   const addButton = (
@@ -214,6 +219,7 @@ export default function Employees() {
           rowLabel={(r) => t("common.openNamed", { name: r.name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
+          controls={filters} search={t("employee.search")}
           emptyTitle={t("employee.emptyTitle")}
           emptyBody={t("employee.emptyBody")}
           emptyCta={addButton}

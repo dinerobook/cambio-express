@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./../lib/api";
 import { canDo } from "./../lib/access";
 import { getCurrentIdentity } from "./../lib/auth";
+import { setAuditSearch, type AuditSearch } from "./admin";
 import type { components } from "./openapi";
 
 type StatusOk = components["schemas"]["StatusOkResponse"];
@@ -311,7 +312,7 @@ export async function resetPassword(
 
 export type MyActivityResponse = components["schemas"]["MyActivityResponse"];
 
-export interface ActivityFilters {
+export interface ActivityFilters extends AuditSearch {
   target?: string;
   action?: string;
   page?:   number;
@@ -322,12 +323,14 @@ export function useMyActivity(filters: ActivityFilters = {}) {
   const qs = new URLSearchParams();
   if (filters.target) qs.set("target", filters.target);
   if (filters.action) qs.set("action", filters.action);
+  setAuditSearch(qs, filters);
   if (filters.page && filters.page > 1) qs.set("page", String(filters.page));
   if (filters.perPage) qs.set("per_page", String(filters.perPage));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   return useQuery<MyActivityResponse>({
     queryKey: ["account", "activity", filters.target ?? "",
-               filters.action ?? "", filters.page ?? 1, filters.perPage ?? 50],
+               filters.action ?? "", filters.q ?? "",
+               filters.page ?? 1, filters.perPage ?? 50],
     queryFn: () =>
       api<MyActivityResponse>(`/api/v2/auth/activity${suffix}`),
     placeholderData: (prev) => prev,

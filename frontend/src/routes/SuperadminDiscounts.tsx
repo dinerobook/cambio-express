@@ -108,15 +108,8 @@ export default function SuperadminDiscounts() {
           errorMessage={t("saDisc.loadFailed")}
           emptyTitle={t("saDisc.emptyTitle")}
           emptyBody={t("saDisc.emptyBody")}
-          page={data && {
-            page: 1, totalPages: 1, total: data.total, onPage: () => {},
-            leading: (
-              <span className={styles.note}>
-                {t("saDisc.stripeNote")}
-              </span>
-            ),
-          }}
         />
+        <p className={styles.note}>{t("saDisc.stripeNote")}</p>
       </Card>
 
       <ConfirmDialog
@@ -140,7 +133,7 @@ function discountColumns(
 ): DataColumn<DiscountCodeRow>[] {
   const t = translate;
   return [
-    { key: "code", header: t("saDisc.colCode"), render: (r) => <span className={styles.code}>{r.code}</span> },
+    { key: "code", header: t("saDisc.colCode"), sortBy: (r) => r.code, render: (r) => <span className={styles.code}>{r.code}</span> },
     { key: "value", header: t("saDisc.colValue"), render: (r) => valueLabel(r) },
     {
       key: "duration", header: t("saDisc.colDuration"),
@@ -154,6 +147,7 @@ function discountColumns(
     },
     {
       key: "redeemed", header: t("saDisc.colRedeemed"),
+      sortBy: (r) => r.redeemed_count, sortFirst: "desc",
       render: (r) => (
         <span className="ds-mono">
           {r.redeemed_count}
@@ -164,7 +158,7 @@ function discountColumns(
       ),
     },
     {
-      key: "expires", header: t("saDisc.colExpires"),
+      key: "expires", header: t("saDisc.colExpires"), sortBy: (r) => r.expires_at ?? "",
       kind: "date", render: (r) => formatDate(r.expires_at),
     },
     {

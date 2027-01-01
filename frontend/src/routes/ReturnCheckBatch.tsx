@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
-  batchName, deleteReturnCheckBatch, updateReturnCheckBatch, useReturnCheckBatch,
+  batchName, deleteReturnCheckBatch, returnCheckStatusLabel, updateReturnCheckBatch,
+  useReturnCheckBatch,
   type ReturnCheckBatchUpdateBody, type ReturnCheckRow, useRefreshReturnChecks,
 } from "../api/returnChecks";
 import { apiErrorMessage } from "../lib/api";
@@ -19,6 +20,7 @@ import { PageState } from "../components/PageState";
 import { ReturnCheckFormModal } from "../components/ReturnCheckFormModal";
 import { useAddPopup } from "../lib/useAddPopup";
 import { leftAt } from "../lib/places";
+import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ReturnCheckStatusPill } from "../components/ReturnCheckStatusPill";
 import formStyles from "../components/ReturnCheckFields.module.css";
 import { tn, useT, type Translate } from "../i18n";
@@ -45,7 +47,8 @@ function checkColumns(t: Translate): DataColumn<ReturnCheckRow>[] {
       key: "recovered", header: t("returnCheck.statusRecovered"), align: "right",
       render: (r) => <span className="ds-mono">{fmtMoney2(r.recovered_total)}</span>,
     },
-    { key: "status", header: t("transfer.status"), render: (r) => <ReturnCheckStatusPill status={r.status} /> },
+    { key: "status", header: t("transfer.status"), render: (r) => <ReturnCheckStatusPill status={r.status} />,
+      words: (r) => returnCheckStatusLabel(r.status) },
   ];
 }
 
@@ -57,6 +60,8 @@ export default function ReturnCheckBatch() {
   const batchId = Number(id);
   const navigate = useNavigate();
   const toast = useToast();
+  // In the address: Back from a row finds the list as it was.
+  const found = useUrlFilterState({ q: "" });
   const refresh = useRefreshReturnChecks();
   const detail = useReturnCheckBatch(batchId);
   // Add a check to this batch: a popup with the batch preset (owner,
@@ -169,6 +174,7 @@ export default function ReturnCheckBatch() {
         <DataTable
           columns={checkColumns(t)}
           rows={checks}
+          controls={found}
           rowKey={(r) => r.id}
           onRowClick={(r) => navigate(`/return-checks/${r.id}/edit`)}
           rowLabel={(r) => t("returnCheck.openFrom", { name: r.customer_name })}

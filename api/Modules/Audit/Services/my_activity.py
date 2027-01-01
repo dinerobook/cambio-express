@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from typing import Any
 
 from api.Core.Pagination import PaginationParams, paginate_merged
+from api.Modules.Audit.Services.feed_search import search_feeds
 
 PER_PAGE = 50
 
@@ -29,6 +30,8 @@ def list_my_activity(
     db: Session, *, user_id: int,
     target_filter: str = "",
     action_filter: str = "",
+    q: str = "",
+    actions: str = "",
     page: int = 1,
     per_page: int = PER_PAGE,
 ) -> dict[str, Any]:
@@ -49,6 +52,8 @@ def list_my_activity(
     if action_filter:
         op_q = op_q.filter_by(action=action_filter)
         tx_q = tx_q.filter_by(action=action_filter)
+
+    op_q, tx_q = search_feeds(op_q, tx_q, q, actions)
 
     page_rows_raw, total, page, total_pages = paginate_merged(
         [

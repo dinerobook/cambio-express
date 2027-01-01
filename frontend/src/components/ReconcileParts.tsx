@@ -350,12 +350,12 @@ export function ExpectedTable() {
   const [open, setOpen] = useState<AchPullRow | null>(null);
   const columns: DataColumn<ExpectedRow>[] = [
     {
-      key: "day", header: t("reconcile.colDay"),
+      key: "day", header: t("reconcile.colDay"), sortBy: (r) => r.day, sortFirst: "desc",
       kind: "date", render: (r) => formatDate(r.day),
       csv: (r) => csvDate(r.day),
     },
     {
-      key: "what", header: t("reconcile.colWhat"),
+      key: "what", header: t("reconcile.colWhat"), sortBy: (r) => r.label,
       render: (r) => r.kind === "ach_pull"
         ? t("reconcile.achPullOf", { company: r.label })
         : (
@@ -376,6 +376,7 @@ export function ExpectedTable() {
     },
     {
       key: "amount", header: t("reconcile.colExpected"), align: "right",
+      sortBy: (r) => r.amount, sortFirst: "desc",
       render: (r) => <span className="ds-mono">{fmtMoney2(r.amount)}</span>,
       csv: (r) => csvMoney(r.amount),
     },
