@@ -1385,7 +1385,8 @@ Departments and Chart of accounts) does the same thing in the same way;
 | What is needed | the star alone (`required`); a box without one may stay empty, and says no "(optional)" |
 | Column names | UPC, Item, Department, Category, Price group, Vendor, Quantity, Units in a case, Invoice number, Total (of an invoice). One word for one thing on every page; no "Qty", "#" or "no." (the register's own "POS no" is Gilbarco's) |
 | What an item costs and sells for | **Unit cost**, **Case cost**, **Case discount**, **Total cost** (of a line), **Retail price**, **Margin %**, **Profit** (owner, 2026-12-29: "cost, price, retail price jo bhi sahi naming convention ha"). Never "Price", "Cost" or "Margin" alone, "Cost of one", "Sells at" or "You charge". Margin is the percent of the retail price; percent of the cost is a markup, and is shown nowhere |
-| Price and margin boxes | side by side, each fills the other (`<MarginInput>`); without a cost the margin box waits and says for what. A price ending in 9 is offered, never put in by itself |
+| Price and margin boxes | side by side, each fills the other (`<MarginInput>`); without a cost the margin box waits and says for what (on an invoice's line the words under the boxes do). A price ending in 9 is offered, never put in by itself |
+| The boxes of one line (a purchase invoice's) | one row, each box as wide as what goes in it and no wider, also on the biggest screen; every line has the same columns. What they come to is one line of words under them, with no heading between two groups of boxes (owner, 2027-01-01: "field ki width itni bari ha faltu ki"). The list's own width decides (a container query): no room for a new item's department beside them, it stands under them; no room for the row, four beside each other; a phone, two (`InvoiceLine.module.css`) |
 
 ## 8. Access — no access, no control
 

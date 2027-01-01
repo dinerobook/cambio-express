@@ -221,6 +221,15 @@ describe("InvoiceScanStep: scanning", () => {
     expect(seen()).toEqual([[COLA, "4"], [CHIPS, "1"]]);
   });
 
+  it("one scan right behind the other, with no pause: every one counts, nothing is asked", async () => {
+    const as = await openScan();
+    const before = calls.length;
+    await as.keyboard(Array.from(
+      { length: 24 }, (_, i) => `${i % 3 ? COLA : CHIPS}{Enter}`).join(""));
+    expect(seen()).toEqual([[COLA, "16"], [CHIPS, "8"]]);
+    expect(calls).toHaveLength(before);
+  });
+
   it("two UPCs are two products, always: a roll and its can", async () => {
     const as = await openScan(ROLL, CAN, CAN);
     expect(seen()).toEqual([[CAN, "2"], [ROLL, "1"]]);

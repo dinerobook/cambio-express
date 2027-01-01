@@ -40,9 +40,9 @@ export interface LineDraft {
   told: NewItemPart;
   /** A new item's department. */
   departmentId: number | null;
-  /** What the customer pays. On the line of an item the store has it is
-   *  the new price somebody typed for it or its price group, the same on
-   *  every line of them, also on one that has that price already
+  /** The retail price. On the line of an item the store has it is the
+   *  new price somebody typed for it or its price group, the same on every
+   *  line of them, also on one that has that price already
    *  (`hasNewPrice`); 0 = nobody typed one (`priceNow`). */
   price: number;
   /** What was bought: the quantity and the cost count that. */
@@ -248,7 +248,7 @@ export function costsOfOne(lines: LineDraft[]): Map<string, number | null> {
   }));
 }
 
-// ── What the customer pays ───────────────────────────────────
+// ── The retail price ───────────────────────────────────────
 
 /** Its price is decided on this line. Not of goods sent back, nor of one
  *  that is in the stock already: its own page has it since. */

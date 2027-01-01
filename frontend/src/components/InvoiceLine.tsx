@@ -22,16 +22,16 @@ import {
 import styles from "./InvoiceLine.module.css";
 import { t, tn, tNodes, useT } from "../i18n";
 
-// One line of a purchase invoice (InvoiceLines.tsx), in two rows (owner,
-// 2026-12-29): what the paper says it cost, and what the customer pays
-// for it now. The price is decided here, beside the cost that made it a
-// question; it is the item's once the invoice is verified.
+// One line of a purchase invoice (InvoiceLines.tsx), its boxes in one row
+// (owner, 2027-01-01): what the paper says it cost, then the price and the
+// margin, decided beside the cost that made them a question. The price is
+// the item's once the invoice is verified.
 
 /** What a line may do to the list; the same functions all the time, so
  *  one changed line draws only itself. */
 export interface LineActions {
   patch: (key: string, change: (line: LineDraft) => LineDraft) => void;
-  /** What the customer pays: of the item, on every line it is about. */
+  /** The retail price: of the item, on every line it is about. */
   price: (line: LineDraft, price: number) => void;
   /** It does not go back to the vendor. */
   cameIn: (line: LineDraft) => void;
@@ -66,6 +66,7 @@ export const InvoiceLine = memo(function InvoiceLine({
   const charge = isCharge(line);
   const byCase = line.unit === "case";
   const own = isStoreUse(line);
+  const mayType = asksPrice(line) && (fresh || mayPrice);
   const name = lineName(line);
   const problem = checked !== "no" && isUsed(line) ? lineProblem(line) : null;
   const change = (next: (l: LineDraft) => LineDraft) => actions.patch(line.key, next);
@@ -132,7 +133,11 @@ export const InvoiceLine = memo(function InvoiceLine({
         </div>
         <RemoveButton line={line} onRemove={actions.remove} className={styles.remove} />
       </div>
-      <div className={styles.boxes} data-no-case={charge || !byCase || undefined}>
+      <div
+        className={styles.boxes}
+        data-no-case={charge || !byCase || undefined}
+        data-charge={charge || undefined}
+      >
         <InvoiceQuantity
           line={line} name={name} patch={actions.patch}
           error={problem === "quantity" ? t("invForm.quantityNeeded") : undefined}
@@ -197,15 +202,18 @@ export const InvoiceLine = memo(function InvoiceLine({
             allowNegative fullWidth dense
           />
         </div>
-      </div>
-      <UnitCost line={line} one={one} />
-      {!asksPrice(line) ? <PriceToRead line={line} one={one} />
-        : fresh || mayPrice ? (
+        {mayType && (
           <PriceBoxes
             line={line} one={one ?? 0} gap={checked === "verify" ? gap : null}
             name={name} tooMuch={problem === "price"} actions={actions}
           />
-        ) : <PriceToRead line={line} one={one} />}
+        )}
+      </div>
+      <div className={styles.reading}>
+        <UnitCost line={line} one={one} />
+        {mayType ? <Makes line={line} one={one ?? 0} name={name} actions={actions} />
+          : <PriceToRead line={line} one={one} />}
+      </div>
     </li>
   );
 });
@@ -213,26 +221,22 @@ export const InvoiceLine = memo(function InvoiceLine({
 /** What one costs on this line, and what that is beside the last time. */
 function UnitCost({ line, one }: { line: LineDraft; one: number | null }) {
   if (isCharge(line)) {
-    return (
-      <p className={styles.reading}>
-        {t(isStoreUse(line) ? "invForm.isStoreUse" : "invForm.isCharge")}
-      </p>
-    );
+    return <span>{t(isStoreUse(line) ? "invForm.isStoreUse" : "invForm.isCharge")}</span>;
   }
   if (one == null) {
     // Free goods: all of it is taken off.
     const free = line.cost > 0 && line.discount >= line.cost;
     return (
-      <p className={styles.reading}>
+      <span>
         {t(free ? "invForm.isFree"
           : line.cost > 0 && needsCaseSize(line) ? "invForm.typeCase" : "invForm.typeCost")}
-      </p>
+      </span>
     );
   }
   const was = line.counted ? 0 : line.book.cost;
   const amount = { amount: fmtMoney2(was) };
   return (
-    <p className={styles.reading}>
+    <>
       <span>
         {tNodes(one !== costOfOne(line) ? "invForm.oneCostsAll"
           : line.discount > 0 ? "invForm.oneCostsOff" : "invForm.oneCosts", {
@@ -244,7 +248,7 @@ function UnitCost({ line, one }: { line: LineDraft; one: number | null }) {
       ) : (
         <span className={styles.down}>▼ {t("invForm.wentDown", amount)}</span>
       ))}
-    </p>
+    </>
   );
 }
 
@@ -252,18 +256,19 @@ function UnitCost({ line, one }: { line: LineDraft; one: number | null }) {
 function PriceToRead({ line, one }: { line: LineDraft; one: number | null }) {
   if (isCharge(line) || line.sentBack) return null;
   if (line.book.price == null) {
-    return <p className={styles.reading}>{t("item.priceRequired")}</p>;
+    return <span>{t("item.priceRequired")}</span>;
   }
   const margin = one == null ? null : marginOf(priceNow(line), one);
   return priceNow(line) > 0 && (
-    <div className={styles.reading}>
+    <>
       <span>{t("item.retailPrice")} <strong>{fmtMoney2(priceNow(line))}</strong></span>
       {margin != null && <span>{t("invForm.marginIs", { percent: percent(margin) })}</span>}
       <NewPrice line={line} />
-    </div>
+    </>
   );
 }
 
+/** What it sells at, the boxes beside what it cost. */
 function PriceBoxes({ line, one, gap, name, tooMuch, actions }: {
   line: LineDraft;
   /** 0 = not known yet. */
@@ -277,7 +282,51 @@ function PriceBoxes({ line, one, gap, name, tooMuch, actions }: {
   const [typed, setTyped] = useState<number | null>(null);
   const price = typed ?? priceNow(line);
   const box = (label: string) => t("invForm.boxOf", { name, box: label });
-  const keep = priceToKeep(line, one || null);
+  return (
+    <>
+      <div className={styles.key} data-price onBlur={() => setTyped(null)}>
+        <MoneyInput
+          label={t("item.retailPrice")} aria-label={box(t("item.retailPrice"))}
+          value={price} placeholder="0.00" prefix="" fullWidth dense
+          onChange={(next) => { setTyped(next); actions.price(line, next); }}
+          error={tooMuch ? t("invForm.tooMuch")
+            : gap === "price" ? t("invForm.priceNeeded") : undefined}
+        />
+      </div>
+      <div className={styles.key}>
+        <MarginInput
+          aria-label={box(t("item.margin"))} dense
+          price={priceNow(line)} cost={one}
+          onPrice={(next) => actions.price(line, next)}
+        />
+      </div>
+      {isNew(line) && (
+        <div className={styles.department}>
+          <DepartmentPicker
+            label={t("dept.colDepartment")} value={line.departmentId}
+            onPick={(id) => actions.department(line, id)}
+            error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What the price makes: the margin it had, the money made on one, what
+ *  becomes of a new price, and the price that keeps the margin. */
+function Makes({ line, one, name, actions }: {
+  line: LineDraft;
+  /** 0 = not known yet. */
+  one: number;
+  name: string;
+  actions: LineActions;
+}) {
+  const price = priceNow(line);
+  const makes = one > 0 && price > 0 ? marginOf(price, one) ?? 0 : null;
+  const was = marginBefore(line);
+  const profit = cents(price - one);
+  const keep = isNew(line) ? null : priceToKeep(line, one || null);
 
   function use(e: MouseEvent<HTMLButtonElement>, next: number) {
     // The button is gone after it; on a phone the keyboard stays down.
@@ -288,77 +337,33 @@ function PriceBoxes({ line, one, gap, name, tooMuch, actions }: {
   }
 
   return (
-    <div className={styles.sells}>
-      <p className={styles.band}>{t("item.youCharge")}</p>
-      <div className={styles.boxes}>
-        <div className={styles.key} data-price onBlur={() => setTyped(null)}>
-          <MoneyInput
-            label={t("item.retailPrice")} aria-label={box(t("item.retailPrice"))}
-            value={price} placeholder="0.00" prefix="" fullWidth dense
-            onChange={(next) => { setTyped(next); actions.price(line, next); }}
-            error={tooMuch ? t("invForm.tooMuch")
-              : gap === "price" ? t("invForm.priceNeeded") : undefined}
-          />
-        </div>
-        <div className={styles.key}>
-          <MarginInput
-            aria-label={box(t("item.margin"))} dense
-            price={priceNow(line)} cost={one}
-            onPrice={(next) => actions.price(line, next)}
-          />
-        </div>
-        {isNew(line) && (
-          <div className={styles.department}>
-            <DepartmentPicker
-              label={t("dept.colDepartment")} value={line.departmentId}
-              onPick={(id) => actions.department(line, id)}
-              error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
-            />
-          </div>
-        )}
-        <Makes line={line} one={one} />
-      </div>
-      {(keep != null || isPriced(line)) && !isNew(line) && (
-        <div className={styles.reading}>
-          <NewPrice line={line} />
-          {keep != null && (
-            <span className={styles.keep}>
-              {t(keep.isGoal ? "invForm.toReach" : "invForm.toKeep", {
-                percent: percent(keep.margin),
-              })}
-              <Button
-                size="sm" tone="secondary"
-                aria-label={box(t("checks.use", { price: fmtMoney2(keep.price) }))}
-                onClick={(e) => use(e, keep.price)}
-              >
-                {t("checks.use", { price: fmtMoney2(keep.price) })}
-              </Button>
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** The margin it had, and the money made on one. */
-function Makes({ line, one }: { line: LineDraft; one: number }) {
-  const price = priceNow(line);
-  if (!(one > 0) || !(price > 0)) return null;
-  const makes = marginOf(price, one) ?? 0;
-  const was = marginBefore(line);
-  const profit = cents(price - one);
-  return (
-    <p className={`${styles.reading} ${styles.makes}`}>
-      {was != null && otherMargin(was, makes) && (
+    <>
+      {makes != null && was != null && otherMargin(was, makes) && (
         <span className={makes < was ? styles.up : styles.down}>
           {t("invForm.marginWas", { percent: percent(was) })}
         </span>
       )}
-      {profit < 0
+      {makes != null && (profit < 0
         ? <strong className={styles.loss}>{t("invForm.youLose", { amount: fmtMoney2(-profit) })}</strong>
-        : <span>{t("item.profitOne")} <strong>{fmtMoney2(profit)}</strong></span>}
-    </p>
+        : <span>{t("item.profitOne")} <strong>{fmtMoney2(profit)}</strong></span>)}
+      {!isNew(line) && <NewPrice line={line} />}
+      {keep != null && (
+        <span className={styles.keep}>
+          {t(keep.isGoal ? "invForm.toReach" : "invForm.toKeep", {
+            percent: percent(keep.margin),
+          })}
+          <Button
+            size="sm" tone="secondary"
+            aria-label={t("invForm.boxOf", {
+              name, box: t("checks.use", { price: fmtMoney2(keep.price) }),
+            })}
+            onClick={(e) => use(e, keep.price)}
+          >
+            {t("checks.use", { price: fmtMoney2(keep.price) })}
+          </Button>
+        </span>
+      )}
+    </>
   );
 }
 
