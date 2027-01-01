@@ -37,7 +37,9 @@ describe("Data export", () => {
     const user = userEvent.setup();
     renderRoute(<AdminDataExport />);
     const tax = card("Year-end tax pack (ZIP)");
-    await screen.findByRole("option", { name: "2026" });
+    // Wait for the store's own years: until they arrive the box holds
+    // last year alone, which is 2026 all through 2027.
+    await waitFor(() => expect(within(tax).getByLabelText("Year")).toBeEnabled());
     await user.selectOptions(within(tax).getByLabelText("Year"), "2026");
     await user.click(within(tax).getByRole("button", { name: "Download ZIP" }));
     expect(downloadCsv).toHaveBeenCalledWith(

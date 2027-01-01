@@ -572,7 +572,6 @@ describe("explanations go behind the (i)", () => {
     "checkCashing.badWriteOffMessage",
     "checkCashing.desktopOnly",
     "checkCashing.needsApp",
-    "checkCashing.needsManager",
     "checkCashing.reportBadMessage",
     "coa.applies",
     "customer.mergeLead",
