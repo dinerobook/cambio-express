@@ -2673,7 +2673,7 @@ export interface paths {
          * Reject Route
          * @description "No": none of the invoices that fit. Remembered, so the row is not
          *     asked about them again. A bank rule that waited for this answer tags
-         *     it now.
+         *     it now, and a row it tagged before that may be them asks instead.
          */
         post: operations["reject_route_bank_transactions__txn_id__vendor_invoices_reject_post"];
         delete?: never;

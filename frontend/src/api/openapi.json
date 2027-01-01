@@ -46583,7 +46583,7 @@
     },
     "/bank/transactions/{txn_id}/vendor-invoices/reject": {
       "post": {
-        "description": "\"No\": none of the invoices that fit. Remembered, so the row is not\nasked about them again. A bank rule that waited for this answer tags\nit now.",
+        "description": "\"No\": none of the invoices that fit. Remembered, so the row is not\nasked about them again. A bank rule that waited for this answer tags\nit now, and a row it tagged before that may be them asks instead.",
         "operationId": "reject_route_bank_transactions__txn_id__vendor_invoices_reject_post",
         "parameters": [
           {
