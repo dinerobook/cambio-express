@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { fieldAria, useFieldControl } from "./fieldContext";
-import { tokens } from "./tokens";
 
 /** Boolean control.  Visually styled to match the kit's
  *  surface / border tokens; behaviourally a plain native
@@ -75,14 +74,12 @@ export function Checkbox({
   );
 }
 
-// Native checkbox styled to match the design system.  Uses
-// `accent-color` so the checked state takes the brand neon
-// without us having to draw the checkmark ourselves.
+// The native checkbox keeps the click, the keyboard and the form; ui.css
+// paints its box and draws its tick.
 const inputStyle: CSSProperties = {
   width: "1rem",
   height: "1rem",
   marginTop: "0.15rem",   // align with the first line of the label
-  accentColor: tokens.accent,
   cursor: "inherit",
   flexShrink: 0,
 };

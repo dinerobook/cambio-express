@@ -427,3 +427,38 @@ describe("<ModalActions>", () => {
     expect(viaChild.className).not.toBe("");
   });
 });
+
+describe("where the popup comes from", () => {
+  function Page({ button }: { button: boolean }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        {button
+          ? <button onClick={() => setOpen(true)}>Add</button>
+          : <input aria-label="Name" onKeyDown={() => setOpen(true)} />}
+        <Modal open={open} onClose={() => setOpen(false)} title="Add employee">Form</Modal>
+      </>
+    );
+  }
+
+  it("grows out of the button that opened it", async () => {
+    const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return (this.textContent === "Add"
+        ? { left: 900, top: 20, width: 100, height: 40 }
+        : { left: 300, top: 200, width: 400, height: 300 }) as DOMRect;
+    });
+    render(<Page button />);
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    const card = screen.getByRole("dialog");
+    expect(card).toHaveAttribute("data-grows");
+    expect(card.style.getPropertyValue("--from-x")).toBe("450px");
+    expect(card.style.getPropertyValue("--from-y")).toBe("-310px");
+    box.mockRestore();
+  });
+
+  it("opens in its place when no button opened it", async () => {
+    render(<Page button={false} />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "x");
+    expect(screen.getByRole("dialog")).not.toHaveAttribute("data-grows");
+  });
+});

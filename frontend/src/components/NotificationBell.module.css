@@ -41,6 +41,19 @@
   transform: scale(0.97);
 }
 
+/* Something new arrived: it rings once, never over and over. */
+.ring {
+  transform-origin: 50% 10%;
+  animation: ring 600ms var(--ds-ease);
+}
+
+@keyframes ring {
+  20% { transform: rotate(16deg); }
+  40% { transform: rotate(-13deg); }
+  60% { transform: rotate(8deg); }
+  80% { transform: rotate(-4deg); }
+}
+
 /* ── Panel ─────────────────────────────────────────────── */
 
 .panel {

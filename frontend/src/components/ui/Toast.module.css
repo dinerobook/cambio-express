@@ -142,7 +142,7 @@
 /* ── Motion ─────────────────────────────────────────────────── */
 
 .enter {
-  animation: db-toast-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: db-toast-in var(--ds-dur-spring) var(--ds-spring);
 }
 
 .exit {

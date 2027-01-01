@@ -44,8 +44,10 @@ export default function ThemeToggle() {
       aria-label={label}
       title={label}
       className={styles.button}
+      data-shows={theme === "dark" ? "sun" : "moon"}
     >
-      {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+      <SunIcon />
+      <MoonIcon />
     </button>
   );
 }
