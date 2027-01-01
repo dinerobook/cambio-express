@@ -1,6 +1,6 @@
 import {
   Fragment, useCallback, useEffect, useRef, useState,
-  type KeyboardEvent, type MouseEvent, type ReactNode,
+  type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode,
 } from "react";
 
 import { canDo } from "../../lib/access";
@@ -21,6 +21,7 @@ import { Table } from "./Table";
 import { TableStates } from "./TableStates";
 import { useToast } from "./Toast";
 import { tdStyle, thStyle } from "./tokens";
+import { useLeavingRow } from "./useLeavingRow";
 import styles from "./DataTable.module.css";
 
 /** One column of a ``<DataTable>``. ``render`` draws the cell;
@@ -189,7 +190,8 @@ export function DataTable<T, K extends string = string>({
   exportCsv, controls, search, searchLabel, filters, tools, actions,
 }: DataTableProps<T, K>) {
   const t = useT();
-  const list = rows ?? [];
+  const list = rows ?? NO_ROWS as T[];
+  const { shown, gap, leavingRow } = useLeavingRow(list, rowKey);
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string | number>>(() => new Set());
   const toggleKey = (k: string | number) => setOpenKeys((cur) => {
     const next = new Set(cur);
@@ -281,11 +283,10 @@ export function DataTable<T, K extends string = string>({
             ))}
           </tr>
         </thead>
-        <tbody>
-          {list.map((row, index) => {
+        <tbody style={gap ? { "--gap": `${gap}px` } as CSSProperties : undefined}>
+          {shown.map(({ row, key, index, leaves, closes }) => {
             const extra = rowClassName?.(row);
-            const key = rowKey(row, index);
-            const isOpen = expandable != null && openKeys.has(key);
+            const isOpen = expandable != null && !leaves && openKeys.has(key);
             // A row with its own job (open a record) keeps it; a row
             // that only opens toggles from anywhere on it.
             const clickable = Boolean(onRowClick) && (rowOpens?.(row) ?? true);
@@ -313,12 +314,15 @@ export function DataTable<T, K extends string = string>({
               clickable || togglesOnClick ? styles.clickable : "",
               isOpen ? styles.openRow : "",
               back ? styles.leftHere : "",
+              leaves ? styles.leaves : closes ? styles.closes : "",
               extra ?? "",
             ].join(" ").trim() || undefined;
             return (
               <Fragment key={key}>
               <tr
-                ref={back ? markedRow : undefined}
+                ref={leaves ? leavingRow : back ? markedRow : undefined}
+                inert={leaves || undefined}
+                aria-hidden={leaves || undefined}
                 className={rowClasses}
                 {...(clickable ? {
                   role: "button",
@@ -361,7 +365,7 @@ export function DataTable<T, K extends string = string>({
                 ))}
               </tr>
               {isOpen && (
-                <tr className={styles.panelRow}>
+                <tr className={closes ? `${styles.panelRow} ${styles.closes}` : styles.panelRow}>
                   <td colSpan={columns.length + 1} className={styles.panel}>{panel}</td>
                 </tr>
               )}
@@ -388,6 +392,7 @@ export function DataTable<T, K extends string = string>({
   );
 }
 
+const NO_ROWS: unknown[] = [];
 const EXPORT_PERM = "reports.read";
 
 function ExportButton<T>({

@@ -11,6 +11,14 @@
   outline-offset: -2px;
 }
 
+/* A deleted row slides out, then the ones below close the gap
+ * (useLeavingRow.ts, which waits as long as ``leaves`` takes). */
+.leaves { animation: leaves 180ms var(--ds-ease) forwards; }
+.closes { animation: closes var(--ds-dur-slow) var(--ds-ease); }
+
+@keyframes leaves { to { opacity: 0; transform: translateX(1.5rem); } }
+@keyframes closes { from { transform: translateY(var(--gap)); } }
+
 /* A row that opens (``expandable``): the caret leads, in a narrow
  * first column, on the left (UI-STANDARDS §5 "Open and close"). */
 .toggleCell {

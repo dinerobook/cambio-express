@@ -5,6 +5,7 @@
  */
 
 .group {
+  position: relative;
   display: inline-grid;
   gap: 2px;
   padding: 2px;
@@ -22,6 +23,40 @@
   .group[data-options="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* The box behind the pressed option: --at of --n equal columns, 2px
+ * between them and around them. Its front edge leaves first. */
+.pill {
+  --step: calc((100% - 2px) / var(--n));
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: calc(2px + var(--at) * var(--step));
+  right: calc(2px + (var(--n) - 1 - var(--at)) * var(--step));
+  border-radius: calc(var(--db-radius-md) - 2px);
+  background: var(--db-surface-3);
+  box-shadow: inset 0 0 0 1px var(--db-accent);
+  pointer-events: none;
+}
+
+.pill[data-tone="warning"] {
+  background: var(--db-tone-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--db-warning);
+}
+
+.pill[data-slide="right"] {
+  transition:
+    right var(--ds-dur-base) var(--ds-ease), left var(--ds-dur-spring) var(--ds-spring),
+    background-color var(--ds-dur-slow) var(--ds-ease), box-shadow var(--ds-dur-slow) var(--ds-ease);
+}
+
+.pill[data-slide="left"] {
+  transition:
+    left var(--ds-dur-base) var(--ds-ease), right var(--ds-dur-spring) var(--ds-spring),
+    background-color var(--ds-dur-slow) var(--ds-ease), box-shadow var(--ds-dur-slow) var(--ds-ease);
+}
+
+.group:has(> .option:disabled) > .pill { opacity: 0.6; }
+
 .full {
   /* Its padding and edge count: never past the field beside it. */
   box-sizing: border-box;
@@ -30,6 +65,7 @@
 }
 
 .option {
+  position: relative;
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -67,6 +103,21 @@
   background: var(--db-tone-warning-bg);
   color: var(--db-warning);
   box-shadow: inset 0 0 0 1px var(--db-warning);
+}
+
+/* The pill paints it, except in two rows on a phone. */
+.group[data-pill] > .option[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (max-width: 36rem) {
+  .group[data-options="4"] > .pill { display: none; }
+
+  .group[data-options="4"][data-pill] > .option[aria-pressed="true"] {
+    background: var(--db-surface-3);
+    box-shadow: inset 0 0 0 1px var(--db-accent);
+  }
 }
 
 .option:focus-visible {

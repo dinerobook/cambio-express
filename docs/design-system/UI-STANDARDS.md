@@ -903,6 +903,18 @@ button and the search move with a soft spring. Our own CSS, no library.
   the sheet from the bottom); `<Accordion>` and `<Disclosure>` unfold;
   the bell rings ONCE when something new arrives; the sun turns into the
   moon.
+- The same again for five more (owner, 2027-01-01, "Build them too"):
+  the Filters panel unfolds from its button; a row deleted from a
+  `<DataTable>` slides out and the ones below close the gap (give
+  `rowKey` the record's id, never its place in the list); the period
+  of a `<PeriodStepper>` comes in from the side of the arrow pressed;
+  the box of a `<SegmentedControl>` slides like the tabs'; a `<Field>`
+  that turns out missing on Save gives one nudge, never under the
+  cursor.
+- **Money does not move.** A total is simply the new total: on a books
+  page a figure must be readable at once.
+- This is the whole set. A new movement needs a reason a person would
+  notice; if everything moves, nothing is seen.
 - What is open or ticked when the page comes does not move. Only a press,
   or something new, does.
 
