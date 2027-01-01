@@ -48,6 +48,9 @@
 /* Opened by a button: the card grows out of it. A phone keeps its
  * sheet, which comes from the bottom (below). */
 .card[data-grows] {
+  /* Modal.tsx says where the button is. */
+  --from-x: 0px;
+  --from-y: 0px;
   animation: db-modal-card-grow 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
