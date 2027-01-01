@@ -4144,7 +4144,7 @@ export const en = {
   "invForm.wentUp": "went up, was {amount}",
   "invForm.wentDown": "went down, was {amount}",
   "invForm.marginIs": "Margin {percent}%",
-  "invForm.marginWas": "was {percent}%",
+  "invForm.marginWas": "Margin was {percent}%",
   "invForm.youLose": "You lose {amount} on each one",
   "invForm.toKeep": "To keep {percent}%",
   "invForm.toReach": "To reach {percent}%",

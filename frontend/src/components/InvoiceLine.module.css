@@ -1,14 +1,14 @@
-/* One line of a purchase invoice (InvoiceLine.tsx): who it is, what the
-   paper says it cost, what the customer pays. Its own list decides by its
-   width, not the window's, how many boxes stand beside each other
-   (`.lines` in InvoiceLines.module.css is the container). */
+/* One line of a purchase invoice (InvoiceLine.tsx): who it is, its boxes
+   in one row, what they come to. Its own list decides by its width, not
+   the window's, whether they all stand beside each other (`.lines` in
+   InvoiceLines.module.css is the container). */
 
 .line {
   /* A line out of sight costs nothing, however long the invoice is. That
      cuts off what stands outside it, so the edges leave room for the ring
      around a box. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 17rem;
+  contain-intrinsic-size: auto 12.5rem;
   padding: 0.9rem 1rem 1rem;
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius-lg);
@@ -99,10 +99,17 @@
 
 /* ── The boxes ── */
 
+/* All in one row, each as wide as what goes in it and never wider (owner,
+   2027-01-01). The last place is a new item's department, kept free on
+   the others so that every line's boxes stand under each other. */
 .boxes {
+  --unit: minmax(5.6rem, 6.5rem);
+  --in-case: minmax(6.7rem, 6.9rem);
+  --row: 8.75rem var(--unit) var(--in-case) minmax(5.8rem, 6.5rem)
+    6.9rem minmax(6.2rem, 8.25rem) minmax(5.6rem, 6.5rem) minmax(4.9rem, 6rem);
   display: grid;
-  grid-template-columns: 8.75rem repeat(5, minmax(0, 1fr));
-  gap: 0.7rem;
+  grid-template-columns: var(--row) minmax(12.75rem, 24rem);
+  gap: 0.75rem 0.6rem;
   align-items: start;
 }
 
@@ -126,14 +133,51 @@
   padding-inline: 0.6rem 1.6rem !important;
 }
 
+/* The two boxes that decide what the store earns. */
+.key :global(.ds-money:not(.ds-money--invalid, .ds-money--disabled)) {
+  border-color: var(--db-accent) !important;
+}
+
+/* "Type the unit cost first.": the line under the boxes says it in one
+   row; here it is read out with the box. */
+.key :global(.ds-field__hint) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Spanish has names of two lines ("Descuento por caja"): every name takes
+   two there, standing on its box, so the boxes stay level. "Unidad" is
+   longer than "Each". */
+.boxes:lang(es) {
+  --unit: 7rem;
+  --in-case: minmax(5.5rem, 6.9rem);
+}
+
+.boxes:lang(es) :global(.ds-field__label) {
+  display: flex;
+  align-items: flex-end;
+  min-height: 2.6em;
+}
+
+/* "+ Add department" stands beside its box, under that taller name. */
+.boxes:lang(es) > .department {
+  --pick-top: 2.92rem;
+}
+
 /* ── What it says ── */
 
+/* As tall as the button in it (`.ds-btn--sm`, taller under a finger), so
+   nothing moves when it goes. */
 .reading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem 1rem;
-  margin: 0.6rem 0 0;
+  gap: 0.3rem 1.1rem;
+  min-height: 2.25rem;
+  margin-top: 0.45rem;
   color: var(--db-text-muted);
   font-size: 0.98rem;
   line-height: 1.45;
@@ -157,39 +201,10 @@
   color: var(--db-negative);
 }
 
-/* ── What the customer pays ── */
-
-.sells {
-  margin-top: 0.8rem;
-  padding-top: 0.7rem;
-  border-top: 1px solid var(--db-border);
-}
-
-.band {
-  margin: 0 0 0.5rem;
-  color: var(--db-text-muted);
-  font-size: 0.92rem;
-  font-weight: 600;
-}
-
-/* The two boxes that decide what the store earns. */
-.key :global(.ds-money:not(.ds-money--invalid, .ds-money--disabled)) {
-  border-color: var(--db-accent) !important;
-}
-
-.department {
-  grid-column: span 2;
-}
-
-/* Level with the boxes, whose names stand above them. */
-.makes {
-  grid-column: span 2;
-  min-height: 2.75rem;
-  margin: 1.55rem 0 0;
-}
-
-.sells .boxes > .makes:nth-child(3) {
-  grid-column: span 4;
+@media (pointer: coarse) {
+  .reading {
+    min-height: 2.5rem;
+  }
 }
 
 .keep {
@@ -199,63 +214,73 @@
   gap: 0.4rem 0.6rem;
 }
 
-@container (max-width: 47rem) {
+/* No room for a department beside them: under them, as wide as a name. */
+@container (max-width: 70.5rem) {
   .boxes {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .boxes[data-no-case] > .cost {
-    grid-column: 1;
-  }
-
-  .boxes[data-no-case] > .total {
-    grid-column: 3;
+    grid-template-columns: var(--row);
   }
 
   .department {
-    grid-column: 1 / -1;
-  }
-
-  .makes,
-  .sells .boxes > .makes:nth-child(3) {
-    grid-column: 1 / -1;
-    min-height: 0;
-    margin: 0;
-  }
-
-  .line {
-    contain-intrinsic-size: auto 24rem;
+    grid-column: 1 / span 4;
   }
 }
 
-@container (max-width: 30rem) {
+/* A tablet: two rows of four. */
+@container (max-width: 57.2rem) {
+  .line {
+    contain-intrinsic-size: auto 18rem;
+  }
+
+  .boxes {
+    grid-template-columns: repeat(4, minmax(0, 10rem));
+  }
+
+  .boxes[data-no-case] > .total,
+  .boxes[data-charge] > .cost {
+    grid-column: auto;
+  }
+}
+
+/* A phone: two beside each other, the price and its margin together. */
+@container (max-width: 39rem) {
   .line {
     padding: 0.75rem 0.75rem 0.9rem;
-    contain-intrinsic-size: auto 33rem;
+    contain-intrinsic-size: auto 32rem;
   }
 
   .line[data-new] {
     padding-left: calc(0.75rem - 3px);
   }
 
-  /* A name on two lines (Spanish) keeps its box level with the next
-     one's; a box with an error under it starts where the row does. */
+  /* The left one holds the quantity between its two buttons. */
   .boxes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: end;
+    grid-template-columns: minmax(0, 1.27fr) minmax(0, 1fr);
+    max-width: 24rem;
   }
 
-  .boxes:has(:global(.ds-field__error)) {
-    align-items: start;
-  }
-
-  .boxes[data-no-case] > .cost,
-  .boxes[data-no-case] > .total {
+  .boxes[data-no-case] > .cost {
     grid-column: auto;
   }
 
-  /* Five boxes: the last one takes the row. */
-  .boxes[data-no-case] > .total {
+  .key[data-price] {
+    grid-column: 1;
+  }
+
+  .department {
     grid-column: 1 / -1;
+  }
+}
+
+/* The narrowest phones: English names of two lines there too. Not the
+   department's, which has a row alone and asks a container of its own. */
+@container (max-width: 17.5rem) {
+  .boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .boxes > :not(.department) :global(.ds-field__label) {
+    display: flex;
+    align-items: flex-end;
+    min-height: 2.6em;
   }
 }

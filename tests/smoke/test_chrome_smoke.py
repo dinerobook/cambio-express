@@ -150,6 +150,68 @@ def test_return_check_row_opens_the_check(admin_page, smoke_server):
     _assert_healthy(admin_page)
 
 
+# ── A purchase invoice: an item's boxes stand in one row ─────
+
+
+# For every line of the list: where its boxes begin, and what of it is
+# outside of it or cut.
+_INVOICE_LINES = """() => [...document.querySelectorAll('li[data-line]')].map((li) => {
+  const edge = li.getBoundingClientRect();
+  const tops = [...li.querySelectorAll('.ds-money, select, input[inputmode=numeric]')]
+    .map((el) => el.getBoundingClientRect()).map((r) => r.top + r.height / 2).sort((a, b) => a - b);
+  return {
+    // A name on two lines (another font) is no row of its own.
+    rows: tops.filter((top, i) => i === 0 || top - tops[i - 1] > 30).length,
+    outside: [...li.querySelectorAll('*')].map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 1 && (r.right > edge.right + 1 || r.left < edge.left - 1)).length,
+    cut: [...li.querySelectorAll('input[inputmode]')]
+      .filter((el) => el.scrollWidth > el.clientWidth + 1).length,
+  };
+})"""
+
+
+def test_an_invoice_lines_boxes_stand_in_one_row(admin_page, smoke_server):
+    """Owner, 2027-01-01: one row, each box as wide as what goes in it.
+    Only a real browser knows where a box stands."""
+    def send(path, body):
+        answer = admin_page.request.post(f"{smoke_server}/api/v2/catalog{path}", data=body)
+        assert answer.ok, answer.text()
+        return answer.json()
+
+    vendor = send("/vendors", {"name": "Smoke Wholesale"})["vendor"]["id"]
+    item = send("/items", {
+        "pos_code": "012345678905", "name": "Cola 20 oz bottle", "price": 2.29,
+        "cost": 1.5, "case_size": 24, "case_cost": 36,
+    })["item"]["id"]
+    goods = {"quantity": 1200, "buy_unit": "case", "units_per_case": 24,
+             "unit_cost": 38.4, "discount": 1.2}
+    invoice = send("/invoices", {
+        "vendor_id": vendor, "invoice_number": "SMK-1", "invoice_date": "2026-12-30",
+        "lines": [
+            {"item_id": item, **goods},
+            {"item_id": item, "quantity": 12.25, "buy_unit": "each", "unit_cost": 1.6},
+            {"item_id": None, "new_code": "049000000443", "description": "Gum", **goods},
+        ],
+    })["invoice"]["id"]
+
+    admin_page.goto(f"{smoke_server}/app/purchase-invoices/{invoice}")
+    expect(admin_page.get_by_label("Cola 20 oz bottle: Margin %").first).to_be_visible()
+    for language in ("en", "es"):
+        admin_page.evaluate("(to) => localStorage.setItem('dinerobook.language', to)", language)
+        admin_page.reload()
+        expect(admin_page.locator("html")).to_have_attribute("lang", language)
+        expect(admin_page.locator("li[data-line]")).to_have_count(3)
+        admin_page.evaluate("() => document.fonts.ready.then(() => true)")
+        # Tall: a line out of sight is not laid out. The widest phone row
+        # holds two boxes, a tablet's four; a new item has its department.
+        for width, rows in [(1920, [1, 1, 1]), (1366, [1, 1, 1]), (1100, [1, 1, 2]),
+                            (768, [2, 2, 3]), (375, [4, 4, 5])]:
+            admin_page.set_viewport_size({"width": width, "height": 2600})
+            assert admin_page.evaluate(_INVOICE_LINES) == [
+                {"rows": n, "outside": 0, "cut": 0} for n in rows], f"{language}, {width} wide"
+    _assert_healthy(admin_page)
+
+
 # ── Customer directory: search-box debounce + live results ─────
 
 

@@ -112,9 +112,10 @@ def smoke_server(tmp_path_factory):
         # A money services store by its kind. Retail is switched on
         # beside it, so Retail's pages load in a real browser too.
         store = db.session.query(Store).filter_by(slug="test-store").one()
-        db.session.add(StoreFeatureOverride(
-            store_id=store.id, flag_key="module_day_close", enabled=True,
-        ))
+        for module in ("module_day_close", "module_price_book"):
+            db.session.add(StoreFeatureOverride(
+                store_id=store.id, flag_key=module, enabled=True,
+            ))
         db.session.commit()
 
     from asgi import asgi_app

@@ -12,7 +12,7 @@ import { invoiceDetail, invoiceLine } from "../test/purchaseInvoice";
 import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 
-// What the customer pays, decided on the line of a purchase invoice
+// The retail price, decided on the line of a purchase invoice
 // (owner, 2026-12-29). Each test is a row of
 // api/Modules/Catalog/SCENARIOS.md, "The retail price on a line":
 //   - Price and margin say each other; another cost moves the margin.
@@ -107,6 +107,39 @@ beforeEach(() => {
   listed = [];
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe("InvoicePrices: one row", () => {
+  /** The boxes beside each other, by their names. */
+  const row = (label: string, name?: string) => {
+    const boxes = box(label, name).closest("[class*=_boxes]");
+    return [...boxes!.querySelectorAll(".ds-field__label")].map((el) => el.textContent);
+  };
+
+  it("what it cost, its price and its margin, with no words between them", async () => {
+    open([{}, {
+      item_id: 11, item_name: "Gum", item_pos_code: "070000000012",
+      buy_unit: "each", units_per_case: null,
+    }]);
+    await ready();
+    expect(row("Total cost")).toEqual([
+      "Quantity", "Bought by", "Units in a case", "Case cost", "Case discount",
+      "Total cost", "Retail price", "Margin %",
+    ]);
+    expect(row("Total cost", "Gum")).toEqual([
+      "Quantity", "Bought by", "Unit cost", "Discount", "Total cost", "Retail price", "Margin %",
+    ]);
+    expect(line()).not.toHaveTextContent(/customer pays/i);
+  });
+
+  it("a new item has its department there too", async () => {
+    open([{ ...NEW_ITEM, description: "Gum" }]);
+    await screen.findByText("UPC 070000000012");
+    expect(row("Total cost", "Gum")).toEqual([
+      "Quantity", "Bought by", "Units in a case", "Case cost", "Case discount",
+      "Total cost", "Retail price", "Margin %", "Department",
+    ]);
+  });
+});
 
 describe("InvoicePrices: the boxes", () => {
   it("the price and the margin say each other", async () => {
@@ -424,7 +457,7 @@ describe("InvoicePrices: beside what it made before", () => {
     open([{}]);
     await ready();
     expect(line()).toHaveTextContent("▲ went up, was $1.60");
-    expect(line()).toHaveTextContent("was 20%");
+    expect(line()).toHaveTextContent("Margin was 20%");
     expect(line()).toHaveTextContent("Profit on one $0.20");
     expect(line()).toHaveTextContent("To keep 20%");
     await userEvent.click(button(`${COLA}: Use $2.29`));
@@ -446,7 +479,7 @@ describe("InvoicePrices: beside what it made before", () => {
     open([{ unit_cost: 36, line_total: 72 }]); // $1.50 each
     await ready();
     expect(line()).toHaveTextContent("▼ went down, was $1.60");
-    expect(line()).toHaveTextContent("was 20%");
+    expect(line()).toHaveTextContent("Margin was 20%");
     expect(box("Margin %")).toHaveValue("25.00");
     expect(line()).not.toHaveTextContent("To keep");
     typed(box("Retail price"), "1.89");

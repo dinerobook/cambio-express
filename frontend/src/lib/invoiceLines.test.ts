@@ -409,7 +409,7 @@ describe("a saved line", () => {
   });
 });
 
-describe("what the customer pays", () => {
+describe("the retail price", () => {
   // A cola costs $0.85 and sells at $1.99: 57.3%.
   const group = { price_group_id: 5, price_group_name: "20 oz soda" };
   const inGroup = (id: number, name: string) => addScan(

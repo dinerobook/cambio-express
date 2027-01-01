@@ -267,11 +267,16 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   a code the register sold as it is keeps its 8 digits, and a sale is
   found under either (`whose_sales`).
 
-## A line: what it cost, and what the customer pays (owner, 2026-12-29)
+## A line: what it cost, and its retail price (owner, 2026-12-29)
 "Case Disc dikhao", "margin kese pata chalegi". The names are UI-STANDARDS
 §7b's: Unit cost, Case cost, Case discount, Total cost, Retail price,
 Margin %, Profit.
 
+- **An item's boxes stand in one row** (owner, 2027-01-01: "field ki width
+  itni bari ha faltu ki, woo pure ek row mein asakta ha"), from Quantity to
+  Margin %, a new item's Department after them, each as wide as what goes
+  in it; under them one line of what they come to, and no heading over
+  the price (`InvoiceLine.module.css`, UI-STANDARDS §7b).
 - **The discount is its own box** (`discount_cents`), off each case or
   each one. `unit_cost` stays what the paper asks before it; the total is
   quantity × what is left. The item keeps both, case cost and case
@@ -282,7 +287,7 @@ Margin %, Profit.
   a carton and its single have one cost.
 - **The retail price is decided on the line**, beside the cost that made
   it a question: price and margin fill each other, with what the item
-  made before ("was 20%") and the price ending in 9 that keeps it, or that
+  made before ("Margin was 20%") and the price ending in 9 that keeps it, or that
   reaches its margin goal. Untouched, nothing changes.
 - **It is the item's at Verify, once** (`new_price_cents`, `put_prices`):
   for the whole price group, noted as "Purchase invoice". The line forgets

@@ -190,6 +190,7 @@ alag hi product count honga".
 |---|---|---|
 | A UPC is scanned | A row at once, on top: the UPC and how many. The server is asked nothing; no name, no "New item", no button for one | `InvoiceScanStep: a scan is a row at once: the UPC and how many, and nothing is looked up` |
 | The very same UPC again | One more on its row, which comes back on top | `InvoiceScanStep: the same UPC again is one more, on top` |
+| One scan right behind the other, faster than any scanner | Every one counts and only the quantity goes up; the server is asked nothing, so there is nothing to wait for | `InvoiceScanStep: one scan right behind the other, with no pause: every one counts, nothing is asked` |
 | A roll, and the can that is in it | Two UPCs are two products, always: two rows, two lines after Next, two items after Verify | `InvoiceScanStep: two UPCs are two products, always: a roll and its can` `test_two_upcs_of_one_invoice_are_two_items` |
 | The same, and the store linked the two (a carton and its single) | Still two rows and two lines | `InvoiceScanStep: a carton and its single the store linked are two lines as well` `invoiceLines: two UPCs are never one line, whatever links them` |
 | The same UPC received and sent back | Two rows, each with its own count | `InvoiceScanStep: the same UPC received and sent back is two rows` |
@@ -321,12 +322,14 @@ is taken off it (owner, 2026-12-29: "Case Disc dikhao").
 | It becomes the next scan's item, or the same item twice | One line, its discount stays | `invoiceLines: a scan of an item with a discount typed keeps it` |
 
 ## The retail price on a line
-What the customer pays, decided beside what the item costs now (owner,
-2026-12-29: "margin kese pata chalegi"). It goes in the price book at
-Verify, and never by itself.
+Decided beside what the item costs now (owner, 2026-12-29: "margin kese
+pata chalegi"). It goes in the price book at Verify, and never by itself.
 
 | What happens | What is right | Test |
 |---|---|---|
+| An item, by the case or each | All its boxes in one row, from Quantity to Margin %, and no words between what it cost and its price | `InvoicePrices: what it cost, its price and its margin, with no words between them` |
+| A new item | Its department comes right after them: in the row on a big screen, under them on a smaller one | `InvoicePrices: a new item has its department there too` |
+| The same on a big screen, a small one, a tablet (two rows of four), a phone (two beside each other), in English and Spanish, with a total in the ten thousands | Nothing sticks out of the line, no figure is cut | `test_an_invoice_lines_boxes_stand_in_one_row` |
 | Nobody touches it | The price stays; a cost that went up is under Prices to check, as before | `test_a_price_nobody_touched_stays` `InvoicePrices: a price nobody touched is not sent` |
 | A new price is typed | The margin follows; the price is the item's at Verify, not at Save | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` `InvoicePrices: the price and the margin say each other` |
 | The margin is typed | The price follows | `InvoicePrices: the price and the margin say each other` |
@@ -347,7 +350,7 @@ Verify, and never by itself.
 | There a box is typed back key by key, or its margin typed and emptied, while a new price stands for the group | What the box said when the cursor came in, on every line of the group | `InvoicePrices: %s by keys leaves the new price of the group` |
 | A line is taken off, something else happens (a scan of the same item, of its group or of another one, a price on another item), then Undo | The line comes back with the price typed on it, for the whole group; did a line of the group stay, that one has the last word | `InvoicePrices: taken off, the price now %s and Undo: one price for the group` `invoiceLines: taken off, then %s and Undo: the price typed stays` |
 | Any of these one after the other: a price typed, emptied, typed back, a line taken off and put back, scanned, sent back and received after all, saved and opened again | One new price for the group at any time, or none | `invoiceLines: a price group has one new price or none, whatever is done in whatever order` `invoiceLines: a new item made one of the group meanwhile has the group's new price` |
-| No cost on the line yet | The margin box waits and says for what | `InvoicePrices: without a cost there is no margin to type` |
+| No cost on the line yet | The margin box waits; the words under the boxes say for what, and a screen reader says it with the box | `InvoicePrices: without a cost there is no margin to type` |
 | The item is in a price group | Every item of the group, said before with how many | `test_the_price_of_a_group_is_every_items` `InvoicePrices: a price group is one price, on all its lines` |
 | One of the group, on no line, costs more | A lower price that sells it at a loss or under its goal: it is under Prices to check, and the message after Verify counts it | `test_a_group_price_asks_for_the_item_nobody_saw` |
 | That one waits under Prices to check already, or the line is a free case that says no cost | It goes on waiting until the price makes as much of it again as when it was decided; a price that does takes it off the list; the same after two or three prices one after the other. The list says what it cost before, never a cost it did not have | `test_an_item_that_waits_for_a_look_waits_until_it_makes_as_much_again` `test_an_item_waits_the_same_after_prices_one_after_the_other` |
@@ -597,4 +600,7 @@ a count by hand after every step (`VERIFY_SEEDS=0-200` runs more stores).
 - A box of mixed items is one line with words, or typed item by item.
 - An invoice paid and then corrected to another total stays paid: the
   person changes how it was paid.
-- Not tried: a real scanner at a real counter.
+- Not tried: a real scanner at a real counter. Tried (2027-01-01), keys
+  sent to Chrome with nothing between them: 400 scans, each counted. From
+  a scan's Enter to the screen 20 to 28 ms, with 1 row or 200; on a
+  processor slowed down six times about a quarter of a second, none lost.

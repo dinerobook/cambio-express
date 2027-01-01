@@ -4148,7 +4148,7 @@ export const es: Record<MessageKey, string> = {
   "invForm.wentUp": "subió, antes {amount}",
   "invForm.wentDown": "bajó, antes {amount}",
   "invForm.marginIs": "Margen {percent}%",
-  "invForm.marginWas": "antes {percent}%",
+  "invForm.marginWas": "Margen antes {percent}%",
   "invForm.youLose": "Pierde {amount} en cada uno",
   "invForm.toKeep": "Para mantener {percent}%",
   "invForm.toReach": "Para llegar a {percent}%",

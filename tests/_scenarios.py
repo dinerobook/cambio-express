@@ -38,7 +38,8 @@ def not_there(table_rows: list[str]) -> list[str]:
     """The tests ``table_rows`` name that do not exist, and the rows
     that name none."""
     ours = {
-        name for path in (ROOT / "tests/Modules").rglob("test_*.py")
+        name for folder in ("tests/Modules", "tests/smoke")
+        for path in (ROOT / folder).rglob("test_*.py")
         for name in names_in(path)
     }
     pages = {
