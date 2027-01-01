@@ -32,6 +32,12 @@ const api = {
 };
 const candidates = vi.fn();
 const doubles = vi.fn();
+const features = vi.fn();
+
+vi.mock("../api/account", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../api/account")>(),
+  useSessionStatus: () => ({ data: { features: features() } }),
+}));
 
 vi.mock("../api/bankSync", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/bankSync")>();
@@ -90,6 +96,7 @@ const CANDIDATE: MatchCandidate = {
 
 beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset());
+  features.mockReset();
   candidates.mockReturnValue({
     data: { candidates: [CANDIDATE] }, isLoading: false, isError: false, refetch: vi.fn(),
   });
@@ -168,6 +175,13 @@ describe("BooksCell", () => {
     wrap(<BooksCell row={row()} />);
     expect(screen.getByRole("button", { name: "Find in daily book" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
+  });
+
+  it("names no daily book of money services to a store without them", () => {
+    features.mockReturnValue(["module_price_book"]);
+    wrap(<BooksCell row={row()} />);
+    expect(screen.queryByRole("button", { name: "Find in daily book" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
   });
 
   it("renders nothing for a P&L or other tag", () => {

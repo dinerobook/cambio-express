@@ -806,8 +806,19 @@ class InvoiceRow(BaseModel):
     updated_at: str
 
 
+class InvoiceBankRow(BaseModel):
+    """The bank row that paid it (Money → Reconcile)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: str
+    description: str
+
+
 class InvoiceDetail(InvoiceRow):
     lines: list[InvoiceLineRow]
+    # Only for who may see Reconcile.
+    in_bank: InvoiceBankRow | None
 
 
 class InvoiceResponse(BaseModel):

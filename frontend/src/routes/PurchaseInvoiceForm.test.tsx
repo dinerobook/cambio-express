@@ -2143,6 +2143,15 @@ describe("a saved invoice", () => {
     for (const key of ["status", "paid_on", ...Object.keys(paid)]) expect(body).not.toHaveProperty(key);
   });
 
+  it("says which bank transaction paid it, with the way there", () => {
+    openSaved({
+      status: "paid", paid_on: "2026-10-05", paid_how: "check", check_number: "1042",
+      in_bank: { day: "2026-10-08", description: "CHECK 1042" },
+    });
+    expect(screen.getByRole("link", { name: "Oct 8, 2026 · CHECK 1042" })).toHaveAttribute(
+      "href", "/bank-transactions?tab=reconciled&posted_from=2026-10-08&posted_to=2026-10-08&q=CHECK+1042");
+  });
+
   it("paid already: its day is corrected, the rest of the payment goes with it", async () => {
     const user = start();
     openSaved({ status: "paid", paid_on: "2026-10-05", paid_how: "check", check_number: "1042" });
@@ -2423,6 +2432,7 @@ describe("one who may only look", () => {
     return openSaved({
       status: "paid", paid_how: "check", check_number: "1042", paid_on: "2026-10-05",
       due_date: "2026-10-20", notes: "Left at the back door", tax: 1.25, total: 60.05,
+      in_bank: { day: "2026-10-08", description: "CHECK 1042" },
       lines: [
         invoiceLine(),
         invoiceLine({
@@ -2451,6 +2461,8 @@ describe("one who may only look", () => {
     for (const fact of ["Check 1042", "Oct 5, 2026", "Oct 20, 2026", "Left at the back door", "$1.25", "$60.05"]) {
       expect(screen.getByText(fact)).toBeInTheDocument();
     }
+    // No way to the bank for who may not see it: the words alone.
+    expect(screen.getByText("Oct 8, 2026 · CHECK 1042").closest("a")).toBeNull();
     const row = (name: string) => screen.getByText(name).closest("tr")!;
     expect(row("Cola 12oz")).toHaveTextContent("2 cases of 24");
     expect(row("Cola 12oz")).toHaveTextContent("$40.80");

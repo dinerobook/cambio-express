@@ -1,0 +1,32 @@
+/* Which invoice a bank row paid (VendorInvoiceMatch.tsx). */
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.total strong {
+  font-size: 1.15rem;
+}
+
+.names {
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}

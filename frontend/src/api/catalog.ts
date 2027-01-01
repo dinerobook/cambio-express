@@ -132,6 +132,8 @@ export function purchasesChanged(qc: QueryClient) {
     ["catalog"], ["retail-pl"], ["posimport"],
     // One paid from the register's cash is on the day's Cash Purchases.
     ["storebook"], BELL_QUERY_KEY,
+    // Reconcile asks which bank row paid it.
+    ["bank"],
   ]) {
     void qc.invalidateQueries({ queryKey });
   }

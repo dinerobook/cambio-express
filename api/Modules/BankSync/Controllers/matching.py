@@ -32,6 +32,7 @@ from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import has_permission, require_permission
 from api.Modules.BankSync.Controllers import (
     _adapt_txn, _adapt_txns, _audit_bank_action, _entry, _find_owned_txn,
+    _hold_row,
 )
 from api.Modules.BankSync.Models import BankTransaction
 from api.Modules.BankSync.Requests import (
@@ -57,6 +58,7 @@ from api.Modules.BankSync.Services.categorize import (
     categorize_transaction,
     unbook_from_daily,
 )
+from api.Modules.Catalog.Services import bank_rows
 from api.Modules.DailyBook.Models import DailyLineItem
 from api.Modules.Monthly.Services.entry_categories import keep_line
 
@@ -156,6 +158,7 @@ def match_route(
     bank rule had a P&L line for goes on that line."""
     sid = _scope(db, claims, "bank_sync", "update")
     txn = _find_owned_txn(db, sid, txn_id)
+    _hold_row(db, claims, txn)
     _refuse_dismissed(txn)
     if reconcile._has_live_booked_line(db, txn):
         raise _conflict(
@@ -225,7 +228,7 @@ def match_route(
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 @router.post(
@@ -243,6 +246,7 @@ def reject_route(
     that waited for this answer tags the row now."""
     sid = _scope(db, claims, "bank_sync", "update")
     txn = _find_owned_txn(db, sid, txn_id)
+    bank_rows.hold(db, sid, txn)
     _refuse_dismissed(txn)
     lines = _owned_lines(db, sid, body.line_ids)
     matched = {int(x.id) for x in reconcile.matched_lines(db, txn)}
@@ -262,7 +266,7 @@ def reject_route(
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 @router.post(
@@ -291,7 +295,7 @@ def unmatch_route(
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 @router.post(
@@ -312,6 +316,7 @@ def use_entry_route(
     entry to remove: it is matched, and the typed one takes its line."""
     sid = _scope(db, claims, "bank_sync", "update")
     txn = _find_owned_txn(db, sid, txn_id)
+    _hold_row(db, claims, txn)
     _refuse_dismissed(txn)
     bank_line = (
         db.get(DailyLineItem, int(txn.daily_line_item_id))
@@ -359,7 +364,7 @@ def use_entry_route(
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 def _release(
@@ -405,7 +410,7 @@ def _keep_typed_check(
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 @router.post("/transactions/dismiss", response_model=DismissResponse)
@@ -426,6 +431,7 @@ def dismiss_route(
             status_code=422,
             detail="Send the ticked transactions or a date, not both.",
         )
+    bank_rows.hold(db, sid)
     review = reconcile.books_clause("review")
     q = db.query(BankTransaction).filter(BankTransaction.store_id == sid)
     if body.ids:
@@ -489,7 +495,7 @@ def restore_route(
     )
     db.commit()
     db.refresh(txn)
-    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+    return CategorizeResponse(transaction=_adapt_txn(db, txn, claims))
 
 
 @router.get("/reconcile/doubles", response_model=PossibleDoublesResponse)
@@ -503,7 +509,7 @@ def doubles_route(
     person decides."""
     sid = _scope(db, claims, "bank_sync", "read")
     found = reconcile.possible_doubles(db, sid)
-    rows = _adapt_txns(db, sid, [d.txn for d in found])
+    rows = _adapt_txns(db, sid, [d.txn for d in found], claims)
     return PossibleDoublesResponse(rows=[
         PossibleDoubleRow(
             transaction=row,
@@ -525,7 +531,7 @@ def _returned_doubles(
     if not has_permission(claims, "return_checks", "read"):
         return []
     found = return_checks.possible_doubles(db, sid)
-    rows = _adapt_txns(db, sid, [t for t, _ in found])
+    rows = _adapt_txns(db, sid, [t for t, _ in found], claims)
     return [
         PossibleReturnedDoubleRow(transaction=row, candidate=candidate_row(t, c))
         for (t, c), row in zip(found, rows)
@@ -544,7 +550,7 @@ def reconcile_run_route(
         # One engine (INVARIANTS "One engine"): ACH pulls, rules and
         # the match in one order, whichever button starts it.
         done = engine.run(db, sid)
-        n = done.matched + done.returned
+        n = done.matched + done.returned + done.invoices
     else:
         n = reconcile.reconcile_store(db, sid)
     _audit_bank_action(

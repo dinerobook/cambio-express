@@ -762,6 +762,12 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   - **A returned check** (money services on) asks "Which check is it?"
     (`<ReturnedCheckModal>`): one already typed, add it as a new one,
     or not a returned check. The check's own page shows its bank side.
+  - **A vendor's invoice** (Purchases on) asks "Did this pay invoice
+    4417 of Frio?" with "Yes, this invoice" and "No, something else";
+    several that fit are one button, "Which invoice is it?"
+    (`<VendorInvoiceModal>`), and a row nothing fits has "Find the
+    vendor's invoice" beside its category. The invoice's own page says
+    "In the bank" with the way back. Never "Ignore" for a paid invoice.
   - **"Last time: X · Use it"** when the store tagged the same words
     before, and one button for every row shown that has one.
   - **Bank rows are answered here and nowhere else** (owner,
@@ -920,6 +926,7 @@ Known shared components, and what they own:
 | `describeAppliedRule` (`lib/bankRules`) | your own "N tagged, N booked, N skipped (day locked)" toast text |
 | `StatementTable` (`components/StatementTable.tsx`) | a profit and loss part: lines with a "From" pill, a note, an optional button, sums and the total — the Monthly P&L and the Retail P&L both render it |
 | `BankCategoryCell` + `BankRuleFromRow` (`components/`) | a bank row's own category dropdown, "Change day" / locked-day recovery, double-count question ("Is it the same money as…") or "Make a rule" popup — the Reconcile page |
+| `InvoiceTicks` (`components/InvoiceTicks.tsx`) | a vendor's invoices to tick with their sum against an amount — "Pay" on Purchases and "Find the vendor's invoice" on Reconcile both render it |
 | `TransferForm` (`components/TransferForm.tsx`, schema + starting values in `lib/transferForm.ts`) | a new or edit money transfer page with its own fields, company / country lists, employee picker, payout / debit card rules or save flow — New transfer and Edit transfer both render it and keep only their title, trail and save call (they were two copies that drifted: Edit had no "(USD)" on the amounts and no roster error, New had no "(former)" employee) |
 | `MoneyInput` | `<input type="number">` + your own cents parsing |
 | `PartyNameInput` (`components/PartyNameInput.tsx`) | a plain text box for a returned check's company or customer — it suggests the names the store already used (a native `<datalist>`, never clipped) so the same party is typed the same way and the By company / By customer counts add up |
@@ -1973,6 +1980,7 @@ always the same Spanish word):
 | Bank transaction | Movimiento bancario |
 | Matched (bank row to daily book) / Dismiss | Conciliado / Descartar |
 | Needs you / Done / Waiting for the bank (Reconcile tabs) | Requiere su atención / Listos / Esperando al banco |
+| Vendor invoice (a bank row's answer) | Factura de proveedor |
 | Bank rule / Template | Regla bancaria / Plantilla |
 | Monthly P&L / P&L categories | P&L mensual / Categorías del P&L |
 | Retail P&L / Expense categories | P&L de la tienda / Categorías de gastos |

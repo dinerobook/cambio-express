@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, ColumnElement, Date, DateTime, Float, ForeignKey,
-    Index, Integer, String, UniqueConstraint, and_, false, true,
+    Index, Integer, String, UniqueConstraint, and_, false, text, true,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import relationship
@@ -413,6 +413,45 @@ class PurchaseInvoice(Base):
         return and_(cls.status == "open", cls.total_cents != 0)
 
 
+class InvoiceBankLink(Base):
+    """A bank row and a vendor invoice it paid, or one a person said it
+    did not (``Services/bank_rows.py``). One check for several invoices is
+    one link each. The link counts nowhere: the money is on the Retail P&L
+    through the invoice."""
+    __tablename__ = "retail_invoice_bank_link"
+    id       = Column(Integer, primary_key=True)
+    store_id = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    bank_transaction_id = Column(
+        Integer, ForeignKey("bank_transaction.id"), nullable=False,
+    )
+    invoice_id = Column(
+        Integer, ForeignKey("retail_purchase_invoice.id"), nullable=False, index=True,
+    )
+    # "auto": the program, by check number and amount. "yes": a person.
+    # "no": a person said these two are not the same. "again": they were
+    # one until the invoice or the bank's amount changed; a person is asked.
+    state = Column(String(8), nullable=False)
+    # What the yes wrote on the invoice, for Undo to take back: it was not
+    # paid, and the boxes of its payment that were empty.
+    gave_paid   = Column(Boolean, nullable=False, default=False, server_default=false())
+    gave_how    = Column(String(8), nullable=False, default="", server_default="")
+    gave_on     = Column(Date, nullable=True)
+    gave_number = Column(String(40), nullable=False, default="", server_default="")
+    created_at  = Column(DateTime, default=utc_now)
+    __table_args__ = (
+        UniqueConstraint(
+            "bank_transaction_id", "invoice_id",
+            name="uq_retail_invoice_bank_link_pair",
+        ),
+        # One invoice, one bank row that holds it.
+        Index(
+            "uq_retail_invoice_bank_link_invoice", "invoice_id", unique=True,
+            sqlite_where=text("state IN ('auto', 'yes')"),
+            postgresql_where=text("state IN ('auto', 'yes')"),
+        ),
+    )
+
+
 class PurchaseInvoiceLine(Base):
     __tablename__ = "retail_purchase_invoice_line"
     # Not stored: the page that is being saved still shows it as an item
@@ -485,7 +524,7 @@ class PurchaseInvoiceLine(Base):
 
 
 __all__ = [
-    "BUY_UNITS", "INVOICE_STATUSES", "ItemCost", "ItemCount", "PAID_HOW",
-    "PriceBookItem", "Product",
+    "BUY_UNITS", "INVOICE_STATUSES", "InvoiceBankLink", "ItemCost",
+    "ItemCount", "PAID_HOW", "PriceBookItem", "Product",
     "PurchaseInvoice", "PurchaseInvoiceLine", "Vendor",
 ]

@@ -63,6 +63,10 @@ const ACTION_KEYS: Record<string, MessageKey> = {
   retail_pl_entry_delete: "audit.actRetailPlDeleted",
   retail_pl_figure: "audit.actRetailPlFigure",
   retail_pl_bank_line: "audit.actRetailPlBankLine",
+  join_vendor_invoice: "audit.actInvoiceJoined",
+  not_vendor_invoice: "audit.actInvoiceNotIt",
+  bank_rule_goes_on: "audit.actRuleWentOn",
+  bank_row_asks_again: "audit.actAsksAgain",
   // The platform log (Superadmin → Audit log): every action the
   // superadmin and the team record, in plain words (audit
   // 2026-12-17, M5). A new platform action adds its row here.

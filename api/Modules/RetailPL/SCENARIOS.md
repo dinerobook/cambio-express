@@ -184,7 +184,9 @@ Commission and Bank Charges.
 - A month whose Monthly P&L was saved while the Retail Daily book fed
   it, at a store with no MSB day that month, keeps the saved numbers in
   its boxes: a person can change them.
-- A vendor's check on the bank at a shop with invoices takes "Ignore":
-  the invoice already holds the cost.
+- A vendor's check on the bank is joined to its invoice on Money →
+  Reconcile and counts nowhere itself: the invoice holds the cost
+  (`api/Modules/Catalog/SCENARIOS.md` "The bank row that paid it"). Left
+  unanswered, it counts nowhere either.
 - Goods, fuel, the lottery's commission and bank charges cannot be
   renamed or deleted: the statement gives them their own place.

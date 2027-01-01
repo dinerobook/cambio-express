@@ -4226,6 +4226,21 @@
             "default": "",
             "title": "Transfer Account",
             "type": "string"
+          },
+          "vendor_choices": {
+            "default": 0,
+            "title": "Vendor Choices",
+            "type": "integer"
+          },
+          "vendor_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VendorPaymentRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -12953,7 +12968,7 @@
       },
       "ExpectedRow": {
         "additionalProperties": false,
-        "description": "One thing the books say should reach the bank and has no bank\nrow yet (Reconcile \u2192 Expected). ``kind`` ach_pull: a money\ntransfer company's pull, ``pull`` its detail; entry: a daily book\ndeposit or cash drop.",
+        "description": "One thing the books say should reach the bank and has no bank\nrow yet (Reconcile \u2192 Expected). ``kind`` ach_pull: a money\ntransfer company's pull, ``pull`` its detail; entry: a daily book\ndeposit or cash drop; vendor_check: a check written for a vendor's\ninvoices, ``vendor_payment``.",
         "properties": {
           "amount": {
             "title": "Amount",
@@ -12983,7 +12998,8 @@
           "kind": {
             "enum": [
               "ach_pull",
-              "entry"
+              "entry",
+              "vendor_check"
             ],
             "title": "Kind",
             "type": "string"
@@ -13006,6 +13022,16 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "vendor_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VendorPaymentRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -15682,6 +15708,26 @@
         "title": "InviteTokenRequest",
         "type": "object"
       },
+      "InvoiceBankRow": {
+        "additionalProperties": false,
+        "description": "The bank row that paid it (Money \u2192 Reconcile).",
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "description"
+        ],
+        "title": "InvoiceBankRow",
+        "type": "object"
+      },
       "InvoiceDetail": {
         "additionalProperties": false,
         "properties": {
@@ -15707,6 +15753,16 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "in_bank": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceBankRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "invoice_date": {
             "title": "Invoice Date",
@@ -15838,7 +15894,8 @@
           "was_verified",
           "entered_by",
           "updated_at",
-          "lines"
+          "lines",
+          "in_bank"
         ],
         "title": "InvoiceDetail",
         "type": "object"
@@ -18278,6 +18335,25 @@
           }
         },
         "title": "ItemUpdateRequest",
+        "type": "object"
+      },
+      "JoinVendorInvoicesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "invoice_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Invoice Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "invoice_ids"
+        ],
+        "title": "JoinVendorInvoicesRequest",
         "type": "object"
       },
       "LineItemCreateRequest": {
@@ -36081,6 +36157,87 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VendorInvoiceRef": {
+        "additionalProperties": false,
+        "description": "A purchase invoice, as the bank side names it.",
+        "properties": {
+          "check_number": {
+            "default": "",
+            "title": "Check Number",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_date": {
+            "format": "date",
+            "title": "Invoice Date",
+            "type": "string"
+          },
+          "invoice_number": {
+            "title": "Invoice Number",
+            "type": "string"
+          },
+          "paid_how": {
+            "default": "",
+            "title": "Paid How",
+            "type": "string"
+          },
+          "paid_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid On"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_number",
+          "invoice_date",
+          "total",
+          "status"
+        ],
+        "title": "VendorInvoiceRef",
+        "type": "object"
+      },
+      "VendorInvoicesToPickResponse": {
+        "additionalProperties": false,
+        "description": "One vendor's invoices that no bank row has, to tick: the nearest to\nthe bank's day, and how many there are.",
+        "properties": {
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/VendorInvoiceRef"
+            },
+            "title": "Invoices",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoices",
+          "total"
+        ],
+        "title": "VendorInvoicesToPickResponse",
+        "type": "object"
+      },
       "VendorListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -36137,6 +36294,69 @@
           "next_due"
         ],
         "title": "VendorOwedRow",
+        "type": "object"
+      },
+      "VendorPaymentRow": {
+        "additionalProperties": false,
+        "description": "What one bank row pays a vendor: one invoice, or several on one\ncheck, what went back taken off.",
+        "properties": {
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/VendorInvoiceRef"
+            },
+            "title": "Invoices",
+            "type": "array"
+          },
+          "same_check": {
+            "title": "Same Check",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "vendor_id": {
+            "title": "Vendor Id",
+            "type": "integer"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor_id",
+          "vendor_name",
+          "total",
+          "same_check",
+          "invoices"
+        ],
+        "title": "VendorPaymentRow",
+        "type": "object"
+      },
+      "VendorPaymentsResponse": {
+        "additionalProperties": false,
+        "description": "The invoices a bank row is joined to, or the payments it may be,\nthe likeliest first.",
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/VendorPaymentRow"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "joined": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VendorPaymentRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VendorPaymentsResponse",
         "type": "object"
       },
       "VendorResponse": {
@@ -43996,7 +44216,7 @@
     },
     "/bank/reconcile/expected": {
       "get": {
-        "description": "What the books say should reach the bank and no bank row took\nyet: ACH pulls due, and check deposits from the daily book\n(BankSync INVARIANTS \"One engine\"). Read only.",
+        "description": "What the books say should reach the bank and no bank row took\nyet: ACH pulls due, check deposits from the daily book, and checks\nwritten to vendors (BankSync INVARIANTS \"One engine\"). Read only.",
         "operationId": "expected_route_bank_reconcile_expected_get",
         "parameters": [
           {
@@ -46110,6 +46330,328 @@
           }
         },
         "summary": "Use Entry Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/transactions/{txn_id}/vendor-invoices": {
+      "get": {
+        "description": "The invoices this bank row is joined to, or the ones it may have\npaid: the same amount, near the bank's day.",
+        "operationId": "payments_route_bank_transactions__txn_id__vendor_invoices_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Payments Route",
+        "tags": [
+          "bank"
+        ]
+      },
+      "post": {
+        "description": "\"Yes, this invoice\": the bank row paid these. One not paid yet is\npaid now, on the bank's day and with its check number. A row on an\nexpense leaves it, so the money counts once, through the invoice.\nSending the same again is OK.",
+        "operationId": "join_route_bank_transactions__txn_id__vendor_invoices_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinVendorInvoicesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Join Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/transactions/{txn_id}/vendor-invoices/of/{vendor_id}": {
+      "get": {
+        "description": "One vendor's invoices that no bank row has: not paid yet, or paid\nby check or bank around the bank's day.",
+        "operationId": "vendors_invoices_route_bank_transactions__txn_id__vendor_invoices_of__vendor_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "vendor_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Vendor Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorInvoicesToPickResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vendors Invoices Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/transactions/{txn_id}/vendor-invoices/reject": {
+      "post": {
+        "description": "\"No\": none of the invoices that fit. Remembered, so the row is not\nasked about them again. A bank rule that waited for this answer tags\nit now.",
+        "operationId": "reject_route_bank_transactions__txn_id__vendor_invoices_reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Route",
         "tags": [
           "bank"
         ]

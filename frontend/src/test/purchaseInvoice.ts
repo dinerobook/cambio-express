@@ -23,5 +23,5 @@ export const invoiceLine = (over: Partial<InvoiceLineRow> = {}): InvoiceLineRow 
 });
 
 export const invoiceDetail = (over: Partial<InvoiceDetail> = {}): InvoiceDetail => ({
-  ...invoiceRow(), lines: [invoiceLine()], ...over,
+  ...invoiceRow(), lines: [invoiceLine()], in_bank: null, ...over,
 });

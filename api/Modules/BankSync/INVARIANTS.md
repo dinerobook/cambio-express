@@ -461,6 +461,19 @@ in ONE order over the whole store:
    see "Transfers" below) pair before anything else can take a side.
 1c. **Returned checks** (`return_checks.link_store`) link next, and
    again after the rules when a rule tagged one.
+1d. **Vendors' invoices** (Catalog `bank_rows.after_sync`, only with
+   Purchases on; `api/Modules/Catalog/SCENARIOS.md` "The bank row that
+   paid it"): a check whose number and amount are an invoice's is joined
+   to it. A row an invoice fits is never an ACH pull on amount alone. Of
+   the rows a rule puts on the Retail P&L, one waits for each invoice
+   whose check or vendor the bank names (`Papers.keep_back`), and one the
+   rule took before the invoice came goes back to Needs you
+   (`bank_rows.ask_again`): a rule's tag is no person's answer. A row whose
+   invoice was changed waits for a person, whatever a rule says.
+   **Whoever gives a bank row an answer holds the store first**
+   (`bank_rows.hold`), a rule and an ACH pull too, before it writes
+   anything, and reads the row after that: else it ends with a name and
+   somebody else's link.
 2. **ACH pulls** (`ach_auto.run_store`, when `ach_auto_reconcile` is on
    and a schedule exists) before any rule, so a store rule's auto post
    can never book a money transfer pull onto the daily book. A debit a
@@ -509,8 +522,10 @@ is that row's to-do, counted once by the bank item.
 
 **One answer per row.** `BankTransactionRow`
 carries `answer` (`on_books` | `ach` | `pl_line` | `tag` | `dismissed`
-| `void` | `to_review`), `review_reason` for a row still to review
-(`ach_amount_off` | `entries_fit` | `not_on_books` | `no_rule`) and
+| `void` | `vendor_invoice` | `to_review`), `review_reason` for a row
+still to review (`ach_amount_off` | `entries_fit` | `not_on_books` |
+`vendor_invoice` | `no_rule`), `vendor_payment` (the invoices it paid, or
+the likeliest that fit, for who may see Purchases) and
 `ach_pull` (company, stream, day, state, expected, and the daily
 book `days` it is made of) when a pull found
 the row — worked out live by `engine.answers`, never stored. `test_reconcile_engine.py` holds this contract.
@@ -531,7 +546,8 @@ before (accept / unmatch a pull, match, categorize).
 **Expected** (`GET /bank/reconcile/expected`, `engine.expected`,
 bank_sync.read; ACH rows also need batches.read): what the books say
 should reach the bank and has no bank row yet, newest first: ACH pulls
-waiting, not seen, changed, or in review with no bank row; and daily
+waiting, not seen, changed, or in review with no bank row; checks
+written to vendors (Purchases on; also needs purchases.read); and daily
 book check deposits and held check deposits from the last 35 days
 that no bank row matched or booked (`not_seen` once past a few days,
 else `waiting`). Read only; `expected_count` on the list feeds the

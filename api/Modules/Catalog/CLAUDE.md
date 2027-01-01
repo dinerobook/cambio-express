@@ -12,6 +12,8 @@
 > `frontend/src/components/ItemPicker.tsx` (one of them, with its items),
 > `frontend/src/routes/PurchaseInvoices.tsx` with
 > `frontend/src/components/PayVendor.tsx` (the vendors' bills),
+> `frontend/src/components/VendorInvoiceMatch.tsx` (the bank row that
+> paid one, on Reconcile),
 > `frontend/src/routes/PurchaseInvoiceForm.tsx` with
 > `frontend/src/components/InvoiceScan.tsx`,
 > `frontend/src/components/InvoiceNewItem.tsx`,
@@ -242,6 +244,22 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   `Services/invoice_payments.py` lists what is owed per vendor and pays
   several invoices of one vendor at once, all or none, what went back
   taken off.
+- **The bank row that paid it** (`Services/bank_rows.py`, owner,
+  2026-12-31: "map kare k yeh jo bank se paise minus huway is invoice k
+  ha"): Money → Reconcile joins a check by itself when its number and its
+  amount are an invoice's and nothing else could be it; anything less is
+  a question there. A yes pays an open invoice and fills only what nobody
+  typed; Undo takes back just that (`gave_*` on `InvoiceBankLink`). **A
+  row and its invoices are joined only while their money is the same**:
+  every save, payment, delete and sync asks (`follow`, `after_sync`), and
+  a row that lost its invoice that way waits for a person. **A rule is no
+  person**: what it put on an expense asks again when an invoice is that
+  money (`ask_again`), what a person picked stays. Whoever gives a bank
+  row an answer holds the store first (`hold`). No figure of the Retail
+  P&L reads a link, and nothing on any page waits for one. The bank's page
+  is shared, the link is Retail's own: asked for only while Purchases is
+  on, kept and not shown while it is off, and a row that money services
+  could want too is never joined by itself.
 - No photo of the paper (owner, 2026-12-26): it is scanned or typed.
 - **Every flow has its button** (owner, 2026-12-28: "koi flow miss nahi
   ho functionality puri ho"): SCENARIOS.md "Everything a person does

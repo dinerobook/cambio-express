@@ -2097,8 +2097,8 @@ export interface paths {
         /**
          * Expected Route
          * @description What the books say should reach the bank and no bank row took
-         *     yet: ACH pulls due, and check deposits from the daily book
-         *     (BankSync INVARIANTS "One engine"). Read only.
+         *     yet: ACH pulls due, check deposits from the daily book, and checks
+         *     written to vendors (BankSync INVARIANTS "One engine"). Read only.
          */
         get: operations["expected_route_bank_reconcile_expected_get"];
         put?: never;
@@ -2605,6 +2605,77 @@ export interface paths {
          *     entry to remove: it is matched, and the typed one takes its line.
          */
         post: operations["use_entry_route_bank_transactions__txn_id__use_entry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/transactions/{txn_id}/vendor-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments Route
+         * @description The invoices this bank row is joined to, or the ones it may have
+         *     paid: the same amount, near the bank's day.
+         */
+        get: operations["payments_route_bank_transactions__txn_id__vendor_invoices_get"];
+        put?: never;
+        /**
+         * Join Route
+         * @description "Yes, this invoice": the bank row paid these. One not paid yet is
+         *     paid now, on the bank's day and with its check number. A row on an
+         *     expense leaves it, so the money counts once, through the invoice.
+         *     Sending the same again is OK.
+         */
+        post: operations["join_route_bank_transactions__txn_id__vendor_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/transactions/{txn_id}/vendor-invoices/of/{vendor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vendors Invoices Route
+         * @description One vendor's invoices that no bank row has: not paid yet, or paid
+         *     by check or bank around the bank's day.
+         */
+        get: operations["vendors_invoices_route_bank_transactions__txn_id__vendor_invoices_of__vendor_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/transactions/{txn_id}/vendor-invoices/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Route
+         * @description "No": none of the invoices that fit. Remembered, so the row is not
+         *     asked about them again. A bank rule that waited for this answer tags
+         *     it now.
+         */
+        post: operations["reject_route_bank_transactions__txn_id__vendor_invoices_reject_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11050,6 +11121,12 @@ export interface components {
              * @default
              */
             transfer_account: string;
+            /**
+             * Vendor Choices
+             * @default 0
+             */
+            vendor_choices: number;
+            vendor_payment?: components["schemas"]["VendorPaymentRow"] | null;
         };
         /** BankTxnBreakdownResponse */
         BankTxnBreakdownResponse: {
@@ -14540,7 +14617,8 @@ export interface components {
          * @description One thing the books say should reach the bank and has no bank
          *     row yet (Reconcile → Expected). ``kind`` ach_pull: a money
          *     transfer company's pull, ``pull`` its detail; entry: a daily book
-         *     deposit or cash drop.
+         *     deposit or cash drop; vendor_check: a check written for a vendor's
+         *     invoices, ``vendor_payment``.
          */
         ExpectedRow: {
             /** Amount */
@@ -14561,7 +14639,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "ach_pull" | "entry";
+            kind: "ach_pull" | "entry" | "vendor_check";
             /**
              * Label
              * @default
@@ -14570,6 +14648,7 @@ export interface components {
             pull?: components["schemas"]["AchPullRow"] | null;
             /** Status */
             status: string;
+            vendor_payment?: components["schemas"]["VendorPaymentRow"] | null;
         };
         /** ExpenseBuiltInRow */
         ExpenseBuiltInRow: {
@@ -15565,6 +15644,16 @@ export interface components {
             /** Token */
             token: string;
         };
+        /**
+         * InvoiceBankRow
+         * @description The bank row that paid it (Money → Reconcile).
+         */
+        InvoiceBankRow: {
+            /** Day */
+            day: string;
+            /** Description */
+            description: string;
+        };
         /** InvoiceDetail */
         InvoiceDetail: {
             /** Check Number */
@@ -15575,6 +15664,7 @@ export interface components {
             entered_by: string;
             /** Id */
             id: number;
+            in_bank: components["schemas"]["InvoiceBankRow"] | null;
             /** Invoice Date */
             invoice_date: string;
             /** Invoice Number */
@@ -16382,6 +16472,11 @@ export interface components {
             unit_of_measure: "each" | "pound" | "ounce" | "gallon" | "liter";
             /** Vendor Id */
             vendor_id?: number | null;
+        };
+        /** JoinVendorInvoicesRequest */
+        JoinVendorInvoicesRequest: {
+            /** Invoice Ids */
+            invoice_ids: number[];
         };
         /**
          * LineItemCreateRequest
@@ -24214,6 +24309,48 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * VendorInvoiceRef
+         * @description A purchase invoice, as the bank side names it.
+         */
+        VendorInvoiceRef: {
+            /**
+             * Check Number
+             * @default
+             */
+            check_number: string;
+            /** Id */
+            id: number;
+            /**
+             * Invoice Date
+             * Format: date
+             */
+            invoice_date: string;
+            /** Invoice Number */
+            invoice_number: string;
+            /**
+             * Paid How
+             * @default
+             */
+            paid_how: string;
+            /** Paid On */
+            paid_on?: string | null;
+            /** Status */
+            status: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * VendorInvoicesToPickResponse
+         * @description One vendor's invoices that no bank row has, to tick: the nearest to
+         *     the bank's day, and how many there are.
+         */
+        VendorInvoicesToPickResponse: {
+            /** Invoices */
+            invoices: components["schemas"]["VendorInvoiceRef"][];
+            /** Total */
+            total: number;
+        };
         /** VendorListResponse */
         VendorListResponse: {
             /** Vendors */
@@ -24231,6 +24368,33 @@ export interface components {
             vendor_id: number;
             /** Vendor Name */
             vendor_name: string;
+        };
+        /**
+         * VendorPaymentRow
+         * @description What one bank row pays a vendor: one invoice, or several on one
+         *     check, what went back taken off.
+         */
+        VendorPaymentRow: {
+            /** Invoices */
+            invoices: components["schemas"]["VendorInvoiceRef"][];
+            /** Same Check */
+            same_check: boolean;
+            /** Total */
+            total: number;
+            /** Vendor Id */
+            vendor_id: number;
+            /** Vendor Name */
+            vendor_name: string;
+        };
+        /**
+         * VendorPaymentsResponse
+         * @description The invoices a bank row is joined to, or the payments it may be,
+         *     the likeliest first.
+         */
+        VendorPaymentsResponse: {
+            /** Choices */
+            choices?: components["schemas"]["VendorPaymentRow"][];
+            joined?: components["schemas"]["VendorPaymentRow"] | null;
         };
         /** VendorResponse */
         VendorResponse: {
@@ -29037,6 +29201,151 @@ export interface operations {
                 "application/json": components["schemas"]["UseEntryRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorizeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    payments_route_bank_transactions__txn_id__vendor_invoices_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_route_bank_transactions__txn_id__vendor_invoices_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinVendorInvoicesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorizeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vendors_invoices_route_bank_transactions__txn_id__vendor_invoices_of__vendor_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+                vendor_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorInvoicesToPickResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_route_bank_transactions__txn_id__vendor_invoices_reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

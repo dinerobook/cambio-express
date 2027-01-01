@@ -136,6 +136,18 @@ describe("Transfers between your accounts", () => {
     expect(screen.queryByRole("button", { name: "Find it in the daily book" })).toBeNull();
   });
 
+  it("a row whose invoice was changed says so, with the picker", () => {
+    wrap(<NextStep
+      row={row({ answer: "to_review", review_reason: "invoice_changed" } as Partial<BankTransactionRow>)}
+      groups={[]} labels={new Map()} bookable={new Set()} smallCents={500}
+      onChanged={() => {}} onMakeRule={() => {}}
+    />);
+    expect(screen.getByText(
+      "It paid a vendor's invoice, and the two no longer match. What was it for?",
+    )).toBeInTheDocument();
+    expect(screen.getByText("category picker")).toBeInTheDocument();
+  });
+
   it("reads in Spanish", () => {
     setLanguage("es");
     wrap(<AnswerCell row={row({
@@ -240,6 +252,37 @@ describe("ExpectedTable", () => {
     wrap(<ExpectedTable />);
     await userEvent.click(screen.getByText("Intermex ACH pull"));
     expect(await screen.findByRole("dialog")).toHaveTextContent("pull of Intermex");
+  });
+
+  it("a check written to a vendor waits here, with the way to its invoice", () => {
+    const check = (day: string, ids: number[], number: string) => ({
+      kind: "vendor_check", day, amount: 500, status: "waiting", label: "Frio Distributing",
+      entry_id: null, entry_kind: null, pull: null,
+      vendor_payment: {
+        vendor_id: 3, vendor_name: "Frio Distributing", total: 500, same_check: false,
+        invoices: ids.map((id) => ({
+          id, invoice_number: String(id), invoice_date: day, total: 500 / ids.length,
+          status: "paid", paid_how: "check", check_number: number,
+        })),
+      },
+    });
+    useReconcileExpected.mockReturnValue({
+      data: {
+        enabled: true,
+        rows: [...ROWS, check("2026-12-12", [17], "1042"), check("2026-12-11", [18, 19], "#01043"),
+          check("2026-12-10", [20], "")],
+      },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    wrap(<ExpectedTable />);
+    const link = (name: string) => screen.getByRole("link", { name });
+    expect(link("Check 1042 to Frio Distributing")).toHaveAttribute("href", "/purchase-invoices/17");
+    // One check, two invoices: the list, searched by the check, which
+    // the other may have without its first zero.
+    expect(link("Check #01043 to Frio Distributing")).toHaveAttribute("href", "/purchase-invoices?q=1043");
+    expect(link("Check to Frio Distributing")).toHaveAttribute("href", "/purchase-invoices/20");
+    // Only the pull opens something: its row is the one to click.
+    expect(screen.getAllByRole("button", { name: /^Open/ })).toHaveLength(1);
   });
 
   it("says so when nothing is waiting", () => {

@@ -4,13 +4,14 @@ import {
   payInvoices, useUnpaidInvoices, type InvoiceRow, type VendorOwed,
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
-import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
+import { isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { paymentBody, useHasDailyBook, type Payment } from "../lib/invoicePayment";
 import { cents } from "../lib/itemPrice";
+import { InvoiceTicks } from "./InvoiceTicks";
 import { PaymentFields } from "./PaymentFields";
 import {
-  Alert, Button, Checkbox, ErrorState, Loading, Modal, ModalActions,
+  Alert, Button, ErrorState, Loading, Modal, ModalActions,
 } from "./ui";
 import styles from "./PayVendor.module.css";
 import { t, useT } from "../i18n";
@@ -100,23 +101,10 @@ function PayForm({ rows, all, only, onClose, onPaid, onRefused }: {
         if (!busy && ticked.length > 0 && dated) void save();
       }}
     >
-      <div className={styles.invoices}>
-        {rows.map((inv) => (
-          <div key={inv.id} className={styles.invoice}>
-            <Checkbox
-              checked={isTicked(inv)}
-              onChange={(on) => setTicks((cur) => new Map(cur).set(inv.id, on))}
-            >
-              <strong>{inv.invoice_number}</strong>{" "}
-              <span className="ds-muted">
-                {formatDate(inv.invoice_date)}
-                {inv.total < 0 && ` · ${t("bought.sentBack")}`}
-              </span>
-            </Checkbox>
-            <span className="ds-mono">{fmtMoney2(inv.total)}</span>
-          </div>
-        ))}
-      </div>
+      <InvoiceTicks
+        rows={rows} isTicked={isTicked}
+        onTick={(inv, on) => setTicks((cur) => new Map(cur).set(inv.id, on))}
+      />
       {all > rows.length && (
         <p className={`ds-muted ${styles.note}`}>
           {t("inv.paySome", { shown: fmtNumber(rows.length), all: fmtNumber(all) })}

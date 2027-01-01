@@ -35,13 +35,18 @@ export function useHasDailyBook(): boolean {
   return features === undefined || features.includes("module_day_close");
 }
 
+/** What is read of an invoice here; the bank side sends no more. */
+type PaidInvoice = Pick<InvoiceRow, "status" | "total" | "check_number"> & {
+  paid_how: string;
+} & Partial<Pick<InvoiceRow, "paper_total" | "verified_at">>;
+
 /** Saved before its costs were typed: what is owed is not known yet. */
-const hasNoTotal = (inv: InvoiceRow) =>
+const hasNoTotal = (inv: PaidInvoice) =>
   inv.total === 0 && inv.paper_total == null && inv.verified_at == null;
 
 /** "Not paid yet", "Check 1042". Before they were asked: "Paid". Free
  *  goods only: there is nothing to pay. */
-export function paidWord(inv: InvoiceRow): string {
+export function paidWord(inv: PaidInvoice): string {
   if (inv.status !== "paid") {
     return t(inv.total !== 0 ? "inv.notPaidYet"
       : hasNoTotal(inv) ? "inv.noTotalYet" : "inv.nothingToPay");

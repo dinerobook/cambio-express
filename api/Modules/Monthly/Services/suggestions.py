@@ -10,7 +10,8 @@ tag. Platform rule templates were a second source until they were
 removed (owner, 2026-12-04: a store's rules are its own).
 
 A suggestion is offered only when the store may pick that category
-(`is_valid_bank_category`).
+(`is_valid_bank_category`). Last time a vendor's invoice: nothing is
+offered, this one is an invoice's too and not what it was before that.
 """
 from __future__ import annotations
 
@@ -56,7 +57,9 @@ def suggestions_for(
     2026-12-04.)"""
     from api.Core.Clock import utc_now
     from api.Modules.BankSync.Models import BankTransaction
-    from api.Modules.BankSync.Services.categories import is_valid_bank_category
+    from api.Modules.BankSync.Services.categories import (
+        ONLY_A_LINK, is_valid_bank_category,
+    )
 
     if not txns:
         return {}
@@ -83,8 +86,11 @@ def suggestions_for(
     )
     for t in tagged:
         k = _key(t)
-        if k in wanted and k not in history and ok(str(t.category_slug)):
-            history[k] = str(t.category_slug)
+        if k not in wanted or k in history:
+            continue
+        slug = str(t.category_slug)
+        if slug in ONLY_A_LINK or ok(slug):
+            history[k] = "" if slug in ONLY_A_LINK else slug
 
     out: dict[int, tuple[str, str]] = {}
     for t in txns:

@@ -28,12 +28,13 @@ const RETAIL_PARTS = [
   "DepartmentModal", "DepartmentPicker", "DepartmentTaxFields", "DepartmentsManager",
   "DepartmentsToAnswer", "ExpenseCategories", "ExpenseForm", "FindItem", "FuelTabs",
   "InvoiceBar", "InvoiceLine", "InvoiceLines", "InvoiceNewItem", "InvoiceQuantity", "InvoiceRemove",
-  "InvoiceScan", "InvoiceScanned", "InvoiceSums", "InvoiceView", "ItemForm", "ItemFormCards", "ItemLists", "ItemPicker",
+  "InvoiceScan", "InvoiceScanned", "InvoiceSums", "InvoiceTicks", "InvoiceView", "ItemForm", "ItemFormCards", "ItemLists", "ItemPicker",
   "ItemPurchases", "ItemStockCard", "MarginInput", "NumberFitsModal", "PayVendor", "PaymentFields", "PickOrAdd",
   "PriceBookForms", "PriceChecksTab", "Receipt", "ReceiptPanel", "RegisterFigure",
   "RegisterRangeField",
   "RetailPLFigureForm", "ScanBox", "StockTab", "StoreBookLines", "StoreBookMonthStepper",
   "StoreBookPaymentTypes", "StoreBookSetupSteps", "StoreBookTabs", "TimezoneFirst", "TransactionsHeader",
+  "VendorInvoiceMatch",
 ];
 /** Named like one of them, and shows no words. */
 const NOT_A_SCREEN = ["../components/InvoiceIcons.tsx"];
@@ -49,7 +50,7 @@ const keysIn = (src: string) =>
   [...src.matchAll(/"([a-zA-Z]+(?:\.[A-Za-z0-9_]+)+)"/g)].map((m) => m[1]).filter(isKey);
 
 /** The names only Retail's words have, for a key a screen builds. */
-const PREFIX = /^(pb|starterLine|dept|deptImport|item|itemList|inv|invForm|bought|count|stock|checks|move|posTx|posItems|coa|pay|sb|sbDay|sbMonth|sbLines|fuel|rpl|exp|expCat|find|prod)\./;
+const PREFIX = /^(pb|starterLine|dept|deptImport|item|itemList|inv|invForm|bought|count|stock|checks|move|posTx|posItems|coa|pay|sb|sbDay|sbMonth|sbLines|fuel|rpl|exp|expCat|find|prod|vendorPaid)\./;
 const words = [...new Set([
   ...files.flatMap(([, src]) => keysIn(src ?? "")),
   ...(Object.keys(en) as MessageKey[]).filter((k) => PREFIX.test(k)),

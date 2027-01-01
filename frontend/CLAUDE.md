@@ -28,7 +28,8 @@ Read that module's `INVARIANTS.md` before editing these:
 - Monthly: `src/routes/EditMonthly.tsx`, `src/api/monthly.ts`
 - BankSync: `src/api/bankSync.ts`, `src/routes/BankTransactions.tsx`,
   `src/routes/BankRules.tsx`, `src/routes/BankMatching.tsx`,
-  `src/components/BankRuleForm.tsx`
+  `src/components/BankRuleForm.tsx`,
+  `src/components/VendorInvoiceMatch.tsx` (with Catalog's `SCENARIOS.md`)
 - CheckCashing: `src/api/checkCashing.ts`, `src/routes/CheckCustomers.tsx`,
   `src/routes/CheckCustomerForm.tsx`, `src/routes/CheckCompanies.tsx`,
   `src/routes/CheckCompanyForm.tsx`, `src/routes/CheckCashingSettings.tsx`,

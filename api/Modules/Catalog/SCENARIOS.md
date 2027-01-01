@@ -551,6 +551,115 @@ from its words. A cup sold with a drink is goods, not this.
 | Not paid after all | Owed again, no check number left | `test_an_invoice_made_open_again_is_not_paid_from_the_register` `test_how_it_was_paid_is_no_part_of_verify` |
 | The bank feed has the same check | Counts once | `test_typed_and_bank_money_of_one_bill_counts_once` |
 
+## The bank row that paid it
+Money → Reconcile says which invoice a bank row paid, in place of
+"Ignore" (owner, 2026-12-31: "map kare k yeh jo bank se paise minus huway
+is invoice k ha"; his yes 2027-01-01). `Services/bank_rows.py` is the one
+place that decides. **A row and its invoices belong together only while
+their money is the same**; a link moves no figure of the Retail P&L, and
+a store that never opens Reconcile reads the same as one that does.
+
+What fits: the same amount to the cent (papers of one vendor on one check
+as their sum, what went back taken off), 90 days before to 20 days after
+the bank's day, no other check number, not paid in cash, no bank row yet.
+A check number is one behind the bank's own word for a check (CHECK, CHK,
+CK). **A rule is not a person, and one payment keeps back one row**: of the
+rows a rule puts on an expense, before or after the invoice was entered, as
+many wait as there are papers they may have paid.
+
+| What happens | What is right | Test |
+|---|---|---|
+| Every kind of row (its check number, the vendor's name, only an amount) with every kind of paper (not paid, a check with or without its number, the bank, two on one check, one sent back, another number, cash), and everything that can happen to them, at a Retail store and one with both, switched off and on: every two together | What a hand-written table says: who is asked, who is joined, what the invoice says after | `test_every_row_with_every_paper` `test_no_two_values_are_left_out` |
+| **By itself**: the check number and the amount are both the same | Joined at the sync, nobody asked; the invoice stays as typed | `test_the_sync_joins_a_check_by_its_number_and_amount` |
+| Only the number, or only the amount; two papers or two rows it could be | Asked, never joined by itself | `test_not_sure_is_asked` |
+| Two rows of that number and amount, and a rule put one on an expense | Still two it could be: asked, at every later sync too | `test_two_rows_of_one_number_stay_a_question` |
+| The other row of that check number is months away, whatever invoice is saved | Asked: two rows that could be one check are two | `test_the_other_row_of_that_number_is_months_away` |
+| "STORE #4721": a shop, a card, a reference | No check number: not joined by it, none written on the invoice | `test_a_store_number_is_no_check_number` |
+| The first and the last day that still fit, and the day after each; with other rows of other days on the same page | In, in, out, out | `test_the_last_days_still_count` `test_each_row_has_its_own_days` |
+| The bank gave money back | Fits a paper of goods sent back, by its amount | `test_money_that_came_back_fits_a_credit` `VendorInvoiceMatch: money that came back is a paper sent back` |
+| An invoice that comes to nothing (goods changed for others), or has no amount yet | Not offered: nothing was paid with it | `test_a_paper_without_an_amount_is_not_offered` |
+| Its very check number is there, and others come to the same amount | Only that one is asked about, and its "No" is about all of them | `test_with_its_very_number_there_nothing_else_is_asked_about` |
+| Several come to the same amount | The one whose vendor the bank names is first, then the nearest day | `test_the_likeliest_is_shown_first` |
+| The row came first, the invoice is typed later, or its check number | Joined when it is saved, or asked | `test_the_row_came_before_the_invoice` |
+| **Yes** on an invoice not paid yet | Paid, on the bank's day, by check with the bank's number; by bank when the row has none | `test_yes_marks_it_paid_with_what_the_bank_says` `VendorInvoiceMatch: one invoice fits: Yes joins it, and Undo is on the message` |
+| Yes on one paid already | Only what was empty is filled; a number, day or way a person typed stays | `test_yes_writes_over_nothing_a_person_typed` |
+| **No** | Not asked again about these, nor joined by itself; a person can still pick them | `test_no_is_remembered` `VendorInvoiceMatch: No is remembered by the server, and has nothing to undo` |
+| No, and a rule that waited takes the row | The message says on what the row is now | `VendorInvoiceMatch: No, and a rule that waited took the row: says where it went` |
+| No on a row tagged for the daily book and not entered there, which still asks | Taken, the same | `test_no_on_a_row_that_has_a_name_but_is_on_no_book` |
+| Dismissed as already handled | Asked nothing, not joined by itself; restored, a row like any other | `test_a_row_put_aside_is_asked_nothing` |
+| **Picked by hand**: one vendor's papers ticked until they come to the bank's amount | Joined, whatever their dates or numbers | `test_a_person_picks_the_papers` `VendorInvoiceMatch: until they come to the bank's amount, what was sent back taken off` |
+| **Several fit** | One popup with each: its vendor, numbers, day and amount; "None of these" is the No, "Another invoice" the list to tick from, Cancel saves nothing. The opened row names none of them | `VendorInvoiceMatch: several fit: see them, and pick the one` `VendorInvoiceMatch: None of these is the No` `VendorInvoiceMatch: Another invoice opens the list, on the vendor they are all of` `VendorInvoiceMatch: Cancel saves nothing` `VendorInvoiceMatch: several that fit are not one: the opened row names none, and asks once` |
+| The popup was open before, and things changed since | What fits is read again before anything is shown | `VendorInvoiceMatch: an old answer is not shown: it waits for the new one` |
+| Money that came in | Asked as the vendor's money back | `VendorInvoiceMatch: money that came in is asked about as money back` |
+| **Nothing fits** | The row has its picker and "Find the vendor's invoice"; money in has that only when the row is opened | `VendorInvoiceMatch: nothing fits: money out has the picker and a way to the invoice` `VendorInvoiceMatch: money in is not asked on the row; its opened row has the way` |
+| No vendor, or no invoice of this one | The popup's next step is "+ Add invoice" | `VendorInvoiceMatch: no invoice of the vendor, or none at all: the next step is a button` `VendorInvoiceMatch: a store with no invoice yet is told so, with no vendor to pick` |
+| The list is read again while it is open, or an invoice starts to fit meanwhile | The ticks stay; another vendor starts with none | `VendorInvoiceMatch: another vendor starts with nothing ticked; the same list read again keeps the ticks` `VendorInvoiceMatch: when something starts to fit meanwhile, what was ticked stays` |
+| A vendor with hundreds of them | The nearest to the bank's day, nearest on top, and how many there are | `test_of_very_many_the_nearest_are_listed` `VendorInvoiceMatch: says so when the vendor has more of them than are listed` |
+| By keyboard | The popup opens on the vendor; Cancel gives the cursor back | `VendorInvoiceMatch: opens on the vendor, and Cancel gives the cursor back to the button` |
+| A list does not load | Says so, with "Try again" | `VendorInvoiceMatch: offers a retry when the %s fail to load` |
+| They come to another amount; two vendors; paid in cash; has its bank row already; a store's not its own; a row the bank cancelled, or answered already | Refused, with the words that say why, also when the row leaves the list; nothing changed, the ticks stay | `test_what_a_person_cannot_join` `VendorInvoiceMatch: refused: says why and keeps what was ticked` `VendorInvoiceMatch: refused: the reason is still there when the row leaves the list` `VendorInvoiceMatch: refused: what fits is asked again at once, the page behind it on closing` |
+| The same yes twice, or a double click | One link | `test_the_same_yes_twice_is_one` `VendorInvoiceMatch: a second click while the first is on its way saves once` `VendorInvoiceMatch: stays shut until the list is read again, so nobody answers twice` |
+| **Two people at one moment**: both answer one row, or a person, a rule, the sync and money services do | One after the other (`bank_rows.hold`, before anything is written): the second goes by what the first left there | `test_somebody_else_answered_a_moment_before` `test_every_other_answer_waits_for_the_store` `test_undo_waits_for_the_store_with_purchases_off_too` `test_a_rule_goes_by_what_the_store_holds` `test_every_pull_of_money_services_waits_too` |
+| Two links for one invoice | The database itself refuses the second | `test_an_invoice_has_one_bank_row` |
+| A joined row got another name, however it happened | Lets go at the next sync or answer: the invoice as before | `test_a_row_that_got_another_name_lets_go` |
+| **Undo** (or another category picked) | The row asks again, the invoice reads as before the yes in every column, and the two are not joined by itself again; the page says so | `test_undo_puts_the_invoice_back` `BankCategoryCell: %s takes it off, and says what became of the invoices` |
+| The person corrected the payment after the yes, then Undo | What they typed stays | `test_undo_keeps_what_was_typed_since` |
+| The invoice is corrected to another total, made not paid, paid in cash, deleted; or the number it was joined by | The row asks again; the invoice keeps what the person just saved | `test_a_changed_invoice_lets_the_row_go` |
+| The same, and a rule knows the row, or money services could take it | A person is asked all the same, at every later sync: on the expense it would count twice. The row says that the two no longer match. Any answer ends it | `test_a_row_whose_invoice_was_changed_asks_a_person` `ReconcileParts: a row whose invoice was changed says so, with the picker` `test_a_changed_invoice_and_a_money_transfer_pull` |
+| The total is put right again, and another row of that amount is on an expense | The row it was asks about it, the other one stays | `test_the_row_of_a_changed_invoice_keeps_it_from_the_others` |
+| The invoice is deleted, and a rule knows the row | Goes by its rule at once: nothing counts twice. With another invoice of that check still there, a person is asked | `test_a_row_whose_invoice_was_deleted_goes_by_its_rule` |
+| An invoice is saved or deleted beside a row it has nothing to do with | That row is left to the sync | `test_an_invoice_touches_no_row_it_has_nothing_to_do_with` |
+| Deleted after a "No" | Nothing points at it any more | `test_a_deleted_invoice_leaves_no_answer_behind` |
+| One of two papers on a check is deleted | The row asks again, the other stays paid | `test_a_changed_invoice_lets_the_row_go` |
+| Only its notes, lines of the same total or its Verify | Stays joined | `test_a_change_that_is_not_the_money_keeps_it` |
+| The bank cancels the row, or changes its amount | Let go; what the yes wrote is taken back, and the new row is asked about | `test_the_bank_changes_its_mind` |
+| A rule puts the row on an expense, and the row names the vendor or the check of an invoice that fits | Left for a person: it would count twice. After "No", or when the invoice is gone, the rule goes on | `test_a_rule_waits_for_the_invoice` |
+| The same, and only the amount fits | The rule goes on: nobody has to open Reconcile for a rent to count | `test_a_rule_waits_for_the_invoice` |
+| Three rents of one amount, and one or two papers of the same | One row waits for each paper, the nearest, as many as can have one; the others are rent | `test_one_invoice_keeps_back_one_row` `test_two_invoices_keep_back_two_rows` |
+| A row beside them that no rule knows | Counts nowhere yet, so it takes no paper from them | `test_a_row_no_rule_knows_keeps_nobody_back` |
+| The rule took the rows before the invoice was entered, or paid by bank | One goes back to Needs you when it is saved, the nearest. After a No there, or an Undo, the next one asks | `test_a_rule_took_the_row_before_its_invoice_was_entered` `test_a_joined_row_taken_as_something_else_asks_the_next` |
+| The same, and a person picked that expense; the rule is gone or says another name now; it says "Ignore"; or only the amount fits | The row stays where it is; a person can still pick the invoice | `test_a_row_an_invoice_does_not_ask_back` |
+| A rule took them while Purchases was off | On again, at the next sync, they ask | `test_what_a_rule_did_while_purchases_was_off_asks_again` |
+| Both, and the daily book has a typed check of that amount too | Two rows wait, one for each | `test_an_invoice_and_a_typed_check_keep_back_a_row_each` |
+| A rule that says "Ignore" | Goes on, as before: it puts nothing on the statement | `test_a_rule_that_counts_nowhere_goes_on` |
+| A row on an expense or "Ignore" from before | Stays; the person opens it and picks the invoice, and it counts once | `test_a_row_with_another_answer_can_be_joined` |
+| What was picked last time for the same words | Not offered while an invoice fits, and never for a numbered check while Purchases is on: "CHECK 1046" names nobody. Last time an invoice: nothing is offered, never what it was before that | `test_last_time_it_was_an_invoice` `test_last_time_is_not_offered_while_an_invoice_fits` `test_a_check_is_not_what_the_last_one_was` `test_a_transfer_an_invoice_fits_is_one_question` |
+| **Joined**: on Reconcile, and on the invoice's own page | The row names the vendor and the invoices, each a link; the invoice says "In the bank" with the way to the row, and only the words to who may not see the bank rows' page | `VendorInvoiceMatch: opened: each invoice once, with its link, and Undo` `PurchaseInvoiceForm: says which bank transaction paid it, with the way there` `test_the_way_from_the_invoice_finds_the_row` |
+| An answer on Reconcile, or a saved invoice | The other page reads it at once, not half a minute later | `VendorInvoiceMatch: an answer: the bank, the invoices, and the invoice somebody had open` `VendorInvoiceMatch: an invoice saved: Reconcile, which asks about it then` |
+| **The Retail P&L**: the same store with every row joined, and none | The same to the cent, every line and day | `test_the_profit_is_the_same_joined_or_not` |
+| A store with no bank, or none of it opened | Enters, verifies, pays and deletes as before | `test_a_store_without_a_bank_notices_nothing` |
+| **Waiting for the bank**: a check written and not seen yet | One line for each check, its papers' sum, with the way to its invoice; waiting for 20 days, then "Not seen"; gone when it is joined | `test_checks_written_wait_for_the_bank` `ReconcileParts: a check written to a vendor waits here, with the way to its invoice` |
+| Checks from before the bank was connected, or older than 90 days; cash and bank payments | Not there | `test_checks_written_wait_for_the_bank` |
+| **Money services only** | Nothing new: no question, no word of it, no category, and no invoice is read | `test_a_money_services_store_sees_nothing_new` |
+| Both, and a daily book entry or a returned check fits too | Never joined by itself; the person sees both and picks | `test_a_row_that_fits_both_is_picked_by_a_person` |
+| Both, and an ACH pull of the same amount | Not taken on the amount alone | `test_an_ach_pull_leaves_it` |
+| Both, and a pull that waits for a person about its amount | The pull is asked first | `test_a_pull_that_waits_for_a_person_is_answered_first` |
+| Purchases switched off, then on again | The link is not shown and not lost; on again it reads as before | `test_switched_off_and_on_again` |
+| Who may see Reconcile and not Purchases | The row asks plainly: no vendor, no number, no amount of an invoice leaves the server | `test_who_may_see_and_who_may_say` |
+| Who may not change Purchases | Cannot join, and cannot undo what changes an invoice: a joined row is there to read. On one that asks: who answers it, and the category picker for when it was something else | `test_who_may_see_and_who_may_say` `BankCategoryCell: is read only for who may not change Purchases, while it is on` `VendorInvoiceMatch: who may not change Purchases says what else it was, or leaves it` `VendorInvoiceMatch: who may only look is not told what to do` |
+| Another store's row or invoice | Not there | `test_another_stores_rows_and_invoices` |
+| Who said it | Every yes, No and Undo is in the audit log, with the invoices | `test_every_answer_is_in_the_audit_log` |
+| In Spanish | Every word | `VendorInvoiceMatch: reads in Spanish` |
+| The category "Vendor invoice" by itself: the picker, a rule, a request | Not offered and refused: only an invoice gives it | `test_the_name_is_only_given_by_an_invoice` |
+| The store is deleted; the migration run twice | All of it goes; nothing more | `test_the_links_go_with_the_store` `test_the_table_is_made_once` |
+| Random stores, the bank and the papers in any order, against a notebook | Each dollar once, each link whole | `test_a_random_store_and_its_bank` |
+| A store with years of both | The page and a save ask as many queries as at a small one | `test_years_of_rows_ask_no_more_queries` |
+
+Known, and left so:
+- The bank's amount is the invoices' to the cent. A bank fee or a
+  discount on top: the invoice is corrected to what was paid, or the row
+  takes "Ignore".
+- One invoice paid with two checks is not joined: each row takes
+  "Ignore", the invoice counts.
+- A person, or a rule that is gone since, put a row on an expense before
+  its invoice was entered: both count until somebody opens the row under
+  Done and picks the invoice, as it was before Reconcile asked.
+- A joined invoice put to another total and back again: the yes is over,
+  so what it wrote (paid, the day, the number) is the person's own by then.
+- A fuel bill is not entered in Purchases; its row stays "Fuel Bought".
+- How the banks of real Retail stores write a check, with its number or
+  without, was not seen yet (2027-01-01): without it, one click answers.
+
 ## Who
 | What happens | What is right | Test |
 |---|---|---|

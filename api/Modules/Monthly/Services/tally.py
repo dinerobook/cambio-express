@@ -456,6 +456,7 @@ _PLACED = {"returned_check", "returned_check_paid", "held_checks_deposited",
 
 def _bank_reasons(m: _Month, bank: Place, out: list[Reason]) -> None:
     from api.Modules.BankSync.Services.categories import is_retail_name
+    from api.Modules.BankSync.Services.engine import VENDOR_INVOICE
     from api.Modules.Monthly.Services.tally_sides import _SIGN
 
     moved = 0
@@ -476,7 +477,7 @@ def _bank_reasons(m: _Month, bank: Place, out: list[Reason]) -> None:
                 _add(out, "transfer_one_side", cents, *where)
         elif slug in _PLACED or slug.startswith("mt_ach_") or _on_pl(t):
             continue
-        elif is_retail_name(slug):
+        elif is_retail_name(slug) or slug == VENDOR_INVOICE:
             _add(out, "retail_pl", cents, *where)
         else:
             _add(out, "ignored", cents, *where)

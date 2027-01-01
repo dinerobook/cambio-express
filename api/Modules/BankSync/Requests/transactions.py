@@ -39,6 +39,36 @@ class RowAchPull(BaseModel):
     suggested_days: list[date] = []
 
 
+class VendorInvoiceRef(BaseModel):
+    """A purchase invoice, as the bank side names it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    invoice_number: str
+    invoice_date: date
+    total: float
+    # open | paid; paid: when, how (check, bank, or "" = nobody said).
+    status: str
+    paid_on: date | None = None
+    paid_how: str = ""
+    check_number: str = ""
+
+
+class VendorPaymentRow(BaseModel):
+    """What one bank row pays a vendor: one invoice, or several on one
+    check, what went back taken off."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    vendor_id: int
+    vendor_name: str
+    total: float
+    # The bank row carries the check number typed on the invoice.
+    same_check: bool
+    invoices: list[VendorInvoiceRef]
+
+
 class BankTransactionRow(BaseModel):
     """One row in the /bank/transactions list. Wire shape mirrors
     what the legacy template renders — id, date, label, amount in
@@ -78,9 +108,9 @@ class BankTransactionRow(BaseModel):
     dismissed_at: str = ""
     # The row's one answer from the reconcile engine (INVARIANTS "One
     # engine"): on_books | ach | pl_line | tag | dismissed | void |
-    # transfer | returned_check | to_review; and for to_review, why: ach_amount_off |
-    # entries_fit | not_on_books | transfer_alone | returned_check |
-    # no_rule.
+    # transfer | returned_check | vendor_invoice | to_review; and for
+    # to_review, why: ach_amount_off | entries_fit | not_on_books |
+    # transfer_alone | returned_check | vendor_invoice | no_rule.
     answer: str = ""
     review_reason: str = ""
     ach_pull: RowAchPull | None = None
@@ -89,6 +119,11 @@ class BankTransactionRow(BaseModel):
     suggested_slug: str = ""
     # answer "transfer": the account on the other side of the pair.
     transfer_account: str = ""
+    # The vendor's invoices it is joined to, or (to_review) the likeliest
+    # ones that fit, and how many such payments fit. Only for who may see
+    # Purchases.
+    vendor_payment: VendorPaymentRow | None = None
+    vendor_choices: int = 0
 
 
 class BankTransactionListResponse(BaseModel):
@@ -376,15 +411,42 @@ class PossibleDoublesResponse(BaseModel):
     returned_checks: list[PossibleReturnedDoubleRow] = Field(default_factory=list)
 
 
+class VendorPaymentsResponse(BaseModel):
+    """The invoices a bank row is joined to, or the payments it may be,
+    the likeliest first."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    joined: VendorPaymentRow | None = None
+    choices: list[VendorPaymentRow] = Field(default_factory=list)
+
+
+class VendorInvoicesToPickResponse(BaseModel):
+    """One vendor's invoices that no bank row has, to tick: the nearest to
+    the bank's day, and how many there are."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    invoices: list[VendorInvoiceRef]
+    total: int
+
+
+class JoinVendorInvoicesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invoice_ids: list[int] = Field(..., min_length=1, max_length=100)
+
+
 class ExpectedRow(BaseModel):
     """One thing the books say should reach the bank and has no bank
     row yet (Reconcile → Expected). ``kind`` ach_pull: a money
     transfer company's pull, ``pull`` its detail; entry: a daily book
-    deposit or cash drop."""
+    deposit or cash drop; vendor_check: a check written for a vendor's
+    invoices, ``vendor_payment``."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["ach_pull", "entry"]
+    kind: Literal["ach_pull", "entry", "vendor_check"]
     day: date
     amount: float
     status: str
@@ -392,6 +454,7 @@ class ExpectedRow(BaseModel):
     entry_id: int | None = None
     entry_kind: str = ""
     pull: "AchPullRow | None" = None
+    vendor_payment: VendorPaymentRow | None = None
 
 
 class ExpectedResponse(BaseModel):
