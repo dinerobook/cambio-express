@@ -141,7 +141,7 @@ describe("Month-end tally", () => {
   it("says when the first tally is", () => {
     show({ started: false, as_of: null, tallies: null, places: [] },
       "/monthly?year=2026&month=12&tab=tally");
-    expect(screen.getByText("The first tally is January 2027.")).toBeInTheDocument();
+    expect(screen.getByText("The first tally is January 2027")).toBeInTheDocument();
     expect(screen.queryByTestId("tally-verdict")).not.toBeInTheDocument();
   });
 

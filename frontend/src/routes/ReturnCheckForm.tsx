@@ -23,7 +23,7 @@ import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { fmtMoney2 } from "../lib/formatters";
-import {
+import { Empty,
   Alert, Button, Card, ConfirmDialog, DateInput, EmptyState, ErrorState,
   Field,
   FormActions, Input, Loading, MoneyInput, PageHeader, PageShell, Pill,
@@ -40,6 +40,7 @@ import styles from "./ReturnCheckForm.module.css";
 import { formatDate, todayIso } from "../lib/datetime";
 import { leftAt } from "../lib/places";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { tNodes, useT, type MessageKey } from "../i18n";
 
 /** A status change: what it does and the words its button and
@@ -212,28 +213,32 @@ export default function ReturnCheckForm() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell maxWidth="62rem">
-        <PageHeader title={t("returnCheck.editTitle")} />
-        <p>{t("returnCheck.formSignIn")}</p>
-      </PageShell>
+      <PageState
+        maxWidth="62rem" current={t("returnCheck.editTitle")} title={t("returnCheck.editTitle")}
+      >
+        <Empty>{t("returnCheck.formSignIn")}</Empty>
+      </PageState>
     );
   }
 
   if (detail.isError && !detail.data) {
     return (
-      <PageShell maxWidth="62rem">
-        <PageHeader title={t("returnCheck.number", { id: rcId })} />
+      <PageState
+        maxWidth="62rem" current={t("returnCheck.editTitle")} title={t("returnCheck.number", { id: rcId })}
+      >
         <ErrorState
           message={t("returnCheck.loadFailed")}
           onRetry={() => void detail.refetch()}
           busy={detail.isFetching}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
   if (detail.isLoading || !detail.data) {
-    return <PageShell maxWidth="62rem"><Loading /></PageShell>;
+    return <PageState
+      maxWidth="62rem" current={t("returnCheck.editTitle")} title={t("returnCheck.editTitle")}
+    />;
   }
 
   const bouncedOn = detail.data.return_check.bounced_on;

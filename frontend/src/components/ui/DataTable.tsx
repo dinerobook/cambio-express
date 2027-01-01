@@ -1,6 +1,6 @@
 import {
   Fragment, useCallback, useEffect, useRef, useState,
-  type KeyboardEvent, type MouseEvent, type ReactNode,
+  type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode,
 } from "react";
 
 import { canDo } from "../../lib/access";
@@ -16,11 +16,13 @@ import { useT } from "../../i18n";
 import { Button } from "./Button";
 import { Caret } from "./Caret";
 import { FilterBar, type FilterBarProps } from "./FilterBar";
+import { isNarrowed } from "./filterWords";
 import { Pager } from "./Pager";
 import { Table } from "./Table";
 import { TableStates } from "./TableStates";
 import { useToast } from "./Toast";
 import { tdStyle, thStyle } from "./tokens";
+import { moves, useLeavingRow } from "./useLeavingRow";
 import styles from "./DataTable.module.css";
 
 /** One column of a ``<DataTable>``. ``render`` draws the cell;
@@ -32,6 +34,9 @@ export interface DataColumn<T> {
   header: ReactNode;
   render: (row: T) => ReactNode;
   align?: "left" | "right";
+  /** A day or a moment: one muted, one-line look in every list, so
+   *  ``render`` is only ``formatDate(...)``, never a styled span. */
+  kind?: "date";
   sortKey?: string;
   /** Direction a first click sorts this column in (dates and money
    *  read best newest / largest first). Defaults to "asc". */
@@ -157,11 +162,16 @@ interface TableProps<T> {
   error?: unknown;
   onRetry?: () => void;
   errorMessage?: string;
+  /** What a list with nothing in it says, and its next step: its Add
+   *  button. While its own search or a filter is on, the table says
+   *  "Nothing matches" by itself instead: never ask that here. */
   emptyTitle: string;
   emptyBody?: ReactNode;
-  /** The next step from an empty list: its Add button (not when a
-   *  search matched nothing). */
   emptyCta?: ReactNode;
+  /** Only where "Nothing matches" says too little ("Nothing is
+   *  running low"). */
+  noMatchTitle?: string;
+  noMatchBody?: ReactNode;
   page?: DataTablePage;
   sort?: DataTableSort;
   /** Rows that open to a full-width panel under them. */
@@ -182,17 +192,23 @@ export type DataTableProps<T, K extends string = string> =
 export function DataTable<T, K extends string = string>({
   columns, rows, rowKey, onRowClick, rowOpens, rowLabel, rowClassName,
   isLoading = false, isError = false, error, onRetry,
-  errorMessage, emptyTitle, emptyBody, emptyCta, page, sort, expandable, footer,
+  errorMessage, emptyTitle, emptyBody, emptyCta, noMatchTitle, noMatchBody, page, sort, expandable, footer,
   exportCsv, controls, search, searchLabel, filters, tools, actions,
 }: DataTableProps<T, K>) {
   const t = useT();
-  const list = rows ?? [];
+  const list = rows ?? NO_ROWS as T[];
+  const { shown, gap, leavingRow } = useLeavingRow(list, rowKey);
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string | number>>(() => new Set());
-  const toggleKey = (k: string | number) => setOpenKeys((cur) => {
-    const next = new Set(cur);
-    if (next.has(k)) next.delete(k); else next.add(k);
-    return next;
-  });
+  // The panel just closed: drawn until it has folded away.
+  const [folds, setFolds] = useState<string | number | null>(null);
+  const toggleKey = (k: string | number) => {
+    setFolds(openKeys.has(k) && moves() ? k : null);
+    setOpenKeys((cur) => {
+      const next = new Set(cur);
+      if (next.has(k)) next.delete(k); else next.add(k);
+      return next;
+    });
+  };
   // Back from a record: its row is brought into view and marked for a
   // moment (lib/places.ts), once, when the rows are first here.
   const [marked, setMarked] = useState<string | null>(null);
@@ -242,6 +258,12 @@ export function DataTable<T, K extends string = string>({
     />
   ) : null;
   if (showStates) {
+    const empty = isNarrowed({ controls, search, filters })
+      ? {
+        emptyTitle: noMatchTitle ?? t("table.noMatch"),
+        emptyBody: noMatchBody ?? (noMatchTitle ? undefined : t("table.noMatchBody")),
+      }
+      : { emptyTitle, emptyBody, emptyCta };
     return (
       <>
         {bar}
@@ -252,9 +274,7 @@ export function DataTable<T, K extends string = string>({
           isEmpty={!waits && !isError && list.length === 0}
           onRetry={onRetry ?? (() => {})}
           errorMessage={errorMessage}
-          emptyTitle={emptyTitle}
-          emptyBody={emptyBody}
-          emptyCta={emptyCta}
+          {...empty}
           cols={Math.min(columns.length, 6)}
         />
       </>
@@ -278,11 +298,10 @@ export function DataTable<T, K extends string = string>({
             ))}
           </tr>
         </thead>
-        <tbody>
-          {list.map((row, index) => {
+        <tbody style={gap ? { "--gap": `${gap}px` } as CSSProperties : undefined}>
+          {shown.map(({ row, key, index, leaves, closes }) => {
             const extra = rowClassName?.(row);
-            const key = rowKey(row, index);
-            const isOpen = expandable != null && openKeys.has(key);
+            const isOpen = expandable != null && !leaves && openKeys.has(key);
             // A row with its own job (open a record) keeps it; a row
             // that only opens toggles from anywhere on it.
             const clickable = Boolean(onRowClick) && (rowOpens?.(row) ?? true);
@@ -305,17 +324,21 @@ export function DataTable<T, K extends string = string>({
                 open();
               }
             };
-            const panel = isOpen ? expandable.render(row) : null;
+            const folding = expandable != null && !leaves && !isOpen && folds === key;
+            const panel = isOpen || folding ? expandable.render(row) : null;
             const rowClasses = [
               clickable || togglesOnClick ? styles.clickable : "",
               isOpen ? styles.openRow : "",
               back ? styles.leftHere : "",
+              leaves ? styles.leaves : closes ? styles.closes : "",
               extra ?? "",
             ].join(" ").trim() || undefined;
             return (
               <Fragment key={key}>
               <tr
-                ref={back ? markedRow : undefined}
+                ref={leaves ? leavingRow : back ? markedRow : undefined}
+                inert={leaves || undefined}
+                aria-hidden={leaves || undefined}
                 className={rowClasses}
                 {...(clickable ? {
                   role: "button",
@@ -350,16 +373,29 @@ export function DataTable<T, K extends string = string>({
                   <td
                     key={c.key}
                     data-label={cardLabel(c)}
-                    className={c.align === "right" ? styles.right : undefined}
+                    className={c.align === "right" ? styles.right : c.kind === "date" ? styles.date : undefined}
                     style={c.align === "right" ? { ...tdStyle, textAlign: "right" } : tdStyle}
                   >
                     {c.render(row)}
                   </td>
                 ))}
               </tr>
-              {isOpen && (
-                <tr className={styles.panelRow}>
-                  <td colSpan={columns.length + 1} className={styles.panel}>{panel}</td>
+              {(isOpen || folding) && (
+                <tr
+                  className={closes ? `${styles.panelRow} ${styles.closes}` : styles.panelRow}
+                  inert={folding || undefined}
+                  aria-hidden={folding || undefined}
+                >
+                  <td colSpan={columns.length + 1} className={styles.panel}>
+                    <div
+                      className={folding ? `${styles.panelBody} ${styles.folds}` : styles.panelBody}
+                      onAnimationEnd={folding ? (e) => {
+                        if (e.target === e.currentTarget) setFolds(null);
+                      } : undefined}
+                    >
+                      {panel}
+                    </div>
+                  </td>
                 </tr>
               )}
               </Fragment>
@@ -385,6 +421,7 @@ export function DataTable<T, K extends string = string>({
   );
 }
 
+const NO_ROWS: unknown[] = [];
 const EXPORT_PERM = "reports.read";
 
 function ExportButton<T>({

@@ -107,7 +107,7 @@ export default function PurchaseInvoices() {
     },
     {
       key: "date", header: t("inv.colDate"), sortKey: "date", sortFirst: "desc",
-      render: (inv) => formatDate(inv.invoice_date),
+      kind: "date", render: (inv) => formatDate(inv.invoice_date),
       csv: (inv) => csvDate(inv.invoice_date),
     },
     {
@@ -209,11 +209,10 @@ export default function PurchaseInvoices() {
       error={invoices.error}
       errorMessage={t("inv.loadFailed")}
       onRetry={() => { void invoices.refetch(); }}
-      emptyTitle={t(narrowed ? "inv.noMatch" : "inv.nothingHere")}
-      emptyBody={t(filters.params.q && dated ? "inv.noMatchThoseDays"
-        : filters.params.q ? "inv.noMatchBody"
-        : dated ? "inv.noneThoseDays"
+      emptyTitle={t(dated ? "table.noMatch" : "inv.nothingHere")}
+      emptyBody={t(dated ? "inv.noneThoseDays"
         : tab === "to_verify" ? "inv.allVerified" : "inv.nonePaidSo")}
+      noMatchBody={t(dated ? "inv.noMatchThoseDays" : "inv.noMatchBody")}
       sort={filters.sort}
       page={data && {
         page: data.page, totalPages: data.total_pages, total: data.total,
@@ -379,7 +378,7 @@ function owedTable({ owed, bar, onPay, onOpen }: {
     },
     {
       key: "due", header: t("inv.nextDue"),
-      render: (v) => (v.next_due ? formatDate(v.next_due) : t("inv.noDate")),
+      kind: "date", render: (v) => (v.next_due ? formatDate(v.next_due) : t("inv.noDate")),
       csv: (v) => csvDate(v.next_due),
     },
     {
@@ -434,10 +433,10 @@ function Unpaid({ vendor, onOpen }: {
         </div>
       ),
     },
-    { key: "date", header: t("inv.colDate"), render: (inv) => formatDate(inv.invoice_date) },
+    { key: "date", header: t("inv.colDate"), kind: "date", render: (inv) => formatDate(inv.invoice_date) },
     {
       key: "due", header: t("inv.dueCsv"),
-      render: (inv) => (inv.due_date ? formatDate(inv.due_date) : t("inv.noDate")),
+      kind: "date", render: (inv) => (inv.due_date ? formatDate(inv.due_date) : t("inv.noDate")),
     },
     {
       key: "total", header: t("inv.colTotal"), align: "right",

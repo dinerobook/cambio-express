@@ -48,7 +48,7 @@ const columns = (): DataColumn<TicketRow>[] => [
       </Pill>
     ),
   },
-  { key: "created", header: t("support.colCreated"), render: (row) => formatDateTime(row.created_at) },
+  { key: "created", header: t("support.colCreated"), kind: "date", render: (row) => formatDateTime(row.created_at) },
 ];
 
 export default function SupportTickets() {
@@ -70,7 +70,6 @@ function SupportTicketsInner() {
     page: filters.page, perPage: filters.perPage,
     q: filters.params.q, status: filters.params.status,
   });
-  const filtered = filters.params.q.trim().length >= 2 || filters.params.status !== "";
   const qc = useQueryClient();
   const toast = useToast();
   const [showForm, setShowForm] = useState(false);
@@ -109,8 +108,7 @@ function SupportTicketsInner() {
         title={t("ticket.support")}
         tip={t("support.subtitle")}
         actions={
-          <Button
-            size="sm" perm="support_tickets.create"
+          <Button perm="support_tickets.create"
             onClick={() => { setShowForm(true); setError(null); }}
           >
             {t("support.newTicket")}
@@ -194,8 +192,8 @@ function SupportTicketsInner() {
             error={tickets.error}
             errorMessage={t("support.loadFailed")}
             onRetry={() => { void tickets.refetch(); }}
-            emptyTitle={filtered ? t("support.noMatch") : t("support.emptyTitle")}
-            emptyBody={filtered ? undefined : t("support.emptyBody")}
+            emptyTitle={t("support.emptyTitle")}
+            emptyBody={t("support.emptyBody")}
             page={tickets.data && {
               page: tickets.data.page,
               totalPages: tickets.data.total_pages,

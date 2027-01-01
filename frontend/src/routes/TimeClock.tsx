@@ -15,11 +15,12 @@ import { getCurrentCoordinates } from "../lib/geolocation";
 import { passkeysSupported, performPasskeyAssert } from "../lib/webauthn";
 import {
   Button, Card, EmptyState, ErrorState, Field, InfoTip, Input,
-  PageHeader, PageShell, PageSkeleton, SectionTitle, Select,
+  PageHeader, PageShell, SectionTitle, Select,
   Table, tdStyle, thStyle, useToast,
 } from "../components/ui";
 import styles from "./TimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -163,23 +164,19 @@ export default function TimeClock() {
 
   if (roster.isError && !roster.data) {
     return (
-      <PageShell maxWidth="56rem">
-        <PageHeader title={navWord("Time clock")} />
+      <PageState maxWidth="56rem" title={navWord("Time clock")}>
         <ErrorState
           message={t("schedule.rosterFailed")}
           onRetry={() => { void roster.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
   // Both, or a person on the clock would be offered "Clock in" first.
   if (roster.isLoading || status.isLoading) {
     return (
-      <PageShell maxWidth="56rem">
-        <PageHeader title={navWord("Time clock")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState maxWidth="56rem" title={navWord("Time clock")} />
     );
   }
 

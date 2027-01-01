@@ -23,7 +23,7 @@
   font-size: 1.5rem;
   box-shadow: 0 6px 24px var(--db-neon-glow-40), var(--db-shadow-pop);
   cursor: pointer;
-  transition: transform 160ms ease, box-shadow 120ms ease, opacity 160ms ease;
+  transition: transform var(--ds-dur-base) var(--ds-ease), box-shadow var(--ds-dur-fast) var(--ds-ease), opacity var(--ds-dur-base) var(--ds-ease);
 }
 
 .bubble:hover {
@@ -67,12 +67,11 @@
   position: fixed;
   inset: 0;
   background: var(--db-scrim);
-  z-index: 40;
+  z-index: 100;
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
   padding: 1rem;
-  animation: db-help-backdrop-in 180ms ease-out;
 }
 
 .panel {
@@ -85,7 +84,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: db-help-panel-in 180ms ease-out;
 }
 
 .panelHeader {
@@ -114,7 +112,7 @@
   padding: 0.25rem 0.5rem;
   cursor: pointer;
   border-radius: 0.4rem;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease), color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .closeBtn:hover {
@@ -130,27 +128,6 @@
 .searchRow {
   padding: 0.75rem 1rem;
   border-bottom: 1px solid var(--db-border);
-}
-
-.searchInput {
-  width: 100%;
-  appearance: none;
-  background: var(--db-surface);
-  border: 1px solid var(--db-border);
-  color: var(--db-text);
-  font-size: 0.95rem;
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.55rem;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-/* `:focus-visible` (keyboard nav) gets the neon glow; click-focus
- * shows just the caret, matching the rest of the kit's input
- * vocabulary (Phase 1). */
-.searchInput:focus-visible {
-  outline: 0;
-  border-color: var(--db-accent);
-  box-shadow: 0 0 0 3px var(--db-neon-glow-25);
 }
 
 .results {
@@ -170,7 +147,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), background var(--ds-dur-fast) var(--ds-ease);
 }
 
 /* Hover stays neutral (Linear / shadcn vocabulary) — help-center
@@ -231,25 +208,4 @@
   font-size: 0.75rem;
   color: var(--db-text-muted);
   text-align: center;
-}
-
-@keyframes db-help-backdrop-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-@keyframes db-help-panel-in {
-  from { transform: translateY(20px) scale(0.97); opacity: 0; }
-  to   { transform: translateY(0) scale(1);       opacity: 1; }
-}
-
-/* Reduced-motion: drop the slide-in.  The global rule in
- * styles.css already shortens the duration to ~0ms, but
- * keyframes still trigger the transform on the panel — set it
- * to none here for safety. */
-@media (prefers-reduced-motion: reduce) {
-  .backdrop,
-  .panel {
-    animation: none;
-  }
 }

@@ -20,6 +20,7 @@ import {
 import styles from "./SuperadminStores.module.css";
 import { StoreFormModal } from "../components/StoreFormModal";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -112,10 +113,9 @@ export default function SuperadminStores() {
 
   if (!canDo("sa_stores.read")) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Stores")} />
+      <PageState title={navWord("Stores")}>
         <Empty>{t("sa.scopeRequired")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -294,7 +294,7 @@ function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleA
     },
     {
       key: "created", header: t("saStores.colCreated"), sortKey: "created", sortFirst: "desc",
-      render: (r) => <span className={styles.monoMuted}>{formatDate(r.created_at)}</span>,
+      kind: "date", render: (r) => formatDate(r.created_at),
     },
   ];
 }

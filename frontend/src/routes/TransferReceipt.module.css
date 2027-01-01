@@ -225,7 +225,7 @@
 .footerMeta {
   margin-top: 0.4rem;
   font-size: 0.72rem;
-  color: var(--db-paper-faint);
+  color: var(--db-paper-muted);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }

@@ -7,11 +7,11 @@
 .inline {
   background: var(--db-negative);
   color: var(--db-on-negative);
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 700;
   line-height: 1;
-  min-width: 1.05rem;
-  height: 1.05rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
   padding: 0 0.25rem;
   border-radius: 999px;
   display: inline-flex;

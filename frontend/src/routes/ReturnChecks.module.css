@@ -1,9 +1,3 @@
-.monoMuted {
-  font-family: var(--db-font-mono);
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-}
-
 .recoveredFull {
   font-family: var(--db-font-mono);
   color: var(--db-accent);

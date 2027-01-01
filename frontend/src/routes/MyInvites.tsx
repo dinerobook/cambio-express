@@ -96,7 +96,7 @@ export default function MyInvites() {
     { key: "from", header: t("myInvites.from"), render: (r) => r.invited_by_name || "—" },
     {
       key: "until", header: t("myInvites.until"),
-      render: (r) => formatDate(r.expires_at),
+      kind: "date", render: (r) => formatDate(r.expires_at),
     },
     {
       key: "actions", header: "", label: "", align: "right",

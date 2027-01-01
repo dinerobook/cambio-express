@@ -1,15 +1,16 @@
 import { useRef, useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 
-import { isIsoDay, formatDate } from "../../lib/datetime";
-import { rangeLabel } from "../../lib/dateRanges";
+import { isIsoDay } from "../../lib/datetime";
 import { fmtNumber } from "../../lib/formatters";
-import { t as translate, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { DateInput } from "./DateInput";
 import { Field } from "./Field";
-import { Input } from "./Input";
+import { chipText } from "./filterWords";
+import { PressCatcher } from "./PressCatcher";
+import { SearchInput } from "./SearchInput";
 import { Select } from "./Select";
 import styles from "./FilterBar.module.css";
 
@@ -67,26 +68,6 @@ export interface FilterBarProps<K extends string = string> {
 
 const keysOf = (f: ListFilter): string[] => (f.type === "dates" ? [f.from, f.to] : [f.key]);
 
-/** What a filter that is on says ("Status: Sent"), else null. */
-function chipText(f: ListFilter, params: Record<string, string>): string | null {
-  if (f.type === "dates") {
-    const [from, to] = [params[f.from], params[f.to]].map((d) => (isIsoDay(d) ? d : ""));
-    if (!from && !to) return null;
-    const days = from && to ? rangeLabel({ from, to })
-      : from ? translate("filter.since", { date: formatDate(from) })
-        : translate("filter.until", { date: formatDate(to) });
-    return `${f.label}: ${days}`;
-  }
-  const value = params[f.key];
-  if (!value) return null;
-  if (f.type === "tick") return f.label;
-  const picked = f.options
-    .flatMap((o) => ("group" in o ? o.options : [o]))
-    .find((o) => o.value === value);
-  // The options may still be loading (a store's departments).
-  return picked ? `${f.label}: ${picked.label}` : f.label;
-}
-
 export function FilterBar<K extends string = string>({
   controls, search, searchLabel, filters: typedFilters = [], tools, actions, className,
 }: FilterBarProps<K>) {
@@ -110,18 +91,10 @@ export function FilterBar<K extends string = string>({
       <div className={styles.row}>
         {state && search != null && (
           <div className={styles.search}>
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-              <circle cx="11" cy="11" r="7" />
-              <line x1="16.5" y1="16.5" x2="21" y2="21" />
-            </svg>
-            <Input
-              type="search"
-              aria-label={searchLabel ?? t("filter.search")}
-              placeholder={search}
+            <SearchInput
+              label={searchLabel} placeholder={search}
               value={state.draft.q ?? state.params.q ?? ""}
-              onChange={(e) => state.debounced("q", e.target.value)}
-              // Enter looks; it does not send the form the list sits in.
-              onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+              onChange={(q) => state.debounced("q", q)}
             />
           </div>
         )}
@@ -187,6 +160,7 @@ function FilterPanel({ state, filters, count, onClearAll }: {
           {count > 0 && <span className={styles.count}>{fmtNumber(count)}</span>}
         </Button>
       </Popover.Trigger>
+      {open && <PressCatcher />}
       <Popover.Portal>
         <Popover.Content
           ref={panel}

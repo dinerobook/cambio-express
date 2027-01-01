@@ -31,8 +31,8 @@ export interface KpiSpec {
   /** Placeholders in the label ("Above {amount}"). */
   labelVars?: MessageVars;
   tone?: "primary" | "neon" | "muted" | "warning" | "negative";
-  // Extracted from totals.
-  value: (totals: AggregatedTotals) => React.ReactNode;
+  // From the totals, or from how many rows there are.
+  value: (totals: AggregatedTotals, rowCount: number) => React.ReactNode;
 }
 
 export interface ColumnSpec {
@@ -96,7 +96,7 @@ export function ReportDrilldown({
       kpis={data ? kpis.map((k) => ({
         key: k.label,
         label: t(k.label, k.labelVars),
-        value: k.value(data.totals),
+        value: k.value(data.totals, data.rows.length),
         tone: k.tone,
       })) : []}
       columns={columns.map((c) => ({
@@ -233,14 +233,14 @@ export function ReportDrilldownFrame<Row>({
   };
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs under={crumbsUnder} current={title} />
       <PageHeader
         title={title}
         actions={(
           <>
             {headerActions}
-            <Button tone="secondary" size="sm" onClick={() => window.print()}>
+            <Button tone="secondary" onClick={() => window.print()}>
               {t("rep.print")}
             </Button>
           </>

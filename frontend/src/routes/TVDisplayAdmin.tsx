@@ -16,13 +16,14 @@ import {
   InfoTip,
   Alert, AppLink, Button, ButtonLink, Card, ConfirmDialog, CopyField,
   Disclosure, EmptyState, ErrorState, Field, FormActions, IconButton, Input,
-  KpiCard, KpiGrid, Modal, ModalActions, PageHeader, PageShell, PageSkeleton, Pill,
+  KpiCard, KpiGrid, Modal, ModalActions, PageHeader, PageShell, Pill,
   Section, SectionTitle, Select, Switch, TabsBar, TabsLink, useToast,
 } from "../components/ui";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./TVDisplayAdmin.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { intlLocale, t, tNodes, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -104,11 +105,7 @@ export default function TVDisplayAdmin() {
 
   if (isLoading) {
     return (
-      <PageShell gap="1.25rem">
-        <PageCrumbs />
-        <PageHeader title={navWord("TV display")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState title={navWord("TV display")} />
     );
   }
   if (isError || !data) {
@@ -119,32 +116,28 @@ export default function TVDisplayAdmin() {
     const status = error instanceof ApiError ? error.status : 0;
     if (status === 409) {
       return (
-        <PageShell gap="1.25rem">
-          <PageCrumbs />
-          <PageHeader title={navWord("TV display")} />
+        <PageState title={navWord("TV display")}>
           <p className={styles.muted}>
             {t("tv.notActive")}{" "}
             <AppLink to="/settings/billing" className={styles.link}>
               {t("tv.turnOn")}
             </AppLink>
           </p>
-        </PageShell>
+        </PageState>
       );
     }
     return (
-      <PageShell gap="1.25rem">
-        <PageCrumbs />
-        <PageHeader title={navWord("TV display")} />
+      <PageState title={navWord("TV display")}>
         <ErrorState
           message={`${t("tv.loadFailed")} ${apiErrorMessage(error, "")}`.trimEnd()}
           onRetry={() => { void refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
   return (
-    <PageShell gap="1.25rem">
+    <PageShell>
       <PageCrumbs />
       <PageHeader title={navWord("TV display")} />
       <TabsBar>

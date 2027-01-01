@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import { useState, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { useFieldControl } from "./fieldContext";
 import styles from "./SegmentedControl.module.css";
@@ -49,6 +49,14 @@ export function SegmentedControl<T extends string | number>({
   "aria-label": string;
 }) {
   const field = useFieldControl();
+  // The pressed look is one box that slides to the option, as in
+  // <TabsBar>. The options are equally wide, so CSS knows where it goes.
+  const at = options.findIndex((o) => o.value === value);
+  const [pill, setPill] = useState({ at, slide: "" });
+  if (pill.at !== at) {
+    setPill({ at, slide: pill.at < 0 ? "" : pill.at < at ? "right" : "left" });
+  }
+  const slides = !boxes && at >= 0;
   return (
     <div
       ref={ref}
@@ -59,7 +67,15 @@ export function SegmentedControl<T extends string | number>({
       aria-label={ariaLabel}
       aria-describedby={field?.describedBy}
       data-options={options.length}
+      data-pill={slides || undefined}
+      style={{ "--n": options.length, "--at": at } as CSSProperties}
     >
+      {slides && (
+        <span
+          className={styles.pill} aria-hidden="true"
+          data-slide={pill.slide} data-tone={options[at].tone}
+        />
+      )}
       {options.map((option) => (
         <button
           key={String(option.value)}

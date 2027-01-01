@@ -503,19 +503,13 @@ describe("Add opens a popup, not a page", () => {
 });
 
 describe("filters are built into the table", () => {
-  // UI-STANDARDS §7. The check cashing desk's lists have big status
-  // buttons over a fixed window.
-  const DESK = [
-    "components/CheckPartyList.tsx", "routes/BadChecks.tsx",
-    "routes/CheckChecks.tsx", "routes/CheckCompliance.tsx",
-  ].map((f) => `../${f}`);
-
+  // UI-STANDARDS §7, the check cashing desk's lists too.
   it("only the kit's row types into a list's search", () => {
     const own = Object.entries(sources)
       .filter(([path, src]) => !["../components/ui/FilterBar.tsx", "./useUrlFilterState.ts"].includes(path)
         && /\.debounced\("/.test(src))
       .map(([path]) => path);
-    expect(own.sort()).toEqual(DESK);
+    expect(own).toEqual([]);
   });
 });
 
@@ -595,7 +589,6 @@ describe("explanations go behind the (i)", () => {
     "checkCashing.badWriteOffMessage",
     "checkCashing.desktopOnly",
     "checkCashing.needsApp",
-    "checkCashing.needsManager",
     "checkCashing.reportBadMessage",
     "coa.applies",
     "customer.mergeLead",
@@ -637,5 +630,150 @@ describe("explanations go behind the (i)", () => {
 
   it("drops a swept text from the lists above", () => {
     expect([...LATER, ...KEEP].filter((k) => !found.includes(k))).toEqual([]);
+  });
+});
+
+// The second round of the 2026-12-31 sweep (owner: "We need consistency
+// across the software so nothing feels off"). UI-STANDARDS §7, §7b.
+describe("one look for the same thing", () => {
+  /** Every opening tag of `name` in `src`, its attributes whole. */
+  function tags(src: string, name: string): string[] {
+    const out: string[] = [];
+    for (const m of src.matchAll(new RegExp(`<${name}\\b`, "g"))) {
+      let depth = 0;
+      let i = m.index + m[0].length;
+      for (; i < src.length; i += 1) {
+        if (src[i] === "{") depth += 1;
+        else if (src[i] === "}") depth -= 1;
+        else if (src[i] === ">" && depth === 0 && src[i - 1] !== "=") break;
+      }
+      out.push(src.slice(m.index, i));
+    }
+    return out;
+  }
+  // The counter's own pickers: a scan gun and a cashier type into them.
+  const isCounterPicker = (p: string) => /\/(CashCheck|CheckPartyPicker)\.tsx$/.test(p);
+
+  it("gives the buttons beside a page title one size", () => {
+    expect(routeFiles.filter(([, src]) =>
+      tags(src, "PageHeader").some((h) => h.includes('size="sm"'))).map(([p]) => p)).toEqual([]);
+  });
+
+  it("starts every add button beside a page title with a plus", () => {
+    const bad = routeFiles.flatMap(([p, src]) => tags(src, "PageHeader")
+      .flatMap((h) => [...h.matchAll(/\bt\("([^"]+)"\)\}\s*<\/(?:Button|ButtonLink)>/g)])
+      .map((m) => (en as Record<string, string>)[m[1]] ?? "")
+      .filter((text) => /^(Add|New|Post|Create)\b/.test(text))
+      .map((text) => `${p}: ${text}`));
+    expect(bad).toEqual([]);
+  });
+
+  it("ends no empty title with a full stop", () => {
+    const keys = routeFiles.flatMap(([, src]) =>
+      [...src.matchAll(/(?:\bempty|emptyTitle|<EmptyState\s+title)=\{t\(([^}]*)\)\}/g)]
+        .flatMap((m) => [...m[1].matchAll(/"([^"]+\.[^"]+)"/g)].map((k) => k[1])));
+    expect(keys.length).toBeGreaterThan(40);
+    expect(keys.filter((k) =>
+      [en, es].some((words) => (words as Record<string, string>)[k]?.endsWith(".")))).toEqual([]);
+  });
+
+  it("leaves \"nothing matches\" to the table", () => {
+    const bad = routeFiles.filter(([, src]) =>
+      tags(src, "DataTable").some((tag) => /emptyTitle=\{[^}]*\b(q|narrowed|filter(s|ed|ing))\b/.test(tag)));
+    expect(bad.map(([p]) => p)).toEqual([]);
+    const words = Object.entries(en).filter(([k, v]) => /^No .* match(es)? (these|the (current )?)filters/.test(v) && k !== "");
+    expect(words).toEqual([]);
+  });
+
+  it("shows a day in a list only through the column's kind", () => {
+    const bad = routeFiles.flatMap(([p, src]) =>
+      [...src.matchAll(/render: \(\w+\) => (?:<span[^>]*>\{)?format(?:Date|DateTime|Timestamp|DayLabel)\(/g)]
+        .filter((m) => !src.slice(Math.max(0, m.index - 14), m.index).includes('kind: "date"'))
+        .map(() => p));
+    expect(bad).toEqual([]);
+  });
+
+  it("draws every search box with the kit SearchInput", () => {
+    expect(routeFiles.filter(([p, src]) => !isCounterPicker(p)
+      && p !== "../components/ui/SearchInput.tsx" && /type="search"/.test(src)).map(([p]) => p))
+      .toEqual([]);
+  });
+});
+
+// The third round (2027-01-01, owner: "make UI overall better,
+// consistent and robust"). UI-STANDARDS §3, §7b.
+describe("nothing too small, nothing stranded", () => {
+  const sheets = import.meta.glob(["../**/*.css"],
+    { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+  it("sets no text under 0.7rem", () => {
+    const small = (src: string) => [
+      ...src.matchAll(/font-?size:\s*["']?(\d*\.?\d+)(rem|px)/gi),
+    ].filter(([, n, unit]) => Number(n) > 0 && Number(n) < (unit === "rem" ? 0.7 : 11));
+    expect(Object.keys(sheets).length).toBeGreaterThan(50);
+    expect(Object.entries({ ...sheets, ...sources })
+      .flatMap(([p, src]) => small(src).map((m) => `${p}: ${m[0]}`))).toEqual([]);
+  });
+
+  it("gives buttons, fields and code our own fonts", () => {
+    expect(shellCss).toMatch(/:where\(button, input, select, textarea\) \{ font-family: inherit; \}/);
+    expect(shellCss).toMatch(/:where\(code, kbd, pre, samp\) \{ font-family: var\(--db-font-mono\); \}/);
+  });
+
+  it("keeps the trail on a page that loads or fails", () => {
+    // A day book keeps its own bar; these draw the trail in a part of theirs.
+    const own = /\/(EditDailyBook|Dashboard|SectionHub|Departments|ReturnChecks|ReturnCheckBatches|ReturnCheckParties|Transactions|TransactionItems)\.tsx$/;
+    const bare = Object.entries(sources)
+      .filter(([p]) => p.startsWith("../routes/") && !own.test(p))
+      .flatMap(([p, src]) => src.split("<PageShell").slice(1)
+        .map((rest) => rest.split("</PageShell>")[0])
+        .filter((page) => !/<PageCrumbs|\{(head|top)\}/.test(page))
+        .map(() => p));
+    expect(bare).toEqual([]);
+  });
+
+  it("leaves the space between a page's blocks to PageShell", () => {
+    expect(Object.entries(sources)
+      .filter(([p, src]) => /<Page(Shell|State)\b[^>]*\sgap=/.test(src)
+        && !/\/(EditDailyBook|StoreBookDay|PageState)\.tsx$/.test(p))
+      .map(([p]) => p)).toEqual([]);
+  });
+});
+
+describe("one set of speeds", () => {
+  // Owner, 2027-01-01: "the speed and everything also needs to be
+  // consistent across the board". UI-STANDARDS §5 "Motion".
+  const sheets = import.meta.glob(["../**/*.css"],
+    { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  // Drawings and examples with a pace of their own, not controls.
+  const scenes = /\/(StoreScene|DeskAuthChrome|DayExample)\.module\.css$/;
+  // What turns for as long as it takes, and marks that fade slowly.
+  const own = /infinite|ds-busy-words|db-left-here|\bring\b|0\.001ms/;
+
+  it("types no speed and no curve of its own", () => {
+    const bad = Object.entries(sheets).filter(([p]) => !scenes.test(p)).flatMap(([p, src]) => (
+      [...src.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[\s;{])((?:transition|animation)(?:-[a-z-]+)?:[^;}]*)/g)]
+        .map((m) => m[1])
+        .filter((rule) => !own.test(rule))
+        .filter((rule) => (
+          // A wait before it starts may be typed (the last time in a layer).
+          /cubic-bezier|\bease(-in|-out)?\b(?<!--ds-ease)/.test(rule)
+          || rule.split(",").some((layer) => /\d(ms|s)\b/.test(layer) && !layer.includes("var(--ds-dur-"))
+        ))
+        .map((rule) => `${p}: ${rule}`)
+    ));
+    expect(bad).toEqual([]);
+  });
+
+  it("opens every panel and menu by the kit's movement, so each one also closes", () => {
+    const contents = routeFiles.flatMap(([p, src]) => (
+      [...src.matchAll(/<(?:Popover|DropdownMenu)\.Content([\s\S]*?)>\n/g)].map((m) => [p, m[1]])
+    ));
+    expect(contents.length).toBeGreaterThan(5);
+    expect(contents.filter(([p, props]) => !p.endsWith("/AddMenu.tsx") && !props.includes("ds-popover"))
+      .map(([p]) => p)).toEqual([]);
+    const veils = routeFiles.filter(([, src]) => src.includes("ds-scrim"));
+    expect(veils.length).toBeGreaterThan(3);
+    expect(veils.filter(([, src]) => !src.includes("ref={leaves}")).map(([p]) => p)).toEqual([]);
   });
 });

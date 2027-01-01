@@ -11,10 +11,11 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   Alert, Button, Card, ConfirmDialog, DataTable, DateInput,
-  ErrorState, Field, FormActions, Input, KpiCard, KpiGrid, Loading,
+  ErrorState, Field, FormActions, Input, KpiCard, KpiGrid, 
   PageHeader, PageShell, SectionTitle, Textarea, useToast, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { ReturnCheckFormModal } from "../components/ReturnCheckFormModal";
 import { useAddPopup } from "../lib/useAddPopup";
 import { leftAt } from "../lib/places";
@@ -84,18 +85,20 @@ export default function ReturnCheckBatch() {
 
   if (detail.isError && !detail.data) {
     return (
-      <PageShell maxWidth="62rem">
-        <PageCrumbs current={t("returnCheck.batchTitle")} />
-        <PageHeader title={t("returnCheck.batchTitle")} />
+      <PageState
+        maxWidth="62rem" current={t("returnCheck.batchTitle")} title={t("returnCheck.batchTitle")}
+      >
         <ErrorState
           message={apiErrorMessage(detail.error, t("returnCheck.batchLoadFailed"))}
           onRetry={() => void detail.refetch()}
           busy={detail.isFetching}
         />
-      </PageShell>
+      </PageState>
     );
   }
-  if (!detail.data) return <PageShell maxWidth="62rem"><Loading /></PageShell>;
+  if (!detail.data) return <PageState
+    maxWidth="62rem" current={t("returnCheck.batchTitle")} title={t("returnCheck.batchTitle")}
+  />;
 
   const { batch, checks = [] } = detail.data;
   const name = batchName(batch, formatDate);
@@ -140,7 +143,7 @@ export default function ReturnCheckBatch() {
         subtitle={tn("returnCheck.batchCheckCount", batch.check_count, fmtNumber)}
         actions={(
           <Button
-            tone="primary" size="sm" perm="return_checks.create"
+            tone="primary" perm="return_checks.create"
             onClick={addCheck.show}
           >
             {t("returnCheck.addCheck")}

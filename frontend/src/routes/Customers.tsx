@@ -20,6 +20,7 @@ import {
 import styles from "./Customers.module.css";
 import { todayIso } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { navWord } from "../i18n/navWords";
 import { tNodes, tn, useT } from "../i18n";
 import { fmtNumber } from "../lib/formatters";
@@ -136,11 +137,9 @@ export default function Customers() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageCrumbs />
-        <PageHeader title={navWord("Customers")} />
+      <PageState title={navWord("Customers")}>
         <Empty>{t("customer.signIn")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -150,7 +149,6 @@ export default function Customers() {
         mergeMode ? (
           <Button
             tone="secondary"
-            size="sm"
             onClick={exitMergeMode}
             disabled={merging}
           >
@@ -159,7 +157,6 @@ export default function Customers() {
         ) : (
           <Button
             tone="secondary"
-            size="sm"
             onClick={() => setMergeMode(true)}
           >
             {t("customer.mergeDuplicates")}
@@ -169,7 +166,6 @@ export default function Customers() {
       {canExport && (
         <Button
           tone="secondary"
-          size="sm"
           busy={exporting}
           disabled={exporting}
           onClick={onExport}

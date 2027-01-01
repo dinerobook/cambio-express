@@ -151,7 +151,7 @@ export default function Employees() {
     },
     {
       key: "hired", header: t("employee.hired"), sortKey: "hired", sortFirst: "desc",
-      render: (r) => (r.payroll_enabled && r.hired_on ? formatDate(r.hired_on) : "—"),
+      kind: "date", render: (r) => (r.payroll_enabled && r.hired_on ? formatDate(r.hired_on) : "—"),
       csv: (r) => (r.payroll_enabled ? csvDate(r.hired_on) : ""),
     },
     {
@@ -178,6 +178,10 @@ export default function Employees() {
   const sorted = sortRows(data?.rows ?? [], SORT_KEYS, filters.sort?.key, filters.sort?.direction);
   const shown = pageOf(sorted, filters.page, filters.perPage);
 
+  const addButton = (
+    <Button perm="users.create" onClick={add.show}>{t("employee.add")}</Button>
+  );
+
   return (
     <PageShell>
       <PageCrumbs />
@@ -186,17 +190,12 @@ export default function Employees() {
         actions={(
           <>
             <Button
-              tone="secondary" size="sm" perm="users.create"
+              tone="secondary" perm="users.create"
               onClick={() => setInviting(true)}
             >
               {t("invite.button")}
             </Button>
-            <Button
-              tone="primary" size="sm" perm="users.create"
-              onClick={add.show}
-            >
-              {t("employee.add")}
-            </Button>
+            {addButton}
           </>
         )}
       />
@@ -217,6 +216,7 @@ export default function Employees() {
           onRetry={() => { void refetch(); }}
           emptyTitle={t("employee.emptyTitle")}
           emptyBody={t("employee.emptyBody")}
+          emptyCta={addButton}
           sort={filters.sort}
           page={{
             page: shown.page, totalPages: shown.totalPages, total: shown.total,

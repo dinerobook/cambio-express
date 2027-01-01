@@ -67,7 +67,7 @@ export function CloseMonthButton({ year, month, label }: {
 
   return (
     <>
-      <Button size="sm" tone="secondary" perm="month_close.update" onClick={() => setOpen(true)}>
+      <Button tone="secondary" perm="month_close.update" onClick={() => setOpen(true)}>
         {t("close.button")}
       </Button>
       <ConfirmDialog

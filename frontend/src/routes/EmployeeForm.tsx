@@ -25,7 +25,7 @@ import { accountTypeLabel } from "../lib/permissions";
 import {
   InfoTip,
   Alert, Button, Card, ConfirmDialog, ErrorState, Field,
-  FormActions, PageHeader, PageShell, PageSkeleton, PasswordInput,
+  FormActions, PageHeader, PageShell, PasswordInput,
   Pill, Section, Select, TabsBar, TabsButton, useToast,
 } from "../components/ui";
 import {
@@ -42,6 +42,7 @@ import {
 } from "./employeeFormTabs";
 import styles from "./EmployeeForm.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { useT } from "../i18n";
 
 // /app/employees/:id/edit — the person's own page in the unified
@@ -338,23 +339,21 @@ export default function EmployeeForm() {
     }
   }
 
+  const page = { maxWidth: "44rem", current: t("employee.editTitle"), title: t("employee.editTitle") };
+
   if (list.isLoading) {
     return (
-      <PageShell maxWidth="44rem">
-        <PageHeader title={t("employee.editTitle")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState {...page} />
     );
   }
   if (list.isError || (list.data && !existing)) {
     return (
-      <PageShell maxWidth="44rem">
-        <PageHeader title={t("employee.editTitle")} />
+      <PageState {...page}>
         <ErrorState
           message={t("employee.loadFailed")}
           onRetry={() => { void list.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 

@@ -125,7 +125,7 @@ describe("Batches list", () => {
   it("explains batches when there are none", () => {
     useReturnCheckBatches.mockReturnValue(ok({ rows: [], total: 0, page: 1, total_pages: 1 }));
     renderAt("/return-checks/batches", "/return-checks/batches", <ReturnCheckBatches />);
-    expect(screen.getByText("No batches yet.")).toBeInTheDocument();
+    expect(screen.getByText("No batches yet")).toBeInTheDocument();
     expect(screen.getByText(/add them together with New batch/)).toBeInTheDocument();
   });
 
@@ -267,7 +267,7 @@ describe("One batch", () => {
     useReturnCheckBatch.mockReturnValue(ok({ batch: { ...BATCH, check_count: 0 }, checks: [] }));
     deleteReturnCheckBatch.mockResolvedValue({ ok: true });
     page();
-    expect(screen.getByText("No checks in this batch.")).toBeInTheDocument();
+    expect(screen.getByText("No checks in this batch")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete batch" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Delete this batch?")).toBeInTheDocument();

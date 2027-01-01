@@ -90,7 +90,7 @@
 }
 
 .osReadoutLabel {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--db-text-muted);

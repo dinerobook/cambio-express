@@ -62,7 +62,7 @@ def test_custom_compare_csv_export_includes_period_columns(client,
     assert resp.status_code == 200, resp.get_data(as_text=True)
     body = resp.get_data(as_text=True)
     # Custom compare window appears as a CSV column header.
-    assert "May 01" in body and "May 31, 2025" in body
+    assert "May 1 " in body and "May 31, 2025" in body
 
 
 def _period_comparison_json(client, store_id, extra):
@@ -81,7 +81,7 @@ def test_custom_compare_json_uses_the_picked_window(client, test_store_id):
         "&compare_from=2025-05-01&compare_to=2025-05-31",
     )
     assert resp.status_code == 200, resp.get_data(as_text=True)
-    assert resp.get_json()["totals"]["prior_label"] == "May 01 – May 31, 2025"
+    assert resp.get_json()["totals"]["prior_label"] == "May 1 – May 31, 2025"
 
 
 def test_malformed_compare_date_falls_back_instead_of_500(

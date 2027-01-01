@@ -35,6 +35,7 @@ import { csvDate, formatDate } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
 import styles from "./BankTransactions.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { AnswerCell, ExpectedTable, LastTimeForAll, NextStep, RowPanel } from "../components/ReconcileParts";
 import { answerCsv, reasonText } from "../lib/reconcile";
 import { DismissBeforeDialog, DismissTicked, PossibleDoublesDialog, PossibleDoublesNotice } from "./BankMatching";
@@ -136,10 +137,9 @@ export default function BankTransactions() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Reconcile")} />
+      <PageState title={navWord("Reconcile")}>
         <Empty>{t("bankTxn.signInAdmin")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -184,7 +184,7 @@ export default function BankTransactions() {
         tip={t("reconcile.subtitle")}
         actions={
           <RowActions
-            label={t("reconcile.more")}
+            size="md" label={t("reconcile.more")}
             actions={[
               {
                 label: busy === "sync" ? t("bankTxn.syncing") : t("bankTxn.sync"),
@@ -395,7 +395,7 @@ function TxnTable({
       ...tickColumn,
       {
         key: "posted", header: t("bankTxn.posted"), sortKey: "posted", sortFirst: "desc",
-        render: (r) => <span className={styles.dateCell}>{formatDate(r.posted_at)}</span>,
+        kind: "date", render: (r) => formatDate(r.posted_at),
         csv: (r) => csvDate(r.posted_at),
       },
       {

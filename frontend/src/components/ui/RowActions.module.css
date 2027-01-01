@@ -32,7 +32,13 @@
   background: transparent;
   color: var(--db-text-muted);
   cursor: pointer;
-  transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+  transition: color var(--ds-dur-fast) var(--ds-ease), background var(--ds-dur-fast) var(--ds-ease), border-color var(--ds-dur-fast) var(--ds-ease);
+}
+
+/* As tall as the default button beside it. */
+.moreTriggerMd {
+  width: 2.5rem;
+  height: 2.5rem;
 }
 
 .moreTrigger:hover,
@@ -110,7 +116,6 @@
   align-items: flex-end;
   justify-content: center;
   z-index: 100;
-  animation: db-sheet-fade-in 140ms ease-out;
 }
 
 .sheetCard {
@@ -123,7 +128,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  animation: db-sheet-up 180ms ease-out;
 }
 
 .sheetGrip {
@@ -148,11 +152,12 @@
   border: 0;
   padding: 0.85rem 1rem;
   border-radius: 0.75rem;
+  font-family: inherit;
   font-size: 1rem;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: transform 120ms ease, opacity 120ms ease;
+  transition: transform var(--ds-dur-fast) var(--ds-ease), opacity var(--ds-dur-fast) var(--ds-ease);
   background: var(--db-fill-neutral);
   color: var(--db-text);
 }
@@ -188,14 +193,4 @@
 .sheetTone_danger {
   background: var(--db-tone-error-bg);
   color:      var(--db-tone-error-fg);
-}
-
-@keyframes db-sheet-up {
-  from { transform: translateY(100%); }
-  to   { transform: translateY(0); }
-}
-
-@keyframes db-sheet-fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
 }

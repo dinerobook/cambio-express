@@ -26,11 +26,12 @@ import {
   type PillTone,
 } from "../components/ui";
 import styles from "./Monthly.module.css";
-import { monthName, shiftMonth, storeNow } from "../lib/datetime";
+import { formatMonthYear, monthName, shiftMonth, storeNow } from "../lib/datetime";
 import {
   monthRange, rangeLabel, wholeMonth, type IsoRange,
 } from "../lib/dateRanges";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { t, tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -152,10 +153,9 @@ export default function Monthly() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell gap="1rem">
-        <PageHeader title={navWord("Monthly P&L")} />
+      <PageState title={navWord("Monthly P&L")}>
         <Empty>{t("pl.signInView")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -164,13 +164,13 @@ export default function Monthly() {
   const shown: IsoRange | null = range ?? (year && month ? monthRange(year, month) : null);
 
   return (
-    <PageShell gap="1rem">
+    <PageShell>
 
       <PageCrumbs />
 
       <PageHeader
         title={navWord("Monthly P&L")}
-        subtitle={<span className="ds-mono">{monthLabel}</span>}
+        subtitle={range || !year || !month ? monthLabel : formatMonthYear(year, month)}
         actions={(
           <div className={styles.actions}>
             {year && month && shown && (
@@ -185,7 +185,7 @@ export default function Monthly() {
             {range && (
               <DateRangePicker value={range} onChange={pickRange} aria-label={t("pl.period")} />
             )}
-            <ButtonLink to="/account/categories" tone="secondary" size="sm">
+            <ButtonLink to="/account/categories" tone="secondary">
               {t("pl.categoriesButton")}
             </ButtonLink>
             {year && month && detail.data?.can_close && !closed && (
@@ -195,7 +195,6 @@ export default function Monthly() {
               <ButtonLink
                 to={`/monthly/edit?year=${year}&month=${month}`}
                 tone="primary"
-                size="sm"
               >
                 {t("common.edit")}
               </ButtonLink>

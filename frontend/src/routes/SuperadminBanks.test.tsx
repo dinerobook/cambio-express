@@ -63,7 +63,7 @@ describe("SuperadminBanks", () => {
   it("adds a bank with its accounts, transfer words and rules", async () => {
     const calls = mockFetch(routes());
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Add a bank" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add bank" }));
     const d = await screen.findByRole("dialog");
     await userEvent.type(within(d).getByLabelText(/^Bank/), "Lone Star CU");
     await userEvent.type(within(d).getByLabelText(/^Moves between/), "LS XFER");
@@ -131,7 +131,7 @@ describe("SuperadminBanks", () => {
     mockFetch(routes([{ ...NIZARI, edited: true }, LONE]));
     open();
     const row = (await screen.findByText("Lone Star CU")).closest("tr")!;
-    expect(screen.queryByRole("button", { name: "Add a bank" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add bank" })).toBeNull();
     expect(within(row).queryByRole("button")).toBeNull();
   });
 

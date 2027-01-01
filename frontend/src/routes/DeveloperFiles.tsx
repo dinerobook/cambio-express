@@ -65,11 +65,11 @@ const columns = (): DataColumn<DevFileRow>[] => [
   { key: "type", header: t("dev.colType"), render: (r) => devFileTypeLabel(r) },
   {
     key: "day", header: t("dev.colDay"), sortKey: "business_date", sortFirst: "desc",
-    render: (r) => (r.business_date ? formatDate(r.business_date) : "—"),
+    kind: "date", render: (r) => (r.business_date ? formatDate(r.business_date) : "—"),
   },
   {
     key: "received", header: t("dev.colReceived"), sortKey: "received", sortFirst: "desc",
-    render: (r) => formatTimestamp(r.received_at),
+    kind: "date", render: (r) => formatTimestamp(r.received_at),
   },
   {
     key: "status", header: t("dev.colStatus"),
@@ -197,8 +197,8 @@ export default function DeveloperFiles() {
             isError={list.isError} error={list.error}
             onRetry={() => { void list.refetch(); }}
             errorMessage={t("dev.loadFailed")}
-            emptyTitle={data?.summary.files === 0 ? t("dev.none") : t("dev.empty")}
-            emptyBody={data?.summary.files === 0 ? t("dev.noneBody") : t("dev.emptyBody")}
+            emptyTitle={t("dev.none")}
+            emptyBody={t("dev.noneBody")}
             page={data && {
               page: data.page, totalPages: data.total_pages, total: data.total,
               onPage: filters.setPage,

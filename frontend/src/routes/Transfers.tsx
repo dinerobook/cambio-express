@@ -20,6 +20,7 @@ import {
   SERVICES, STATUSES, isPayout, serviceLabel, statusLabel,
 } from "../lib/transferKinds";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { navWord } from "../i18n/navWords";
 import { t, tn, useT, type Translate } from "../i18n";
 
@@ -91,11 +92,9 @@ export default function Transfers() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageCrumbs />
-        <PageHeader title={navWord("Transfers")} />
+      <PageState title={navWord("Transfers")}>
         <Empty>{t("transfer.listSignIn")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -118,7 +117,7 @@ export default function Transfers() {
                   : t("transfer.liveSynced", { time: formatSyncTime(dataUpdatedAt) })}
               </Pill>
             )}
-            <ButtonLink to="/transfers/new" tone="primary" size="sm">
+            <ButtonLink to="/transfers/new" tone="primary">
               {t("transfer.newButton")}
             </ButtonLink>
           </div>
@@ -152,7 +151,7 @@ export default function Transfers() {
           rowKey={(r) => r.id}
           onRowClick={(r) => navigate(`/transfers/${r.id}`)}
           rowLabel={(r) => t("transfer.openFrom", { name: r.sender_name })}
-          emptyTitle={t("transfer.noMatches")}
+          emptyTitle={t("dash.noTransfers")}
           isLoading={isLoading}
           isError={isError}
           error={error}
@@ -182,7 +181,7 @@ export default function Transfers() {
 function transferColumns(t: Translate): DataColumn<TransferRow>[] {
   return [
   { key: "date", header: t("transfer.date"), sortKey: "date", sortFirst: "desc",
-    render: (r) => <span className={styles.monoMuted}>{formatDate(r.send_date)}</span>,
+    kind: "date", render: (r) => formatDate(r.send_date),
     csv: (r) => csvDate(r.send_date) },
   { key: "company", header: t("transfer.company"), sortKey: "company", render: (r) => r.company,
     csv: (r) => r.company },

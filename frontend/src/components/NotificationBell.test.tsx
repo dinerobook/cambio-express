@@ -278,3 +278,25 @@ describe("<NotificationBell> — Spanish", () => {
     expect(englishLeftovers(btn, ["bell.", "shell.notifications"])).toEqual([]);
   });
 });
+
+describe("<NotificationBell> — ringing", () => {
+  it("rings when something new arrives, not for what was there, nor when one goes", async () => {
+    let items = [BANK];
+    mockFetch({ [BELL]: () => ({ body: answer(items) }) });
+    show();
+    // Opening the panel asks again.
+    const again = async () => { await userEvent.click(btn); await userEvent.keyboard("{Escape}"); };
+    const btn = await bell();
+    const glyph = () => btn.querySelector("svg")!;
+    await waitFor(() => expect(within(btn).getByTestId("count-badge")).toHaveTextContent("1"));
+    expect(glyph().getAttribute("class")).toBeNull();
+    items = [BANK, CHECKS];
+    await again();
+    await waitFor(() => expect(glyph().getAttribute("class")).toMatch(/ring/));
+    const rang = glyph();
+    items = [CHECKS];
+    await again();
+    await waitFor(() => expect(within(btn).getByTestId("count-badge")).toHaveTextContent("1"));
+    expect(glyph()).toBe(rang);
+  });
+});

@@ -11,6 +11,7 @@ import { Card, Empty, PageHeader, PageShell } from "../components/ui";
 import { AuditTable, type AuditTableRow } from "../components/AuditTable";
 import { auditActionsMatching } from "../components/auditFilters";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { fmtNumber } from "../lib/formatters";
 import { getLanguage, tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -44,10 +45,9 @@ export default function SuperadminAuditLog() {
 
   if (!canDo("sa_audit_log.read")) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Audit log")} />
+      <PageState title={navWord("Audit log")}>
         <Empty>{t("sa.scopeRequired")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 

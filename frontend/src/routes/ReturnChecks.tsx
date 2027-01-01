@@ -9,12 +9,12 @@ import { getCurrentIdentity } from "../lib/auth";
 import { csvDate, formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  Card, DataTable, Empty, PageHeader, PageShell, type CsvColumn,
+  Card, DataTable, Empty, PageShell, type CsvColumn,
   type DataColumn,
 } from "../components/ui";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./ReturnChecks.module.css";
-import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { ReturnChecksHeader } from "../components/ReturnChecksHeader";
 import { ReturnCheckStatusPill } from "../components/ReturnCheckStatusPill";
 import { tn, useT, type MessageKey, type Translate } from "../i18n";
@@ -38,7 +38,7 @@ function returnCheckColumns(t: Translate): DataColumn<ReturnCheckRow>[] {
   return [
   {
     key: "bounced", header: t("returnCheck.bounced"), sortKey: "bounced", sortFirst: "desc",
-    render: (r) => <span className={styles.monoMuted}>{formatDate(r.bounced_on)}</span>,
+    kind: "date", render: (r) => formatDate(r.bounced_on),
     csv: (r) => csvDate(r.bounced_on),
   },
   { key: "customer", header: t("transfer.customer"), sortKey: "customer", render: (r) => r.customer_name,
@@ -109,11 +109,9 @@ export default function ReturnChecks() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageCrumbs />
-        <PageHeader title={t("returnCheck.listTitle")} />
+      <PageState title={t("returnCheck.listTitle")}>
         <Empty>{t("returnCheck.listSignIn")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -162,11 +160,7 @@ export default function ReturnChecks() {
           rowLabel={(r) => t("returnCheck.openFrom", { name: r.customer_name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={q || party
-            ? t("returnCheck.noMatches")
-            : status
-              ? t("returnCheck.emptyWithStatus", { status: returnCheckStatusLabel(status).toLowerCase() })
-              : t("returnCheck.empty")}
+          emptyTitle={t(party ? "table.noMatch" : "returnCheck.empty")}
           sort={filters.sort}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,

@@ -103,7 +103,7 @@ export function DateRangePicker({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          className={`${styles.popover} db-calendar`} side="bottom" align="end"
+          className={`${styles.popover} ds-popover db-calendar`} side="bottom" align="end"
           sideOffset={4} collisionPadding={8}
           aria-label={t("range.dialog")}
         >

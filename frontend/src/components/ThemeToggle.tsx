@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { updateProfile } from "../api/account";
-import { applyTheme, getCurrentTheme, type Theme } from "../lib/theme";
+import { updateProfile, type ProfileResponse } from "../api/account";
+import { applyTheme, useTheme, type Theme } from "../lib/theme";
 import { useT } from "../i18n";
 import styles from "./ThemeToggle.module.css";
 
@@ -18,13 +18,17 @@ import styles from "./ThemeToggle.module.css";
 // a network blip shouldn't make the click feel laggy.
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(getCurrentTheme);
+  const theme = useTheme();
+  const queryClient = useQueryClient();
   const t = useT();
 
   function onToggle() {
     const next: Theme = theme === "dark" ? "light" : "dark";
-    setTheme(next);
     applyTheme(next);
+    // Settings → Profile shows the same choice: without this it kept
+    // the old one, and its Save put the old theme back.
+    queryClient.setQueryData<ProfileResponse>(["account", "profile"],
+      (was) => was && { ...was, theme_preference: next });
     // Fire-and-forget. If it fails the local + DOM state still
     // reflect the click; we'd surface a real error only on the
     // /settings/profile page where the dropdown shows the value.
@@ -44,8 +48,10 @@ export default function ThemeToggle() {
       aria-label={label}
       title={label}
       className={styles.button}
+      data-shows={theme === "dark" ? "sun" : "moon"}
     >
-      {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+      <SunIcon />
+      <MoonIcon />
     </button>
   );
 }

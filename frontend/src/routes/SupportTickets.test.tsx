@@ -128,7 +128,7 @@ describe("SupportTickets", () => {
     renderPage("/account/tickets?q=fee&status=open");
     expect(useMyTickets).toHaveBeenLastCalledWith({ page: 1, perPage: 50, q: "fee", status: "open" });
     expect(screen.getByRole("searchbox", { name: "Search tickets" })).toHaveValue("fee");
-    expect(screen.getByText("No tickets match the search.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing matches")).toBeInTheDocument();
   });
 
   it("shows an empty state when the store has no tickets", () => {

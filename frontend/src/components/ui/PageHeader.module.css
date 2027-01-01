@@ -1,0 +1,20 @@
+/* PageHeader's buttons: on the title's row, at its right edge. */
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+/* A phone: under the title, from the same left edge on every page,
+   whether they fill one row or two. */
+@media (max-width: 48rem) {
+  .actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+}

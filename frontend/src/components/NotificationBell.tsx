@@ -12,7 +12,7 @@ import { getCurrentIdentity } from "../lib/auth";
 import { BELL_ITEMS, type BellIcon } from "../lib/bellItems";
 import { inDesktopApp } from "../lib/scanner";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { AppLink, Button, CountBadge, CrossIcon, useToast } from "./ui";
+import { AppLink, Button, CountBadge, CrossIcon, PressCatcher, useToast } from "./ui";
 import { workspaceForPath } from "./navConfig";
 import styles from "./NotificationBell.module.css";
 
@@ -75,6 +75,8 @@ export function NotificationBell() {
     void qc.invalidateQueries({ queryKey: BELL_QUERY_KEY });
   }, [location.pathname, qc]);
 
+  const ringing = useRings(data && (data.items ?? []).length);
+
   if (!enabled) return null;
 
   const storeDay = data?.store_day ?? "";
@@ -132,10 +134,11 @@ export function NotificationBell() {
           title={t("shell.notifications")}
           data-testid="notification-bell"
         >
-          <BellGlyph />
+          <BellGlyph key={ringing} rings={ringing > 0} />
           <CountBadge count={count} max={9} />
         </button>
       </Popover.Trigger>
+      {open && <PressCatcher />}
       <Popover.Portal>
         <Popover.Content
           className={`${styles.panel} ds-popover`}
@@ -224,9 +227,22 @@ export function NotificationBell() {
   );
 }
 
-function BellGlyph() {
+/** How many times something new arrived since the page opened. What is
+ *  already there on the first answer, or after a store switch, is not
+ *  news. */
+function useRings(count: number | undefined): number {
+  const [seen, setSeen] = useState(count);
+  const [rings, setRings] = useState(0);
+  if (seen !== count) {
+    setSeen(count);
+    if (seen !== undefined && count !== undefined && count > seen) setRings(rings + 1);
+  }
+  return rings;
+}
+
+function BellGlyph({ rings }: { rings: boolean }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+    <svg className={rings ? styles.ring : undefined} width="18" height="18" viewBox="0 0 24 24" fill="none"
       stroke="currentColor" strokeWidth="2" strokeLinecap="round"
       strokeLinejoin="round" aria-hidden="true">
       <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />

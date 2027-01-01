@@ -107,7 +107,7 @@ export default function SuperadminMaintenance() {
   }
 
   return (
-    <PageShell maxWidth="48rem" gap="1.25rem">
+    <PageShell maxWidth="48rem">
       <PageCrumbs />
 
       <PageHeader

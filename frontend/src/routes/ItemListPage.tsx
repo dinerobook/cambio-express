@@ -22,6 +22,7 @@ import { AddItemModal } from "../components/AddItemModal";
 import { ItemListModal } from "../components/ItemLists";
 import { ItemPicker } from "../components/ItemPicker";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { ScanBox, ScanNotice } from "../components/ScanBox";
 import {
   Button, Card, DataTable, ErrorState, PageHeader, PageShell,
@@ -60,14 +61,13 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
   // One made a moment ago is not in the list the tab had read.
   if (list.isFetching) return <PageSkeleton />;
   return (
-    <PageShell>
-      <PageCrumbs via={trail} />
+    <PageState via={trail} title={t(words.tab)}>
       <ErrorState
         message={list.isError
           ? apiErrorMessage(list.error, t(words.loadFailed)) : t(words.gone)}
         onRetry={() => { void list.refetch(); }}
       />
-    </PageShell>
+    </PageState>
   );
 }
 
@@ -285,8 +285,8 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
           error={items.error}
           errorMessage={t("pb.loadFailed")}
           onRetry={() => { void items.refetch(); }}
-          emptyTitle={t(filters.params.q ? "pb.noMatch" : "itemList.empty")}
-          emptyBody={canManage && !filters.params.q
+          emptyTitle={t("itemList.empty")}
+          emptyBody={canManage
             ? t("itemList.emptyBody") : undefined}
           sort={filters.sort}
           page={data && {

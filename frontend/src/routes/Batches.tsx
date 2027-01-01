@@ -5,6 +5,7 @@ import { hasPermission } from "../lib/permissions";
 import { ButtonLink, Card, Empty, PageHeader, PageShell } from "../components/ui";
 import { BatchesTable } from "../components/BatchesTable";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { navWord } from "../i18n/navWords";
 import { useT } from "../i18n";
 
@@ -19,10 +20,9 @@ export default function Batches() {
   }
   if (getCurrentIdentity()?.store_id == null) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("ACH batches")} />
+      <PageState title={navWord("ACH batches")}>
         <Empty>{t("batch.listSignIn")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
   return (
@@ -31,7 +31,7 @@ export default function Batches() {
       <PageHeader
         title={navWord("ACH batches")}
         actions={(
-          <ButtonLink to="/batches/new" tone="primary" size="sm">
+          <ButtonLink to="/batches/new" tone="primary">
             {t("batch.newButton")}
           </ButtonLink>
         )}

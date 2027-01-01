@@ -8,8 +8,8 @@ import { BadCheckModal } from "../components/BadCheck";
 import { DeskNoStore, DeskPage, DeskPane } from "../components/DeskPage";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
-  Card, DataTable, Field, Input, KpiCard, KpiGrid, PageHeader, Pill,
-  TabsBar, TabsButton, type DataColumn,
+  Card, DataTable, KpiCard, KpiGrid, PageHeader, Pill, TabsBar, TabsButton,
+  type DataColumn,
 } from "../components/ui";
 import { navWord } from "../i18n/navWords";
 import { tn, useT, type MessageKey, type Translate } from "../i18n";
@@ -38,7 +38,7 @@ function columns(t: Translate): DataColumn<BadCheckRow>[] {
   return [
     {
       key: "returned", header: t("checkCashing.colReturned"),
-      render: (r) => <span className={styles.day}>{formatDate(r.returned_on)}</span>,
+      kind: "date", render: (r) => formatDate(r.returned_on),
       csv: (r) => csvDate(r.returned_on),
     },
     {
@@ -122,17 +122,6 @@ export default function BadChecks() {
         />
       </KpiGrid>
 
-      <Card className={styles.search}>
-        <Field label={t("checkCashing.search")}>
-          <Input
-            type="search"
-            value={filters.draft.q ?? filters.params.q}
-            onChange={(e) => filters.debounced("q", e.target.value)}
-            placeholder={t("checkCashing.badSearchPlaceholder")}
-          />
-        </Field>
-      </Card>
-
       <TabsBar>
         {VIEWS.map((v) => (
           <TabsButton
@@ -151,6 +140,7 @@ export default function BadChecks() {
             columns={columns(t)}
             rows={data?.rows}
             rowKey={(r) => r.id}
+            controls={filters} search={t("checkCashing.badSearchPlaceholder")}
             onRowClick={(r) => setOpen(r.id)}
             rowLabel={(r) => t("checkCashing.openBadCheck", { name: r.customer_name })}
             isLoading={isLoading} isError={isError} error={error}

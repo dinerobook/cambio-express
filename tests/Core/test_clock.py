@@ -91,3 +91,9 @@ def test_local_to_utc_leaves_the_time_alone_without_a_zone(tz):
 
 def test_local_to_utc_passes_none_through():
     assert clock.local_to_utc(None, "America/Chicago") is None
+
+
+def test_day_label_writes_a_day_as_the_pages_do():
+    assert clock.day_label(date(2027, 1, 1)) == "Jan 1, 2027"
+    assert clock.day_label(date(2027, 1, 1), year=False) == "Jan 1"
+    assert clock.day_label(datetime(2026, 12, 31, 23, 5)) == "Dec 31, 2026"

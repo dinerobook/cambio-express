@@ -132,7 +132,7 @@ describe("SuperadminAuditLog", () => {
   it("shows the empty state", async () => {
     mockFetch({ "GET /api/v2/superadmin/audit-log": { body: { ...LOG, rows: [], total: 0 } } });
     renderRoute(<SuperadminAuditLog />);
-    expect(await screen.findByText("No audit entries match.")).toBeInTheDocument();
+    expect(await screen.findByText("No activity yet")).toBeInTheDocument();
   });
 
   it("offers a retry on a failed load", async () => {

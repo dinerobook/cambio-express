@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import {
-  Accordion, ButtonLink, Input, PageHeader, Pill, EmptyState, ErrorState, Loading, PageShell,
+  Accordion, ButtonLink, EmptyState, ErrorState, Loading, PageHeader,
+  PageShell, Pill, SearchInput,
 } from "./ui";
 import { PageCrumbs } from "./PageCrumbs";
 import { ApiError, apiErrorMessage } from "../lib/api";
@@ -80,13 +81,9 @@ export default function ReportCenter({
         title={title}
         actions={(
           <div className={styles.searchBox}>
-            <Input
-              type="search"
-              placeholder={t("reports.search")}
-              autoComplete="off"
-              aria-label={t("reports.searchAria")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+            <SearchInput
+              placeholder={t("reports.search")} label={t("reports.searchAria")}
+              value={query} onChange={setQuery}
             />
           </div>
         )}

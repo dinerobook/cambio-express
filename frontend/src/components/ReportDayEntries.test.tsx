@@ -104,7 +104,7 @@ describe("Check deposits: a day opens to its entries", () => {
   it("has no day to open in an empty period", async () => {
     serve([], { count: 0, amount: 0, avg_per_day: 0 });
     renderRoute(<CheckDeposits />, { path: "/reports/x" });
-    expect(await screen.findByText("No data in this period.")).toBeInTheDocument();
+    expect(await screen.findByText("No data in this period")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Show the entries/ })).not.toBeInTheDocument();
   });
 

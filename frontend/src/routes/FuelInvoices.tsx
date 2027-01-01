@@ -37,7 +37,7 @@ function columns(
   return [
     {
       key: "date", header: t("fuel.inv.date"),
-      render: (r) => <span className="ds-mono">{formatDate(r.invoice_date)}</span>,
+      kind: "date", render: (r) => formatDate(r.invoice_date),
       csv: (r) => csvDate(r.invoice_date),
     },
     { key: "payee", header: t("fuel.inv.payee"), render: (r) => r.payee || "—", csv: (r) => r.payee },
@@ -170,9 +170,9 @@ export default function FuelInvoices() {
           })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={filters.params.q ? t("fuel.inv.noMatches") : t("fuel.inv.empty")}
-          emptyBody={filters.params.q ? undefined : t("fuel.inv.emptyBody")}
-          emptyCta={!filters.params.q && add}
+          emptyTitle={t("fuel.inv.empty")}
+          emptyBody={t("fuel.inv.emptyBody")}
+          emptyCta={add}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
             onPage: filters.setPage,

@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthChrome } from "../components/AuthChrome";
 import { LoginShowcase } from "../components/LoginShowcase";
-import { Alert, Button, Checkbox, Field, Input, PasswordInput, Pill } from "../components/ui";
+import {
+  Alert, Button, Checkbox, Field, Input, PasswordInput, Pill, SearchInput,
+} from "../components/ui";
 import { api, apiErrorMessage } from "../lib/api";
 import { persistLoginResponse } from "../lib/auth";
 import { afterMemberLogin } from "../api/switchStore";
@@ -323,12 +325,9 @@ function StorePicker({
 
       {/* A few are found at a glance (owner, 2026-12-27). */}
       {choices.length > FEW_STORES && (
-        <Input
-          type="search" autoFocus
-          aria-label={t("login.searchStores")}
-          placeholder={t("login.searchStores")}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
+        <SearchInput
+          autoFocus label={t("login.searchStores")} placeholder={t("login.searchStores")}
+          value={q} onChange={setQ}
         />
       )}
 

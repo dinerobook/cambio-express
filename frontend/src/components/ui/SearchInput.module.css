@@ -1,0 +1,24 @@
+/* The search box with its magnifier (SearchInput.tsx). */
+
+.root {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.root svg {
+  position: absolute;
+  left: 0.8rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  fill: none;
+  stroke: var(--db-text-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.root input {
+  padding-left: 2.35rem;
+}

@@ -49,7 +49,7 @@ const columns = (): DataColumn<DevBoInBoxRow>[] => [
   },
   {
     key: "received", header: t("dev.colReceived"), sortKey: "received", sortFirst: "desc",
-    render: (r) => formatTimestamp(r.received_at),
+    kind: "date", render: (r) => formatTimestamp(r.received_at),
   },
 ];
 
@@ -127,8 +127,8 @@ export default function DeveloperBoInBox() {
             isError={list.isError} error={list.error}
             onRetry={() => { void list.refetch(); }}
             errorMessage={t("dev.loadFailed")}
-            emptyTitle={data?.summary.files === 0 ? t("dev.in.none") : t("dev.empty")}
-            emptyBody={data?.summary.files === 0 ? t("dev.in.noneBody") : t("dev.in.emptyBody")}
+            emptyTitle={t("dev.in.none")}
+            emptyBody={t("dev.in.noneBody")}
             page={data && {
               page: data.page, totalPages: data.total_pages, total: data.total,
               onPage: filters.setPage,

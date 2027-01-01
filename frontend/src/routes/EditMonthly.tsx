@@ -17,9 +17,9 @@ import {
 } from "../api/monthly";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
-import {
+import { Empty, EmptyState, ButtonLink,
   Alert, AppLink, Button, Card, ErrorState, FormActions,
-  Loading, MoneyInput, PageHeader, PageShell, Textarea, useToast, SectionTitle,
+  MoneyInput, PageHeader, PageShell, Textarea, useToast, SectionTitle,
 } from "../components/ui";
 import { RegisterFigure } from "../components/RegisterFigure";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -27,6 +27,7 @@ import styles from "./EditMonthly.module.css";
 import { monthName } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { t, tNodes, useT } from "../i18n";
 
 // Edit page for the monthly P&L at /app/monthly/edit?year=Y&month=M.
@@ -151,54 +152,53 @@ export default function EditMonthly() {
     }
   }
 
+  const page = { current: t("common.edit"), title: t("pl.editTitle") };
+
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageHeader title={t("pl.editTitle")} />
-        <p>{t("pl.signInEdit")}</p>
-      </PageShell>
+      <PageState {...page}>
+        <Empty>{t("pl.signInEdit")}</Empty>
+      </PageState>
     );
   }
 
   if (!Number.isFinite(year) || !Number.isFinite(month)) {
     return (
-      <PageShell>
-        <PageHeader title={t("pl.editTitle")} />
-        <p>{t("pl.missingMonth")}</p>
-      </PageShell>
+      <PageState {...page}>
+        <EmptyState
+          title={t("pl.missingMonth")}
+          cta={<ButtonLink to="/monthly">{t("pl.openMonth")}</ButtonLink>}
+        />
+      </PageState>
     );
   }
 
   if (detail.isError && detail.data === undefined) {
     return (
-      <PageShell>
-        <PageHeader title={t("pl.editTitle")} />
+      <PageState {...page}>
         <ErrorState
           message={t("pl.loadMonthFailed")}
           onRetry={() => void detail.refetch()}
           busy={detail.isFetching}
         />
-      </PageShell>
+      </PageState>
     );
   }
 
   if (detail.isLoading || detail.data === undefined || cats.isLoading) {
     return (
-      <PageShell>
-        <Loading />
-      </PageShell>
+      <PageState {...page} />
     );
   }
 
   if (detail.data.close) {
     return (
-      <PageShell>
-        <PageHeader title={t("pl.editTitle")} />
+      <PageState {...page}>
         <Alert tone="info">
           {t("close.noEdit")}{" "}
           <AppLink to={`/monthly?year=${year}&month=${month}`}>{t("plTx.back")}</AppLink>
         </Alert>
-      </PageShell>
+      </PageState>
     );
   }
 
