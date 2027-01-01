@@ -9,7 +9,7 @@ import { useT } from "../i18n";
 import { STORE_HOME } from "../lib/home";
 import { apiErrorMessage } from "../lib/api";
 import {
-  Alert, Button, EmptyState, ErrorState, Input, Loading, Modal, Pill,
+  Alert, Button, EmptyState, ErrorState, Loading, Modal, Pill, SearchInput,
   useToast,
 } from "./ui";
 import styles from "./SwitchStoreModal.module.css";
@@ -83,12 +83,7 @@ function SwitchStoreBody({ onClose }: { onClose: () => void }) {
   return (
     <div className={styles.body}>
       {error && <Alert tone="error">{error}</Alert>}
-      <Input
-        type="search"
-        placeholder={t("switchStore.search")}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
+      <SearchInput placeholder={t("switchStore.search")} value={q} onChange={setQ} />
       <div className={styles.tabsRow}>
         <Button
           size="sm"

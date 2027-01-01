@@ -1,5 +1,5 @@
 import { useT } from "../i18n";
-import { OPEN_COMMAND_PALETTE } from "./CommandPalette";
+import { OPEN_COMMAND_PALETTE, type PaletteOrigin } from "./CommandPalette";
 import styles from "./SearchButton.module.css";
 
 /** The key caps, printed as on the keyboard in every language. */
@@ -27,7 +27,13 @@ export function SearchButton() {
       className={styles.search}
       aria-label={t("shell.searchPages")}
       aria-keyshortcuts={mac ? MAC_SHORTCUT : PC_SHORTCUT}
-      onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE))}
+      onClick={(e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        const detail: PaletteOrigin = {
+          left: box.left, right: window.innerWidth - box.right, height: box.height,
+        };
+        window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE, { detail }));
+      }}
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="2" strokeLinecap="round"

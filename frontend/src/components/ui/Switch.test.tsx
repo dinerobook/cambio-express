@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { Switch } from "./Switch";
+import uiCss from "./ui.css?raw";
 
 describe("<Switch>", () => {
   it("renders with role='switch'", () => {
@@ -46,13 +47,23 @@ describe("<Switch>", () => {
     expect(screen.getByRole("switch")).toBeInTheDocument();
   });
 
+  it("moves by itself when it is uncontrolled", async () => {
+    // It was painted from `defaultChecked`, so the click counted and
+    // the thumb stayed where it was.
+    render(<Switch defaultChecked>Uncontrolled</Switch>);
+    const input = screen.getByRole("switch");
+    await userEvent.click(input);
+    expect(input).not.toBeChecked();
+    expect(input.nextElementSibling).toHaveClass("ds-switch__thumb");
+    expect(uiCss).toMatch(/> input:checked \+ \.ds-switch__thumb/);
+  });
+
   it("draws the off track's edge so it shows on a white card", () => {
     // Light theme: the off track was the card's own white, so only
     // the dark thumb showed, as a black dot.
-    const { rerender } = render(<Switch checked={false} onChange={() => {}}>Base charge</Switch>);
-    const track = screen.getByRole("switch").parentElement!;
-    expect(track.style.boxShadow).toContain("var(--db-border-strong)");
-    rerender(<Switch checked onChange={() => {}}>Base charge</Switch>);
-    expect(track.style.boxShadow).toBe("none");
+    render(<Switch checked={false} onChange={() => {}}>Base charge</Switch>);
+    expect(screen.getByRole("switch").parentElement).toHaveClass("ds-switch__track");
+    const track = uiCss.slice(uiCss.indexOf("\n.ds-switch__track {")).split("}")[0];
+    expect(track).toContain("inset 0 0 0 1px var(--db-border-strong)");
   });
 });

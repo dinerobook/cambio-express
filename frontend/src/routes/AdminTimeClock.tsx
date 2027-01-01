@@ -120,7 +120,7 @@ export default function AdminTimeClock() {
         title={navWord("Payroll")}
         tip={t("payroll.subtitle")}
         actions={(
-          <Button size="sm" onClick={() => setModal({ kind: "create" })}>
+          <Button onClick={() => setModal({ kind: "create" })}>
             {t("payroll.newEntry")}
           </Button>
         )}
@@ -258,7 +258,7 @@ function entryColumns({
   return [
     {
       key: "in", header: t("payroll.timeIn"),
-      render: (r) => <span className={styles.mono}>{formatTimestamp(r.clock_in_at)}</span>,
+      kind: "date", render: (r) => formatTimestamp(r.clock_in_at),
     },
     {
       key: "out", header: t("payroll.timeOut"),
@@ -440,17 +440,15 @@ function LateThresholdSetting({ current }: { current: number }) {
       <div className={styles.lateRuleRow}>
         <Field
           label={<>{t("payroll.lateLabel")}<InfoTip text={t("payroll.lateTip")} /></>}
-          hint="0–240"
         >
           <Input
             type="number" min="0" max="240" step="1"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            style={{ maxWidth: "8rem" }}
           />
         </Field>
         <Button
-          tone="secondary" size="sm" busy={busy}
+          tone="secondary" busy={busy}
           disabled={busy || !dirty}
           onClick={() => { void save(); }}
         >

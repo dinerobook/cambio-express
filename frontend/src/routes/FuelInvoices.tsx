@@ -37,7 +37,7 @@ function columns(
   return [
     {
       key: "date", header: t("fuel.inv.date"),
-      render: (r) => <span className="ds-mono">{formatDate(r.invoice_date)}</span>,
+      kind: "date", render: (r) => formatDate(r.invoice_date),
       csv: (r) => csvDate(r.invoice_date),
     },
     { key: "payee", header: t("fuel.inv.payee"), render: (r) => r.payee || "—", csv: (r) => r.payee },

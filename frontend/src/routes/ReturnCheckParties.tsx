@@ -69,7 +69,7 @@ function partyColumns(t: Translate, by: PartyKind): DataColumn<ReturnCheckPartyR
     },
     {
       key: "last", header: t("returnCheck.lastReturned"), sortKey: "last", sortFirst: "desc",
-      render: (r) => <span className={styles.monoMuted}>{formatDate(r.last_returned_on)}</span>,
+      kind: "date", render: (r) => formatDate(r.last_returned_on),
       csv: (r) => csvDate(r.last_returned_on),
     },
   ];

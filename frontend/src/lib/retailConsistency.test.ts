@@ -148,14 +148,6 @@ describe("Retail — one way on every page", () => {
     expect(files.filter(([, src]) => /<PageShell[^>]*maxWidth/.test(src)).map(([p]) => p)).toEqual([]);
   });
 
-  it("steps through days and months with the same two arrows", () => {
-    const steppers = files.flatMap(([path, src]) =>
-      [...src.matchAll(/<PeriodStepper\b[\s\S]*?>\r?\n/g)].map((m) => [path, m[0]]));
-    expect(steppers.length).toBeGreaterThan(2);
-    expect(steppers.filter(([, tag]) => !tag.includes('variant="chevrons"')).map(([path]) => path))
-      .toEqual([]);
-  });
-
   it("puts no (i) into a title by hand", () => {
     expect(files.filter(([, src]) =>
       /title=\{\s*\(?\s*<>[\s\S]{0,200}?<InfoTip/.test(src)

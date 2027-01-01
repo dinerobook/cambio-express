@@ -113,15 +113,15 @@ export default function TransferDetail() {
         actions={(
           <>
             {receiptOn && (
-              <ButtonLink to={`/transfers/${row.id}/receipt`} tone="secondary" size="sm">
+              <ButtonLink to={`/transfers/${row.id}/receipt`} tone="secondary">
                 {t("transfer.printReceipt")}
               </ButtonLink>
             )}
-            <ButtonLink to={`/transfers/${row.id}/edit`} tone="secondary" size="sm">
+            <ButtonLink to={`/transfers/${row.id}/edit`} tone="secondary">
               {t("transfer.edit")}
             </ButtonLink>
             <Button
-              tone="danger" size="sm" perm="transfers.delete"
+              tone="danger" perm="transfers.delete"
               onClick={() => { setDeleteError(null); setConfirming(true); }}
             >
               {t("transfer.delete")}

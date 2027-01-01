@@ -151,7 +151,7 @@ export default function Employees() {
     },
     {
       key: "hired", header: t("employee.hired"), sortKey: "hired", sortFirst: "desc",
-      render: (r) => (r.payroll_enabled && r.hired_on ? formatDate(r.hired_on) : "—"),
+      kind: "date", render: (r) => (r.payroll_enabled && r.hired_on ? formatDate(r.hired_on) : "—"),
       csv: (r) => (r.payroll_enabled ? csvDate(r.hired_on) : ""),
     },
     {
@@ -186,13 +186,13 @@ export default function Employees() {
         actions={(
           <>
             <Button
-              tone="secondary" size="sm" perm="users.create"
+              tone="secondary" perm="users.create"
               onClick={() => setInviting(true)}
             >
               {t("invite.button")}
             </Button>
             <Button
-              tone="primary" size="sm" perm="users.create"
+              tone="primary" perm="users.create"
               onClick={add.show}
             >
               {t("employee.add")}

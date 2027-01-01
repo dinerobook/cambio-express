@@ -5,10 +5,9 @@ import { api, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import type { components } from "../api/openapi";
 import {
-  InfoTip,
-  Alert, Button, Checkbox, ConfirmDialog, Empty, ErrorState, Field, Input, Modal,
-  ModalActions, PageHeader, PageShell, PageSkeleton, Pill, RowActions, Section,
-  Table, Textarea, tdStyle, thStyle, useToast,
+  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, ErrorState, Field,
+  InfoTip, Input, Modal, ModalActions, PageHeader, PageShell, PageSkeleton,
+  Pill, RowActions, Textarea, useToast, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
@@ -64,6 +63,39 @@ export default function SuperadminBanks() {
     }
   }
 
+  const columns: DataColumn<Bank>[] = [
+    {
+      key: "name", header: t("banks.colName"),
+      render: (b) => (
+        <>
+          <span className={styles.name}>{b.name}</span>{" "}
+          {b.built_in && (
+            <Pill tone={b.edited ? "warning" : "neutral"}>
+              {t(b.edited ? "banks.builtInEdited" : "banks.builtIn")}
+            </Pill>
+          )}
+        </>
+      ),
+    },
+    { key: "accounts", header: t("banks.colAccounts"), render: (b) => b.accounts.join(", ") },
+    { key: "rules", header: t("banks.colRules"), align: "right", render: (b) => b.rules.length },
+    { key: "stores", header: t("banks.colStores"), align: "right", render: (b) => b.stores },
+    {
+      key: "actions", header: "", label: "",
+      render: (b) => (
+        <RowActions title={b.name} actions={[
+          { label: t("common.edit"), perm: "sa_banks.update", onClick: () => setEditing(b) },
+          ...(b.built_in && !b.edited ? [] : [{
+            label: t(b.built_in ? "banks.reset" : "common.delete"),
+            perm: "sa_banks.delete",
+            tone: "danger" as const,
+            onClick: () => { setRemoveErr(null); setRemoving(b); },
+          }]),
+        ]} />
+      ),
+    },
+  ];
+
   return (
     <PageShell>
       <PageCrumbs />
@@ -72,7 +104,7 @@ export default function SuperadminBanks() {
         tip={t("banks.subtitle")}
         actions={(
           <Button perm="sa_banks.create" onClick={() => setEditing("new")}>
-            {t("banks.add")}
+            {t("banks.addButton")}
           </Button>
         )}
       />
@@ -82,51 +114,16 @@ export default function SuperadminBanks() {
           onRetry={() => { void list.refetch(); }}
         />
       )}
-      <Section>
-        {rows.length === 0 ? (
-          <Empty>{t("banks.none")}</Empty>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th style={thStyle}>{t("banks.colName")}</th>
-                <th style={thStyle}>{t("banks.colAccounts")}</th>
-                <th style={thStyle}>{t("banks.colRules")}</th>
-                <th style={thStyle}>{t("banks.colStores")}</th>
-                <th style={thStyle} aria-label={t("common.actions")} />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((b) => (
-                <tr key={b.key}>
-                  <td style={tdStyle}>
-                    <span className={styles.name}>{b.name}</span>{" "}
-                    {b.built_in && (
-                      <Pill tone={b.edited ? "warning" : "neutral"}>
-                        {t(b.edited ? "banks.builtInEdited" : "banks.builtIn")}
-                      </Pill>
-                    )}
-                  </td>
-                  <td style={tdStyle}>{b.accounts.join(", ")}</td>
-                  <td style={tdStyle}>{b.rules.length}</td>
-                  <td style={tdStyle}>{b.stores}</td>
-                  <td style={tdStyle}>
-                    <RowActions actions={[
-                      { label: t("common.edit"), perm: "sa_banks.update", onClick: () => setEditing(b) },
-                      ...(b.built_in && !b.edited ? [] : [{
-                        label: t(b.built_in ? "banks.reset" : "common.delete"),
-                        perm: "sa_banks.delete",
-                        tone: "danger" as const,
-                        onClick: () => { setRemoveErr(null); setRemoving(b); },
-                      }]),
-                    ]} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Section>
+      {list.data && (
+        <Card>
+          <DataTable
+            columns={columns} rows={rows} rowKey={(b) => b.key}
+            onRowClick={canDo("sa_banks.update") ? setEditing : undefined}
+            rowLabel={(b) => t("common.openNamed", { name: b.name })}
+            emptyTitle={t("banks.none")}
+          />
+        </Card>
+      )}
 
       {editing && (
         <BankForm

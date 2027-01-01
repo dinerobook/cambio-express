@@ -126,7 +126,6 @@ export default function AccountSessions() {
         actions={otherCount > 0 ? (
           <Button
             tone="secondary"
-            size="sm"
             busy={busy === "others"}
             disabled={busy !== null}
             onClick={() => setConfirmingRevokeOthers(true)}

@@ -7,6 +7,10 @@
   align-items: flex-end;
 }
 
+.lateRuleRow > :first-child {
+  flex: 0 1 16rem;
+}
+
 .subtle {
   color: var(--db-text-muted);
   font-size: 0.85rem;

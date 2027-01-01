@@ -98,7 +98,6 @@ export default function AdminTimeClockSchedule() {
       <Card>
         <PeriodStepper
           unit="week"
-          variant="labeled"
           fill
           onPrev={() => setWeekStart(addDaysIso(weekStart, -7))}
           onNext={() => setWeekStart(addDaysIso(weekStart, 7))}

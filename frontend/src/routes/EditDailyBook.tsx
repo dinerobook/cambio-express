@@ -502,7 +502,6 @@ export default function EditDailyBook() {
             owns that rule), so the caret still moves inside inputs. */}
         <PeriodStepper
           unit="day"
-          variant="chevrons"
           arrowKeys
           onPrev={() => goToDay(-1)}
           onNext={() => goToDay(1)}

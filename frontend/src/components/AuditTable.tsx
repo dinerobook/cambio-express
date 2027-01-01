@@ -67,7 +67,7 @@ export function AuditTable({
 function columnsFor(who: "actor" | "store" | "both"): DataColumn<AuditTableRow>[] {
   const WHEN: DataColumn<AuditTableRow> = {
     key: "when", header: t("audit.colWhen"),
-    render: (r) => <span className={styles.monoMuted}>{formatTimestamp(r.ts)}</span>,
+    kind: "date", render: (r) => formatTimestamp(r.ts),
     csv: (r) => csvTimestamp(r.ts),
   };
 

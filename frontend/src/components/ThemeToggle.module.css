@@ -7,9 +7,9 @@
 
 .button {
   appearance: none;
-  display: inline-flex;
+  display: inline-grid;
   align-items: center;
-  justify-content: center;
+  justify-items: center;
   padding: 0.4rem 0.55rem;
   border-radius: 0.5rem;
   border: 1px solid var(--db-border);
@@ -33,4 +33,23 @@
 
 .button:active {
   transform: scale(0.97);
+}
+
+/* Both are there, one on the other: the one leaving turns away as the
+   one coming turns in. */
+.button > svg {
+  grid-area: 1 / 1;
+  transition:
+    transform var(--ds-dur-spring) var(--ds-spring),
+    opacity var(--ds-dur-slow) var(--ds-ease);
+}
+
+.button[data-shows="sun"] > svg:last-child {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.4);
+}
+
+.button[data-shows="moon"] > svg:first-child {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.4);
 }

@@ -1,11 +1,5 @@
 /* Page-specific styles for Batches.tsx. */
 
-.monoMuted {
-  font-family: var(--db-font-mono);
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-}
-
 .transferCount {
   color: var(--db-text-muted);
   margin-left: 0.5rem;

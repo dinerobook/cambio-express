@@ -47,7 +47,7 @@ function columns(
   return [
     {
       key: "date", header: t("exp.date"),
-      render: (r) => <span className="ds-mono">{formatDayLabel(r.day)}</span>,
+      kind: "date", render: (r) => formatDayLabel(r.day),
       csv: (r) => csvDate(r.day),
     },
     {

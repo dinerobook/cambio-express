@@ -294,7 +294,7 @@ function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleA
     },
     {
       key: "created", header: t("saStores.colCreated"), sortKey: "created", sortFirst: "desc",
-      render: (r) => <span className={styles.monoMuted}>{formatDate(r.created_at)}</span>,
+      kind: "date", render: (r) => formatDate(r.created_at),
     },
   ];
 }

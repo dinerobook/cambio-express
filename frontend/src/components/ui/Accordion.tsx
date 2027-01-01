@@ -1,8 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 
 import { Card } from "./Card";
 import { Caret } from "./Caret";
 import styles from "./Accordion.module.css";
+
+/** From the first press on, opening unfolds the body; a section that is
+ *  open when the page comes is simply there. */
+function unfold(e: MouseEvent<HTMLElement>) {
+  const details = e.currentTarget.parentElement;
+  if (details) details.dataset.unfolds = "";
+}
 
 /** A card that opens and closes: a one-line header (the caret, icon,
  *  title, a short line under it, pills or counts on the right)
@@ -42,7 +49,7 @@ export function Accordion({
         className={styles.details}
         open={open || opened || undefined}
       >
-        <summary className={styles.summary}>
+        <summary className={styles.summary} onClick={unfold}>
           <span className={styles.caret}><Caret /></span>
           {icon != null && (
             <span className={styles.icon} aria-hidden="true">{icon}</span>
@@ -91,6 +98,7 @@ export function Disclosure({
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary
+        onClick={unfold}
         className={`${styles.plainSummary} ${prominent ? styles.prominentSummary : ""}`}
       >
         <span className={styles.caret}><Caret /></span>

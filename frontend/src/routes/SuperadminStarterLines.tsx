@@ -7,9 +7,9 @@ import { STARTER_LEVELS } from "../lib/storeBookLines";
 import type { StarterLevel, StarterLineRow, StoreBookLineColumn } from "../api/storebook";
 import type { components } from "../api/openapi";
 import {
-  Alert, Button, ConfirmDialog, DataTable, ErrorState, Field, Input, Modal,
-  ModalActions, PageHeader, PageShell, PageSkeleton, RowActions, Section,
-  Select, useToast, type DataColumn,
+  Alert, Button, Card, ConfirmDialog, DataTable, ErrorState, Field, Input,
+  Modal, ModalActions, PageHeader, PageShell, PageSkeleton, RowActions,
+  Section, Select, useToast, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
@@ -115,14 +115,16 @@ export default function SuperadminStarterLines() {
       )}
       {list.data && STARTER_LEVELS.map((level) => (
         <Section key={level.key} title={t(level.label)}>
-          <DataTable
-            columns={columns}
-            rows={list.data.rows.filter((r) => r.level === level.key)}
-            rowKey={(r) => r.id}
-            onRowClick={canDo(`${PERM}.update`) ? (r) => setEditing(r) : undefined}
-            rowLabel={(r) => t("common.openNamed", { name: r.name })}
-            emptyTitle={t("starterLine.none")}
-          />
+          <Card>
+            <DataTable
+              columns={columns}
+              rows={list.data.rows.filter((r) => r.level === level.key)}
+              rowKey={(r) => r.id}
+              onRowClick={canDo(`${PERM}.update`) ? (r) => setEditing(r) : undefined}
+              rowLabel={(r) => t("common.openNamed", { name: r.name })}
+              emptyTitle={t("starterLine.none")}
+            />
+          </Card>
         </Section>
       ))}
 

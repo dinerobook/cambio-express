@@ -7,10 +7,11 @@ import {
 import { CheckDetailModal, CheckStatusPills } from "../components/CheckDetail";
 import { CheckTotalsGrid } from "../components/CheckTotals";
 import { DeskNoStore, DeskPage, DeskPane } from "../components/DeskPage";
+import { LONG_LIST_PRESETS } from "../lib/dateRanges";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
-  Card, DataTable, DateInput, Field, Input, PageHeader,
-  TabsBar, TabsButton, type DataColumn,
+  Card, DataTable, DateRangePicker, PageHeader, TabsBar, TabsButton,
+  type DataColumn,
 } from "../components/ui";
 import { navWord } from "../i18n/navWords";
 import { tn, useT, type MessageKey, type Translate } from "../i18n";
@@ -39,7 +40,7 @@ function columns(t: Translate): DataColumn<CashedCheckRow>[] {
   return [
     {
       key: "day", header: t("checkCashing.colDay"),
-      render: (r) => <span className={styles.day}>{formatDate(r.store_day)}</span>,
+      kind: "date", render: (r) => formatDate(r.store_day),
       csv: (r) => csvDate(r.store_day),
     },
     {
@@ -126,25 +127,6 @@ export default function CheckChecks() {
 
       {canTotal && <CheckTotalsGrid totals={report.data?.totals} />}
 
-      <Card className={styles.search}>
-        <div className={styles.fieldGrid}>
-          <Field label={t("checkCashing.search")}>
-            <Input
-              type="search"
-              value={filters.draft.q ?? params.q}
-              onChange={(e) => filters.debounced("q", e.target.value)}
-              placeholder={t("checkCashing.badSearchPlaceholder")}
-            />
-          </Field>
-          <Field label={t("checkCashing.from")}>
-            <DateInput value={params.from} onChange={(e) => filters.setParam("from", e.target.value)} />
-          </Field>
-          <Field label={t("checkCashing.to")}>
-            <DateInput value={params.to} onChange={(e) => filters.setParam("to", e.target.value)} />
-          </Field>
-        </div>
-      </Card>
-
       <TabsBar>
         {STATUS_TABS.map((s) => (
           <TabsButton
@@ -163,6 +145,14 @@ export default function CheckChecks() {
             columns={columns(t)}
             rows={data?.rows}
             rowKey={(r) => r.id}
+            controls={filters} search={t("checkCashing.badSearchPlaceholder")}
+            tools={(
+              <DateRangePicker
+                value={{ from: params.from, to: params.to }} presets={LONG_LIST_PRESETS}
+                onChange={(r) => filters.setParams({ from: r.from, to: r.to })}
+                aria-label={t("posTx.dates")}
+              />
+            )}
             onRowClick={setOpen}
             rowLabel={(r) => t("checkCashing.openCheck", {
               amount: fmtMoney2(r.amount), date: formatDate(r.store_day),

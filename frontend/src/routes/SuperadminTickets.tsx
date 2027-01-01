@@ -163,7 +163,7 @@ function ticketColumns(): DataColumn<TicketRow>[] {
         return <Pill tone={mine ? "success" : "info"}>{mine ? t("saTix.yours") : row.assigned_to_name}</Pill>;
       },
     },
-    { key: "created", header: t("support.colCreated"), render: (row) => formatDateTime(row.created_at) },
+    { key: "created", header: t("support.colCreated"), kind: "date", render: (row) => formatDateTime(row.created_at) },
     {
       key: "actions", header: "", label: "", align: "right",
       render: (row) => <ClaimAction ticket={row} />,

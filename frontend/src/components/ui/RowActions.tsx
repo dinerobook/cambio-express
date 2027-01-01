@@ -57,13 +57,15 @@ export const ROW_ACTIONS_OVERFLOW_AT = 3;
  *  ("Entry on May 15 09:00").
  */
 export function RowActions({
-  actions, label: labelProp, title, mobileTriggerTone = "secondary",
+  actions, label: labelProp, title, mobileTriggerTone = "secondary", size = "sm",
 }: {
   actions: RowActionItem[];
   label?: string;
   title?: ReactNode;
   /** Tone of the mobile "Actions" trigger button. */
   mobileTriggerTone?: ButtonTone;
+  /** "md" beside a page title, where every button is that size. */
+  size?: "sm" | "md";
 }) {
   const t = useT();
   const label = labelProp ?? t("common.actions");
@@ -84,7 +86,7 @@ export function RowActions({
         {inline.map((a) => (
           <Button
             key={a.label}
-            size="sm"
+            size={size}
             tone={_desktopTone(a.tone)}
             busy={a.busy}
             disabled={a.disabled || a.busy}
@@ -98,7 +100,7 @@ export function RowActions({
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"
-                className={styles.moreTrigger}
+                className={`${styles.moreTrigger}${size === "md" ? ` ${styles.moreTriggerMd}` : ""}`}
                 aria-label={t("common.moreActions")}
                 title={t("common.moreActions")}
               >
@@ -128,7 +130,7 @@ export function RowActions({
 
       <div className={styles.mobileTrigger}>
         <Button
-          size="sm" tone={mobileTriggerTone}
+          size={size} tone={mobileTriggerTone}
           onClick={() => setOpen(true)}
         >
           <span className={styles.triggerIcon}>···</span>

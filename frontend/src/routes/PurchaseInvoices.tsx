@@ -107,7 +107,7 @@ export default function PurchaseInvoices() {
     },
     {
       key: "date", header: t("inv.colDate"), sortKey: "date", sortFirst: "desc",
-      render: (inv) => formatDate(inv.invoice_date),
+      kind: "date", render: (inv) => formatDate(inv.invoice_date),
       csv: (inv) => csvDate(inv.invoice_date),
     },
     {
@@ -379,7 +379,7 @@ function owedTable({ owed, bar, onPay, onOpen }: {
     },
     {
       key: "due", header: t("inv.nextDue"),
-      render: (v) => (v.next_due ? formatDate(v.next_due) : t("inv.noDate")),
+      kind: "date", render: (v) => (v.next_due ? formatDate(v.next_due) : t("inv.noDate")),
       csv: (v) => csvDate(v.next_due),
     },
     {
@@ -434,10 +434,10 @@ function Unpaid({ vendor, onOpen }: {
         </div>
       ),
     },
-    { key: "date", header: t("inv.colDate"), render: (inv) => formatDate(inv.invoice_date) },
+    { key: "date", header: t("inv.colDate"), kind: "date", render: (inv) => formatDate(inv.invoice_date) },
     {
       key: "due", header: t("inv.dueCsv"),
-      render: (inv) => (inv.due_date ? formatDate(inv.due_date) : t("inv.noDate")),
+      kind: "date", render: (inv) => (inv.due_date ? formatDate(inv.due_date) : t("inv.noDate")),
     },
     {
       key: "total", header: t("inv.colTotal"), align: "right",

@@ -1,7 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import { tokens } from "./tokens";
-
 /** Boolean toggle — semantically identical to `<Checkbox>` but
  *  visually a slide switch.  Use for preference / on-off
  *  settings where the visual affordance "I'm flipping a switch"
@@ -37,12 +35,6 @@ export function Switch({
   /** Accessible name for label-less use. */
   "aria-label"?: string;
 }) {
-  // Render is controlled-or-uncontrolled depending on `checked`
-  // — let the native input own the value so React's reconciler
-  // doesn't fight the browser's checkbox state.
-  const isControlled = checked !== undefined;
-  const isOn = isControlled ? checked : defaultChecked;
-
   return (
     <label
       style={{
@@ -54,10 +46,9 @@ export function Switch({
         ...style,
       }}
     >
-      {/* `ds-switch__track` draws the keyboard focus ring (ui.css):
-          the real input is invisible (opacity 0), so its own outline
-          never showed and a tabbed-to switch looked unfocused. */}
-      <span className="ds-switch__track" style={trackStyle(!!isOn)}>
+      {/* ui.css paints the track and the thumb from the input's own
+          state, so a switch with only `defaultChecked` moves too. */}
+      <span className="ds-switch__track">
         <input
           type="checkbox"
           role="switch"
@@ -68,59 +59,10 @@ export function Switch({
           name={name}
           aria-describedby={describedBy}
           aria-label={ariaLabel}
-          style={hiddenInputStyle}
         />
-        <span style={thumbStyle(!!isOn)} aria-hidden="true" />
+        <span className="ds-switch__thumb" aria-hidden="true" />
       </span>
       {children != null && <span>{children}</span>}
     </label>
   );
 }
-
-function trackStyle(on: boolean): CSSProperties {
-  return {
-    position: "relative",
-    width: "2.1rem",
-    height: "1.15rem",
-    borderRadius: 999,
-    background: on ? tokens.accent : tokens.surface3,
-    // The off track is the raised surface, which is the card's own
-    // colour in the light theme (white on white: only the dark thumb
-    // showed, as a black dot) and barely darker in the dark one. The
-    // ring draws the track's edge in both themes.
-    boxShadow: on ? "none" : `inset 0 0 0 1px ${tokens.borderStrong}`,
-    transition: "background 140ms ease-out",
-    flexShrink: 0,
-    display: "inline-block",
-  };
-}
-
-function thumbStyle(on: boolean): CSSProperties {
-  return {
-    position: "absolute",
-    top: "50%",
-    left: on ? "calc(100% - 0.95rem - 0.1rem)" : "0.1rem",
-    transform: "translateY(-50%)",
-    width: "0.95rem",
-    height: "0.95rem",
-    borderRadius: 999,
-    background: on ? tokens.onAccent : tokens.text,
-    transition: "left 140ms ease-out",
-    pointerEvents: "none",
-  };
-}
-
-// The native input lives invisibly over the track so click +
-// keyboard focus still hit the browser checkbox machinery.
-// `appearance: none` strips the native paint; opacity:0 hides
-// it visually but it remains a hit target.
-const hiddenInputStyle: CSSProperties = {
-  position: "absolute",
-  inset: 0,
-  width: "100%",
-  height: "100%",
-  margin: 0,
-  appearance: "none",
-  opacity: 0,
-  cursor: "inherit",
-};

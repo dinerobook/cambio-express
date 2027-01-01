@@ -589,7 +589,7 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
 2026-11-22.
 
 - `<DayToolbar>`: sticky; the trail on the left, the kit
-  `PeriodStepper` (`variant="chevrons"`, `arrowKeys`, `onCalendar` back
+  `PeriodStepper` (`arrowKeys`, `onCalendar` back
   to the month) with a `<DayStepLabel>` dead centre, and on the right
   `<OverShortReadout>`, one pill (Locked · when, else Saved · when) and
   `<LockButton>`. It stays on screen while a day loads.
@@ -879,6 +879,41 @@ the same (owner, 2026-12-13; the owner picked the caret's side):
   normal text, a border) and words that say what a click does now.
   The muted line stays for rarely used controls.
 
+### Motion — small controls that settle
+
+Owner, 2027-01-01, after trying them on a page: the switch, the New
+button and the search move with a soft spring. Our own CSS, no library.
+
+- Two curves, both in `ui.css`: `--ds-ease` (up to 200 ms) for
+  everything, and `--ds-spring` with `--ds-dur-spring` (400 ms) only for
+  a small control that travels or opens. Never type a curve of your own.
+- **The click counts at once.** Nothing waits for a picture to finish,
+  and closing is quicker than opening.
+- A colour never rides the spring (it runs past the end, into another
+  colour); give it `--ds-ease`.
+- Nothing on the page moves to make room: what opens lies over the page.
+- The global `prefers-reduced-motion` rule switches all of it off.
+- `<Switch>`: the thumb stretches as it crosses. It is painted from the
+  input's own state, never from a prop.
+- `<AddMenu items>`: "+ New" that opens into its menu, for a page with
+  MORE THAN ONE thing to add (the Dashboard). One thing stays a plain
+  "+ Add ..." button, and `AddMenu` turns into it when a person may add
+  only one. Never put a daily action only behind it: today's transfers
+  keep their own "+ New transfer".
+- Search grows out of its icon on a phone's top bar. A list's search box
+  is always open.
+- **Already in the kit, so a page does nothing for them** (owner,
+  2027-01-01, "make more where necessary"): the green box of `<TabsBar>`
+  slides to the open tab; `<Checkbox>` draws its tick; a `busy`
+  `<Button>` shows a turning ring in place of its words, at the same
+  size, after the first 200 ms; "Copied" and a saved message draw their
+  tick; `<Modal>` grows out of the button that opened it (a phone keeps
+  the sheet from the bottom); `<Accordion>` and `<Disclosure>` unfold;
+  the bell rings ONCE when something new arrives; the sun turns into the
+  moon.
+- What is open or ticked when the page comes does not move. Only a press,
+  or something new, does.
+
 ## 6. Reuse before you build — MANDATORY
 
 **Before writing any component, hook, helper or CSS block, check
@@ -944,6 +979,7 @@ Known shared components, and what they own:
 | `ConfirmDelete` | a page's own "Delete this …?" dialog, its busy flag, toast and error. `item` is the row waiting for a yes; a refusal ("2 packs are still in the store") shows inside the dialog, where the person is looking (owner's rule, one Delete everywhere, 2026-12-25) |
 | `ModalActions` | a `.modalActions` CSS class or an inline right-aligned button row inside a popup |
 | `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail, or a page's own Back link |
+| `SearchInput` (`components/ui/SearchInput.tsx`; `FilterBar` draws it) | an `<Input type="search">` of a page or popup: the magnifier, the name for a screen reader and Enter that sends nothing |
 | `FilterBar` (`components/ui/FilterBar.tsx`; a `<DataTable>` draws it from its own props) | a page's own row of search and filters |
 | `tn("key", n, fmtNumber)` (`i18n`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
 | `useUnsavedGuard` / `useDirtyBaseline` + `<FormActions guard>` | your own `beforeunload`, "Unsaved changes" label, leave-confirm dialog, baseline-vs-draft compare, or save bar — see "Unsaved changes" in §2 |
@@ -954,6 +990,7 @@ Known shared components, and what they own:
 | `useApiErrorToast` | `toast({ message: err instanceof ApiError ? … , tone: "error" })` |
 | `*_STATUS_TONES` in `api/` (`BATCH_`, `TRANSFER_`, `RETURN_CHECK_`, `TICKET_`) | a per-route status → tone map |
 | `fmtMoney2` / `formatDate` / `formatTimestamp` | `toFixed(2)`, `.slice(0, 10)`, `toLocaleDateString()` |
+| `AddMenu` | a page's own menu behind an add button, or a row of add buttons beside a title |
 | `Modal`, `Tooltip`, `Switch`, `Checkbox`, `Pill` | hand-rolled equivalents (a page's own rounded `.statusPill` / `.chip` / `.tag` class) |
 | `.ds-table-scroll` (`ui.css`), kit `<Table>` | a page's `tableWrap` / `scroll` class, an inline `overflowX: "auto"` div, a global `table { display: block }` |
 | `Accordion` (kit) | a page's own `<details>` + `<summary>` card with its caret, hover and open animation (the Reports center categories, the superadmin store page's modules, roles and people). Its header holds only text and pills: a button inside `<summary>` would toggle it too, so actions go at the top of the body |
@@ -1183,7 +1220,15 @@ needed if the kit had been checked first.
   - **The page header** keeps its actions on the title's row: the title
     takes the spare room and a long subtitle wraps inside it. A page's
     own buttons ("Add team member", "+ New transfer") go in
-    `PageHeader actions`, never in a row of their own under it.
+    `PageHeader actions`, never in a row of their own under it, all in
+    the one default size (never `size="sm"`; a `<RowActions>` there is
+    `size="md"`), and a button that adds
+    starts with a plus ("+ Add bank").
+  - **A day or a moment** in a list is `kind: "date"` on its column,
+    with `render: (r) => formatDate(r.day)`: one look and one line in
+    every list, never a page's own styled span.
+  - **An empty list's title** has no full stop; the sentence under it
+    has one.
   - **Every box counts its padding in its width** (`border-box` for
     everything, `styles.css`): never `box-sizing: content-box`, and no
     rule needs to say `border-box` again. Tabs over a card's content
@@ -1398,7 +1443,7 @@ Departments and Chart of accounts) does the same thing in the same way;
 | Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title |
 | Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand; where only some tabs have one, the others pass `tip=""`, so the strip stays the same one and the cursor on it |
 | Width | `<PageShell>` with no `maxWidth` |
-| Day by day, month by month | `<PeriodStepper variant="chevrons">`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
+| Day by day, month by month | `<PeriodStepper>`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
 | A list's tools | one row (§7 "Filter bar"): "Search" over the box, its hint says what it looks through ("UPC or name"), with no "Search ..." and no dots; each filter has its label and starts with "All" |
 | Tab counts | `<TabsButton count>`, `todo` when they wait for the person; never "(3)" typed into the name |
 | Empty lists | a title with no full stop, one sentence of what to do, the button. A list that never had anything shows no search or filters over it |

@@ -10,20 +10,27 @@
  * per class. Don't write inline `style={{transition: ...}}` that
  * bypasses that rule.
  *
- * Duration scale (kept tight — ≤200ms per CLAUDE.md):
+ * Duration scale (kept tight, see frontend/CLAUDE.md "Motion"):
  *   --ds-dur-fast: 100ms  — cell hover, focus glow
  *   --ds-dur-base: 150ms  — buttons, cards, links
  *   --ds-dur-slow: 200ms  — page entry, modal fade-scale
+ *   --ds-dur-spring: 400ms — with --ds-spring, a small control that
+ *                     moves and settles (switch, add menu, search).
+ *                     The click counts at once; only the picture is
+ *                     still moving.
  *
  * Easing:
  *   --ds-ease:        ease-out
+ *   --ds-spring:      goes a little past the end and settles
  */
 
 :root {
   --ds-dur-fast:   100ms;
   --ds-dur-base:   150ms;
   --ds-dur-slow:   200ms;
+  --ds-dur-spring: 400ms;
   --ds-ease:        cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-spring:      linear(0, .36 13%, .78 27%, 1.02 40%, 1.09 50%, 1.06 62%, 1 78%, .99 88%, 1);
 }
 
 /* ── Cards: subtle hover affordance on interactive cards ──── */
@@ -119,6 +126,33 @@
 }
 
 .ds-btn:not(:disabled):active { transform: scale(0.97); }
+
+/* Work in flight: a ring turns where the words were, so the button
+ * keeps its size. Not for the first moment: a quick save never
+ * flashes it. The words stay for a screen reader. */
+.ds-btn[aria-busy="true"] {
+  position: relative;
+  animation: ds-busy-words 1ms 200ms forwards;
+}
+
+.ds-btn[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 1rem;
+  height: 1rem;
+  margin: auto;
+  box-sizing: border-box;
+  border: 2px solid var(--busy, var(--db-text));
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ds-spin 0.8s linear infinite, ds-fade-in 1ms 200ms backwards;
+}
+
+.ds-btn--primary { --busy: var(--db-on-accent); }
+.ds-btn--danger { --busy: var(--db-negative); }
+
+@keyframes ds-busy-words { to { color: transparent; } }
 
 /* Touch screens: a small button (2rem) and a round icon button
  * (1.5rem) are too small to hit reliably with a finger. Small
@@ -236,6 +270,12 @@
 
 /* A <select> focused by a click doesn't match :focus-visible, so its
  * list opened over a box with no sign of focus; :focus covers it. */
+/* The browser draws a select's line 2px taller than a text box's; this
+ * brings it back level with the boxes and buttons beside it. */
+.ds-select {
+  padding-block: 0.55rem;
+}
+
 .ds-select:focus {
   border-color: var(--db-accent);
 }
@@ -366,9 +406,136 @@
   padding-top: calc(0.6rem + 1px);
 }
 
-/* ── Switch (kit <Switch>): keyboard focus ring ───────────────
- * The real checkbox is invisible over the track, so the ring is
- * drawn on the track when the input inside has keyboard focus. */
+/* ── Checkbox (kit <Checkbox>): the box fills, the tick draws ────
+ * In forced colours the system paints its own. */
+@media not (forced-colors: active) {
+  .ds-checkbox > input {
+    appearance: none;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid var(--db-text-muted);
+    border-radius: 0.25rem;
+    background: var(--db-bg-input);
+    transition:
+      background var(--ds-dur-base) var(--ds-ease),
+      border-color var(--ds-dur-base) var(--ds-ease);
+  }
+
+  .ds-checkbox > input::before {
+    content: "";
+    width: 80%;
+    height: 80%;
+    background: var(--db-on-accent);
+    clip-path: polygon(9% 50%, 22% 37%, 40% 56%, 79% 15%, 92% 28%, 40% 82%);
+    /* Uncovered from the left, the way a tick is written. */
+    mask: linear-gradient(90deg, currentColor 50%, transparent 50%) 100% 0 / 200% 100% no-repeat;
+  }
+
+  .ds-checkbox > input:checked {
+    border-color: var(--db-accent);
+    background: var(--db-accent);
+  }
+
+  .ds-checkbox > input:checked::before {
+    mask-position: 0 0;
+    transition: mask-position var(--ds-dur-slow) var(--ds-ease) 40ms;
+  }
+
+  .ds-checkbox > input:active:not(:disabled) { transform: scale(0.85); }
+
+  .ds-checkbox > input:not(:active) {
+    transition:
+      background var(--ds-dur-base) var(--ds-ease),
+      border-color var(--ds-dur-base) var(--ds-ease),
+      transform var(--ds-dur-spring) var(--ds-spring);
+  }
+}
+
+/* A tick that draws itself (a saved message, "Copied"): pathLength 1. */
+.ds-tick {
+  stroke-dasharray: 1;
+  animation: ds-tick var(--ds-dur-slow) var(--ds-ease) 120ms backwards;
+}
+
+@keyframes ds-tick { from { stroke-dashoffset: 1; } }
+
+.ds-copied {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  animation: ds-fade-in var(--ds-dur-base) var(--ds-ease);
+}
+
+/* ── Switch (kit <Switch>) ────────────────────────────────────
+ * The real checkbox is invisible over the track and keeps the click
+ * and the keyboard; the track and the thumb are painted from its
+ * state. The thumb's front edge leaves first and its back edge
+ * catches up, so it stretches as it crosses; it squeezes a little
+ * while pressed. */
+.ds-switch__track {
+  --off: 0.2rem;
+  --far: 1.35rem;
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 2.6rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  background: var(--db-surface-3);
+  /* The off track is the card's own colour in the light theme: the
+     ring draws its edge in both. */
+  box-shadow: inset 0 0 0 1px var(--db-border-strong);
+  transition: background var(--ds-dur-slow) var(--ds-ease);
+}
+
+.ds-switch__track > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.ds-switch__thumb {
+  position: absolute;
+  inset: 0.2rem var(--far) 0.2rem var(--off);
+  border-radius: 999px;
+  background: var(--db-text);
+  pointer-events: none;
+  transition:
+    left var(--ds-dur-base) var(--ds-ease),
+    right var(--ds-dur-spring) var(--ds-spring),
+    top var(--ds-dur-slow) var(--ds-ease),
+    bottom var(--ds-dur-slow) var(--ds-ease),
+    background var(--ds-dur-slow) var(--ds-ease);
+}
+
+.ds-switch__track:has(> input:checked) {
+  background: var(--db-accent);
+  box-shadow: none;
+}
+
+.ds-switch__track > input:checked + .ds-switch__thumb {
+  left: var(--far);
+  right: var(--off);
+  background: var(--db-on-accent);
+  transition:
+    right var(--ds-dur-base) var(--ds-ease),
+    left var(--ds-dur-spring) var(--ds-spring),
+    top var(--ds-dur-slow) var(--ds-ease),
+    bottom var(--ds-dur-slow) var(--ds-ease),
+    background var(--ds-dur-slow) var(--ds-ease);
+}
+
+.ds-switch__track > input:active:not(:disabled) + .ds-switch__thumb {
+  top: 0.32rem;
+  bottom: 0.32rem;
+}
+
 .ds-switch__track:has(> input:focus-visible) {
   outline: 2px solid var(--db-accent);
   outline-offset: 2px;

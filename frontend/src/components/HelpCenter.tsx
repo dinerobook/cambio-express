@@ -5,7 +5,7 @@ import { HELP_REGISTRY, type HelpEntry } from "../lib/help/registry";
 import { searchHelp } from "../lib/help/search";
 import { useHasMsb } from "../lib/useHasMsb";
 import styles from "./HelpCenter.module.css";
-import { AppLink, Empty } from "./ui";
+import { AppLink, Empty, SearchInput } from "./ui";
 import { useT } from "../i18n";
 
 
@@ -130,15 +130,10 @@ export function HelpCenter() {
             </div>
 
             <div className={styles.searchRow}>
-              <input
+              <SearchInput
                 ref={inputRef}
-                type="search"
-                className={styles.searchInput}
                 placeholder={t(msb ? "help.placeholder" : "help.placeholderShop")}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
+                value={query} onChange={setQuery}
               />
             </div>
 

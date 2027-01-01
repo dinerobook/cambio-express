@@ -53,7 +53,7 @@ function columns(t: Translate): DataColumn<CtrRow>[] {
   return [
     {
       key: "day", header: t("checkCashing.colDay"),
-      render: (r) => <span className={styles.day}>{formatDate(r.store_day)}</span>,
+      kind: "date", render: (r) => formatDate(r.store_day),
       csv: (r) => csvDate(r.store_day),
     },
     {
@@ -136,17 +136,6 @@ export default function CheckCompliance() {
         />
       </KpiGrid>
 
-      <Card className={styles.search}>
-        <Field label={t("checkCashing.search")}>
-          <Input
-            type="search"
-            value={filters.draft.q ?? filters.params.q}
-            onChange={(e) => filters.debounced("q", e.target.value)}
-            placeholder={t("checkCashing.ctrSearchPlaceholder")}
-          />
-        </Field>
-      </Card>
-
       <TabsBar>
         {VIEWS.map((v) => (
           <TabsButton
@@ -165,6 +154,7 @@ export default function CheckCompliance() {
             columns={columns(t)}
             rows={data?.rows}
             rowKey={(r) => r.id}
+            controls={filters} search={t("checkCashing.ctrSearchPlaceholder")}
             onRowClick={(r) => setOpen(r.id)}
             rowLabel={(r) => t("checkCashing.ctrOpen", { name: r.customer_name })}
             isLoading={isLoading} isError={isError} error={error}

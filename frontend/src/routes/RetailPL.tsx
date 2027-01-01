@@ -109,7 +109,7 @@ export default function RetailPL() {
         subtitle={rangeLabel(range)}
         actions={month ? (
           <PeriodStepper
-            unit="month" variant="chevrons"
+            unit="month"
             onPrev={() => step(-1)} onNext={() => step(1)}
           >
             {picker}
