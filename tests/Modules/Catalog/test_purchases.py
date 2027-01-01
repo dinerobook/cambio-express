@@ -255,6 +255,13 @@ def test_the_purchases_of_an_item(client, h, day, vendor):
         (day(2), 2, "case", False, 1, "Frio"),
         (day(9), 5, "each", False, 1.1, "Frio"),
     ]
+    # The search box: the vendor, or the invoice's number.
+    url = f"/items/{item['id']}/purchases"
+    assert _call(client, h, "get", f"{url}?q=frio")["total"] == 3
+    number = body["rows"][-1]["invoice_number"]
+    assert {r["invoice_number"] for r in
+            _call(client, h, "get", f"{url}?q={number}")["rows"]} == {number}
+    assert _call(client, h, "get", f"{url}?q=nobody")["rows"] == []
 
 
 # ── Carton and single ──────────────────────────────────────

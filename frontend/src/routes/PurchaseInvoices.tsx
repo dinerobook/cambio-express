@@ -446,6 +446,7 @@ function Unpaid({ vendor, onOpen }: {
   return (
     <DataTable
       columns={columns}
+      search={false} // one vendor's, opened under its row
       rows={unpaid.data?.rows}
       rowKey={(inv) => inv.id}
       onRowClick={onOpen}

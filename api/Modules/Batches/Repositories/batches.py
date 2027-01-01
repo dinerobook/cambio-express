@@ -36,11 +36,19 @@ def list_batches_for_store(
 
 def batches_query(
     db: Session, store_id: int,
-    *, sort: str = "", direction: str = "desc",
+    *, sort: str = "", direction: str = "desc", search: str = "",
 ) -> "Query[ACHBatch]":
     """The store's batches as a sorted query, for paging. Empty or
-    unknown ``sort`` = ``ach_date desc`` then ``id desc``."""
+    unknown ``sort`` = ``ach_date desc`` then ``id desc``. ``search``
+    matches the company, the reference, the status and the notes."""
     q = db.query(ACHBatch).filter(ACHBatch.store_id == store_id)
+    needle = search.strip()
+    if needle:
+        like = f"%{needle}%"
+        q = q.filter(or_(
+            ACHBatch.company.ilike(like), ACHBatch.batch_ref.ilike(like),
+            ACHBatch.status.ilike(like), ACHBatch.notes.ilike(like),
+        ))
     return order_by_slug(
         q, SORT_COLUMNS, sort, direction,
         default=(ACHBatch.ach_date.desc(), ACHBatch.id.desc()),

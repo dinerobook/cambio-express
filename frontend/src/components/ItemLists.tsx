@@ -11,6 +11,7 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   LIST_WORDS, listPage, listPrice, type ItemListKind, type ItemListRow,
 } from "../lib/itemLists";
+import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert, Button, Card, ConfirmDelete, DataTable, Field, Input, Modal,
   ModalActions, MoneyInput, RowActions, useToast, type DataColumn,
@@ -135,15 +136,21 @@ export function ItemListTab({ kind, add, adding, onAdded }: {
   const rows: ItemListRow[] | undefined = kind === "category"
     ? categories.data?.categories : groups.data?.price_groups;
   const [deleting, setDeleting] = useState<ItemListRow | null>(null);
+  // In the address: Back from a list finds them as they were.
+  const found = useUrlFilterState({ q: "" }, {
+    defaultSort: { key: "name", direction: "asc" },
+  });
 
   const columns: DataColumn<ItemListRow>[] = [
-    { key: "name", header: t(words.one), render: (r) => r.name },
+    { key: "name", header: t(words.one), render: (r) => r.name, sortBy: (r) => r.name },
     {
       key: "items", header: t("pb.tabItems"), align: "right",
+      sortBy: (r) => r.item_count, sortFirst: "desc",
       render: (r) => fmtNumber(r.item_count),
     },
     ...(kind === "group" ? [{
       key: "price", header: t("item.retailPrice"), align: "right" as const,
+      sortBy: (r: ItemListRow) => listPrice(r) ?? -1,
       render: (r: ItemListRow) => {
         const price = listPrice(r);
         return price == null ? "—" : fmtMoney2(price);
@@ -170,6 +177,7 @@ export function ItemListTab({ kind, add, adding, onAdded }: {
           columns={columns}
           rows={rows}
           rowKey={(r) => r.id}
+          controls={found} sort={found.sort}
           onRowClick={(r) => navigate(listPage(kind, r.id))}
           rowLabel={(r) => t("itemList.open", { name: r.name })}
           isLoading={list.isLoading}

@@ -288,7 +288,7 @@ function VendorsTab({ add, adding, onAdded }: PopupProps) {
   // The row opens the vendor's popup (UI-STANDARDS §7 "Opening a
   // row"); the row menu holds only the other job, Delete.
   const columns: DataColumn<Vendor>[] = [
-    { key: "name", header: t("inv.colVendor"), render: (v) => v.name },
+    { key: "name", header: t("inv.colVendor"), render: (v) => v.name, sortBy: (v) => v.name },
     { key: "contact", header: t("pb.colContact"), render: (v) => v.contact_name || "—" },
     { key: "phone", header: t("common.phone"), render: (v) => v.phone || "—" },
     {
@@ -298,6 +298,7 @@ function VendorsTab({ add, adding, onAdded }: PopupProps) {
         : "—"),
     },
     { key: "items", header: t("pb.tabItems"), align: "right",
+      sortBy: (v) => v.item_count, sortFirst: "desc",
       render: (v) => (v.item_count > 0 ? (
         <AppLink
           to={`/price-book?vendor_id=${v.id}`}

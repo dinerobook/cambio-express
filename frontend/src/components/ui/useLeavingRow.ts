@@ -7,6 +7,8 @@ type Key = string | number;
 interface Shown<T> { row: T; key: Key; index: number; leaves: boolean; closes: boolean }
 interface State<T> {
   rows: T[]; keys: Key[];
+  /** The search and sort the rows were drawn under. */
+  view: string;
   /** The row on its way out, still drawn at its old place. */
   gone: { row: T; key: Key; at: number } | null;
   /** From which row on the list moves up, and by how much. */
@@ -35,16 +37,19 @@ export function goneAt(before: readonly Key[], now: readonly Key[]): number {
  *  gone for the keyboard and a screen reader. */
 export function useLeavingRow<T>(
   rows: T[], rowKey: (row: T, index: number) => Key,
+  /** The search and sort the table does by itself: when they change,
+   *  a row that is not there any more was not deleted. */
+  view = "",
 ): { shown: Shown<T>[]; gap: number; leavingRow: React.RefObject<HTMLTableRowElement | null> } {
   const leavingRow = useRef<HTMLTableRowElement>(null);
   const keys = rows.map(rowKey);
-  const [state, setState] = useState<State<T>>({ rows, keys, gone: null, closing: null });
+  const [state, setState] = useState<State<T>>({ rows, keys, view, gone: null, closing: null });
   let cur = state;
   if (state.rows !== rows) {
-    cur = { ...state, rows, keys };
+    cur = { ...state, rows, keys, view };
     if (keys.join("\n") !== state.keys.join("\n")) {
       // A key made from the place in the list does not say which row went.
-      const at = rowKey.length > 1 || !moves() ? -1 : goneAt(state.keys, keys);
+      const at = rowKey.length > 1 || state.view !== view || !moves() ? -1 : goneAt(state.keys, keys);
       cur.gone = at < 0 ? null : { row: state.rows[at], key: state.keys[at], at };
       cur.closing = null;
     }

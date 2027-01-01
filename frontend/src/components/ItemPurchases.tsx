@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useItemPurchases, type ItemPurchase } from "../api/catalog";
 import { formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
+import { useLocalFilters } from "../lib/useLocalFilters";
 import {
   AppLink, Card, DataTable, Pill, type DataColumn,
 } from "./ui";
@@ -13,7 +15,13 @@ import { t, tn, useT } from "../i18n";
 export function ItemPurchases({ itemId }: { itemId: number }) {
   useT(); // re-render on a language switch
   const [page, setPage] = useState(1);
-  const bought = useItemPurchases(itemId, page);
+  const filters = useLocalFilters({ q: "" });
+  const bought = useItemPurchases(itemId, page, useDebouncedValue(filters.params.q.trim()));
+  // Other words are another list, from its first page.
+  const controls = {
+    ...filters,
+    debounced: (key: "q", value: string) => { setPage(1); filters.debounced(key, value); },
+  };
   const columns: DataColumn<ItemPurchase>[] = [
     { key: "date", header: t("inv.colDate"), kind: "date", render: (p) => formatDate(p.invoice_date) },
     { key: "vendor", header: t("inv.colVendor"), render: (p) => p.vendor_name },
@@ -60,6 +68,7 @@ export function ItemPurchases({ itemId }: { itemId: number }) {
         error={bought.error}
         errorMessage={t("bought.loadFailed")}
         onRetry={() => { void bought.refetch(); }}
+        controls={controls} search={t("bought.search")}
         emptyTitle={t("bought.none")}
         emptyBody={t("bought.noneBody")}
         page={bought.data && {

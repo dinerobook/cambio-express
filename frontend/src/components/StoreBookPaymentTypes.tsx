@@ -207,6 +207,7 @@ export default function StoreBookPaymentTypes({
       <Card>
         <DataTable
           columns={columns} rows={rows} rowKey={(r) => r.code}
+          search={false} // a form: a hidden row would still be saved
           emptyTitle={t("pay.empty.title")} emptyBody={t("pay.empty.body")}
           emptyCta={add}
         />

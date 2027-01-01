@@ -202,6 +202,10 @@ def test_the_routes(client, test_store_id):
     assert (pay["invoice_count"], pay["card_count"], pay["fee_count"]) == (1, 1, 1)
     listed = client.get("/api/v2/fuel/payments", headers=h).json()
     assert listed["total"] == 1
+    for q, total in (("acme", 1), ("1001", 1), ("zzz", 0)):   # the search box
+        assert client.get(
+            f"/api/v2/fuel/payments?q={q}", headers=h,
+        ).json()["total"] == total
     # An own fee is deleted with the same box as an invoice; the undo of
     # a payment stays with Edit.
     fee_url = f"/api/v2/fuel/payments/fees/{fee_id}"

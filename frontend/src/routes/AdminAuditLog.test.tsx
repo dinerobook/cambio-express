@@ -37,6 +37,9 @@ function ok(over: Record<string, unknown> = {}) {
 }
 
 const args = () => useAdminAuditLog.mock.lastCall!;
+/** The filters, the page and the rows per page one request is made of. */
+const asked = (filters: object, page: number, perPage: number) =>
+  [{ q: "", actions: [], ...filters }, page, perPage];
 
 describe("Admin audit log", () => {
   beforeEach(() => {
@@ -50,33 +53,42 @@ describe("Admin audit log", () => {
     expect(screen.getByText("Rosa")).toBeInTheDocument();
     expect(screen.getByText("Transfer #41")).toBeInTheDocument();
     expect(screen.getByText("Showing 1–1 of 120")).toBeInTheDocument();
-    expect(args()).toEqual([1, "", "", "", 50]);
+    expect(args()).toEqual(asked({ target: "", action: "", user: "" }, 1, 50));
   });
 
   it("reads filters and page from the URL", () => {
     renderRoute(<AdminAuditLog />, { at: "/?target=batch&user=9&page=2" });
-    expect(args()).toEqual([2, "batch", "", "9", 50]);
+    expect(args()).toEqual(asked({ target: "batch", action: "", user: "9" }, 2, 50));
   });
 
   it("a filter change returns to page 1", async () => {
     renderRoute(<AdminAuditLog />, { at: "/?page=3" });
     await pickFilter("Action", "lock");
-    await waitFor(() => expect(args()).toEqual([1, "", "lock", "", 50]));
+    await waitFor(() => expect(args()).toEqual(asked({ target: "", action: "lock", user: "" }, 1, 50)));
   });
 
   it("pages forward and changes rows per page", async () => {
     const user = userEvent.setup();
     renderRoute(<AdminAuditLog />);
     await user.click(screen.getByRole("button", { name: /Next/ }));
-    await waitFor(() => expect(args()[0]).toBe(2));
+    await waitFor(() => expect(args()[1]).toBe(2));
     await user.selectOptions(screen.getByLabelText("Rows per page"), "100");
-    await waitFor(() => expect(args()).toEqual([1, "", "", "", 100]));
+    await waitFor(() => expect(args()).toEqual(asked({ target: "", action: "", user: "" }, 1, 100)));
+  });
+
+  it("searches the whole log, in the reader's own words for an action too", async () => {
+    setLanguage("es");
+    renderRoute(<AdminAuditLog />, { at: "/?page=3" });
+    await userEvent.setup().type(screen.getByRole("searchbox"), "creado");
+    await waitFor(() => expect(args()[0].q).toBe("creado"));
+    expect(args()[0].actions).toContain("created");
+    expect(args()[1]).toBe(1);
   });
 
   it("clears every filter", async () => {
     renderRoute(<AdminAuditLog />, { at: "/?action=lock&target=batch&page=2" });
     await userEvent.setup().click(screen.getByRole("button", { name: "Clear all" }));
-    await waitFor(() => expect(args()).toEqual([1, "", "", "", 50]));
+    await waitFor(() => expect(args()).toEqual(asked({ target: "", action: "", user: "" }, 1, 50)));
   });
 
   it("says so when nothing matches", () => {
@@ -120,7 +132,7 @@ describe("Admin audit log in Spanish", () => {
     setLanguage("es");
     renderRoute(<AdminAuditLog />, { at: "/?action=lock" });
     await userEvent.click(screen.getByRole("button", { name: "Quitar el filtro: Acción: Cerrar" }));
-    await waitFor(() => expect(args()).toEqual([1, "", "", "", 50]));
+    await waitFor(() => expect(args()).toEqual(asked({ target: "", action: "", user: "" }, 1, 50)));
   });
 
   it("an empty filter result says so in Spanish", () => {

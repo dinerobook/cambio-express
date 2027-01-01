@@ -127,5 +127,6 @@ export {
   type ToastTone,
 } from "./Toast";
 export { leaves } from "./overlay";
+export { searchRows, SHORT_LIST } from "./wholeList";
 /* eslint-enable react-refresh/only-export-components */
 export { PressCatcher } from "./PressCatcher";

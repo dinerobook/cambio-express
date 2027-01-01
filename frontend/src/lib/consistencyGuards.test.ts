@@ -685,6 +685,34 @@ describe("one look for the same thing", () => {
     expect(words).toEqual([]);
   });
 
+  // Owner, 2027-01-01: "we should have all basics on the shared table".
+  // A list held whole is searched by the table; one its server pages
+  // must ask that server, so the page has to hand it a box.
+  it("gives every paged list a search box", () => {
+    const own = new Set([
+      "../components/AuditTable.tsx", // hands on what its page gives
+      "../routes/ItemPage.tsx", // one item's prices, by date
+      "../routes/Transactions.tsx", // its box is over the figures too
+      "../routes/TransactionItems.tsx",
+      "../routes/ItemMovement.tsx",
+    ]);
+    const bare = routeFiles.filter(([p, src]) => !own.has(p)
+      && ["DataTable", "AuditTable"].some((name) => tags(src, name).some((tag) =>
+        /\spage=/.test(tag) && !/\ssearch=|\{\.\.\./.test(tag))));
+    expect(bare.map(([p]) => p)).toEqual([]);
+  });
+
+  it("turns the table's own search off only where it would be in the way", () => {
+    const off = routeFiles.filter(([, src]) => src.includes("search={false}")).map(([p]) => p);
+    expect(off.sort()).toEqual([
+      "../components/StoreBookPaymentTypes.tsx", // a form
+      "../routes/AdminTimeClock.tsx", // one person's days
+      "../routes/CountStock.tsx", // the scan box above
+      "../routes/Customers.tsx", // the page's own box above
+      "../routes/PurchaseInvoices.tsx", // opened under a vendor's row
+    ]);
+  });
+
   it("shows a day in a list only through the column's kind", () => {
     const bad = routeFiles.flatMap(([p, src]) =>
       [...src.matchAll(/render: \(\w+\) => (?:<span[^>]*>\{)?format(?:Date|DateTime|Timestamp|DayLabel)\(/g)]

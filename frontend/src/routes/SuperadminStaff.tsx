@@ -125,6 +125,7 @@ export default function SuperadminStaff() {
           columns={[
             {
               key: "name", header: t("staff.colName"),
+              sortBy: (s) => s.full_name || s.username,
               render: (s) => (
                 <span className={styles.name}>
                   {s.full_name || s.username}
@@ -151,6 +152,7 @@ export default function SuperadminStaff() {
             },
             {
               key: "last", header: t("staff.colLastSignIn"),
+              sortBy: (s) => s.last_login_at ?? "", sortFirst: "desc",
               render: (s) => (
                 <span className={styles.meta}>
                   {s.last_login_at ? formatTimestamp(s.last_login_at) : t("staff.neverSignedIn")}

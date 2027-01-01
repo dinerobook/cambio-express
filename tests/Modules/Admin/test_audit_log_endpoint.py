@@ -5,6 +5,7 @@ Powers /app/admin/audit-log. Mirrors the legacy Jinja
 target / action / user query params, page is 1-based, per_page
 is 50.
 """
+from urllib.parse import urlencode
 from datetime import timedelta
 from tests._app import db, db_session
 from api.Core.Clock import utc_now
@@ -410,3 +411,55 @@ def test_audit_log_csv_exports_every_row(client, test_store_id):
     assert resp.status_code == 200
     # header + 530 rows
     assert len(resp.data.decode().strip().splitlines()) == 531
+
+
+# ── search ──────────────────────────────────────────────────
+
+
+def test_audit_log_search_finds_who_what_and_details(client, test_store_id):
+    with db_session():
+        _seed_op_row(test_store_id, action="status_changed")
+        _seed_tx_row(test_store_id, action="created")
+    h = {"Authorization": f"Bearer {_login(client, test_store_id)}"}
+
+    def found(**params):
+        body = client.get(f"/api/v2/admin/audit-log?{urlencode(params)}", headers=h).get_json()
+        assert body["total"] == len(body["rows"])
+        return sorted(r["action"] for r in body["rows"])
+
+    assert found(q="status changed") == ["status_changed"]  # a space is "_"
+    assert found(q="daily report") == ["status_changed"]
+    assert found(q="cashier") == ["created"]                 # who
+    assert found(q="seeded") == ["status_changed"]           # details
+    assert found(q="transfer #1") == ["created"]
+    assert found(q="zzz") == []
+    # The reader's own words for an action arrive as its slugs, and
+    # mean nothing without a search.
+    assert found(q="creado", actions="created, create") == ["created"]
+    assert found(actions="created") == ["created", "status_changed"]
+    # With a filter on, both must hold.
+    assert found(q="cashier", target="batch") == []
+
+
+def test_audit_log_search_stays_in_the_store(client, test_store_id):
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        other = Store(name="Other", slug="other-audit-search")
+        db.session.add(other); db.session.commit()
+        _seed_op_row(other.id, action="lock")
+    h = {"Authorization": f"Bearer {_login(client, test_store_id)}"}
+    body = client.get(
+        "/api/v2/admin/audit-log?" + urlencode({"q": "seeded"}), headers=h,
+    ).get_json()
+    assert body["rows"] == []
+
+
+def test_audit_log_csv_holds_what_was_searched(client, test_store_id):
+    with db_session():
+        _seed_op_row(test_store_id, action="lock")
+        _seed_tx_row(test_store_id)
+    h = {"Authorization": f"Bearer {_login(client, test_store_id)}"}
+    text = client.get(
+        "/api/v2/admin/audit-log.csv?" + urlencode({"q": "cashier"}), headers=h,
+    ).get_data(as_text=True)
+    assert "Created transfer #1" in text and "seeded by tests" not in text

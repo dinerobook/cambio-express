@@ -631,6 +631,7 @@ many wait as there are papers they may have paid.
 | **The Retail P&L**: the same store with every row joined, and none | The same to the cent, every line and day | `test_the_profit_is_the_same_joined_or_not` |
 | A store with no bank, or none of it opened | Enters, verifies, pays and deletes as before | `test_a_store_without_a_bank_notices_nothing` |
 | **Waiting for the bank**: a check written and not seen yet | One line for each check, its papers' sum, with the way to its invoice; waiting for 20 days, then "Not seen"; gone when it is joined | `test_checks_written_wait_for_the_bank` `ReconcileParts: a check written to a vendor waits here, with the way to its invoice` |
+| Looking for one check among the waiting ones | The list's own search finds it by its number or its vendor; sorted by What, one vendor's checks stand together | `ReconcileParts: finds a waiting check by its number or its vendor, and sorts by who` |
 | Checks from before the bank was connected, or older than 90 days; cash and bank payments | Not there | `test_checks_written_wait_for_the_bank` |
 | **Money services only** | Nothing new: no question, no word of it, no category, and no invoice is read | `test_a_money_services_store_sees_nothing_new` |
 | Both, and a daily book entry or a returned check fits too | Never joined by itself; the person sees both and picks | `test_a_row_that_fits_both_is_picked_by_a_person` |

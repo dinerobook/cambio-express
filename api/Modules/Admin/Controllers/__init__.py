@@ -1040,6 +1040,20 @@ def get_admin_audit_log_route(
     target: str = Query("", max_length=40),
     action: str = Query("", max_length=40),
     user:   str = Query("", max_length=20),
+    q: str = Query(
+        "", max_length=120,
+        description=(
+            "Search: what was done (a space counts as '_'), who did it, "
+            "what it was done to, and the details."
+        ),
+    ),
+    actions: str = Query(
+        "", max_length=4000,
+        description=(
+            "Comma-separated action slugs whose words (in the reader's "
+            "language) contain the search: their rows match `q` too."
+        ),
+    ),
     page:   int = Query(1, ge=1),
     per_page: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
@@ -1057,7 +1071,7 @@ def get_admin_audit_log_route(
         db, store_id=store_id,
         target_filter=target.strip(),
         action_filter=action.strip(),
-        user_filter=user.strip(),
+        user_filter=user.strip(), q=q, actions=actions,
         page=page, per_page=per_page,
     )
     return AdminAuditLogResponse(
@@ -1082,11 +1096,25 @@ def export_admin_audit_log_csv_route(
     target: str = Query("", max_length=40),
     action: str = Query("", max_length=40),
     user:   str = Query("", max_length=20),
+    q: str = Query(
+        "", max_length=120,
+        description=(
+            "Search: what was done (a space counts as '_'), who did it, "
+            "what it was done to, and the details."
+        ),
+    ),
+    actions: str = Query(
+        "", max_length=4000,
+        description=(
+            "Comma-separated action slugs whose words (in the reader's "
+            "language) contain the search: their rows match `q` too."
+        ),
+    ),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> Response:
     """CSV export of the operator audit feed for the principal's
-    store.  Honors the same filter triplet as the paginated
+    store.  Honors the same filters and search as the paginated
     JSON endpoint above so the operator can preview filters in
     the UI, then click "Download CSV" to pull the same slice.
 
@@ -1107,7 +1135,7 @@ def export_admin_audit_log_csv_route(
             db, store_id=store_id,
             target_filter=target.strip(),
             action_filter=action.strip(),
-            user_filter=user.strip(),
+            user_filter=user.strip(), q=q, actions=actions,
             page=page, per_page=200,
         )
         all_rows.extend(payload["rows"])

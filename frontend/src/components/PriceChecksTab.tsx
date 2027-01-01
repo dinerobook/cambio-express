@@ -10,9 +10,10 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import type { ItemArrival } from "../lib/itemForm";
 import { marginOf, priceAfterCost } from "../lib/itemPrice";
 import { DEFAULT_PAGE_SIZE, pageOf } from "../lib/pagination";
+import { useLocalFilters } from "../lib/useLocalFilters";
 import {
   AppLink, Button, Card, DataTable, ErrorState, MoneyInput, PageSkeleton,
-  Section, useToast, type DataColumn,
+  Section, useToast, type DataColumn, searchRows, SHORT_LIST,
 } from "./ui";
 import styles from "./PriceChecksTab.module.css";
 import { t, tn, useT } from "../i18n";
@@ -35,6 +36,7 @@ export function PriceChecksTab() {
   const [typed, setTyped] = useState<Readonly<Record<number, number>>>({});
   const [busy, setBusy] = useState<number | null>(null);
   const [page, setPage] = useState(1);
+  const filters = useLocalFilters({ q: "" });
 
   if (checks.isLoading) return <PageSkeleton />;
   if (!checks.data) {
@@ -188,7 +190,9 @@ export function PriceChecksTab() {
       ),
     },
   ];
-  const shown = pageOf(atRegister, page, DEFAULT_PAGE_SIZE);
+  const shown = pageOf(
+    searchRows(atRegister, register, filters.params.q), page, DEFAULT_PAGE_SIZE,
+  );
 
   return (
     <>
@@ -206,6 +210,11 @@ export function PriceChecksTab() {
             <DataTable
               columns={register} rows={shown.rows} rowKey={(row) => row.item_id}
               emptyTitle={t("checks.upNone")}
+              controls={{
+                ...filters,
+                debounced: (key, value) => { setPage(1); filters.debounced(key, value); },
+              }}
+              search={atRegister.length > SHORT_LIST ? t("table.search") : undefined}
               page={{ ...shown, onPage: setPage }}
             />
           </Card>

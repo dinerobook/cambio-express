@@ -140,14 +140,16 @@ def recent_store_batches(
 
 def page_store_batches(
     db: Session, store_id: int, pagination: PaginationParams,
-    *, sort: str = "", direction: str = "desc",
+    *, sort: str = "", direction: str = "desc", search: str = "",
 ) -> tuple[list[BatchSummary], int, int]:
     """One page of the store's batches, sorted across every page
     before slicing. Returns ``(summaries, total, total_pages)``.
     Credits are worked out over the whole store, so a batch on page
     two still sees the credit its predecessor on page one passes on."""
     payload = paginate(
-        batches_query(db, store_id, sort=sort, direction=direction),
+        batches_query(
+            db, store_id, sort=sort, direction=direction, search=search,
+        ),
         pagination,
     )
     return (

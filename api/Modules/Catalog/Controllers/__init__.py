@@ -446,6 +446,10 @@ def item_changes_route(
 def item_purchases_route(
     item_id: int = Path(..., ge=1),
     pagination: PaginationParams = Depends(pagination_dep),
+    q: str = Query(
+        "", max_length=120,
+        description="Search: the vendor and the invoice number.",
+    ),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ItemPurchaseListResponse:
@@ -470,7 +474,7 @@ def item_purchases_route(
             to_verify=bill.verified_at is None,
         )
 
-    payload = paginate(purchases_query(db, sid, item_id), pagination, adapter=row)
+    payload = paginate(purchases_query(db, sid, item_id, q), pagination, adapter=row)
     return ItemPurchaseListResponse(
         rows=payload["rows"], total=payload["total"],
         page=payload["page"], total_pages=payload["total_pages"],

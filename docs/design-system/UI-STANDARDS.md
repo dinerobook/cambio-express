@@ -1157,7 +1157,26 @@ needed if the kit had been checked first.
     the default order, `dir` validated by `SORT_DIR_PATTERN`). A
     list the server sends whole for other reasons (a store's
     employees, read by pickers too) sorts and pages with `sortRows`
-    / `pageOf` instead.
+    / `pageOf` instead, and searches with `searchRows`.
+  - **Search is part of the table** (owner, 2027-01-01: "we should have
+    all basics on the shared table"). Every list can be searched:
+    - *A list the browser holds whole* (no `page`, no totals row): the
+      table does it. A page asks for nothing; the box is there once the
+      list has more than 5 rows (`SHORT_LIST`), and finds what the rows
+      show: every word typed, in any column, accents and capitals
+      aside. A cell whose words a component writes gives them in
+      `words` (or has a `csv` value). `sortBy` on a column adds its
+      sort button, done here too; the page's order stays until one is
+      pressed. An `exportCsv` with `allRows` saves what is on screen.
+      A list whose rows open another page passes
+      `controls={useUrlFilterState({ q: "" })}`, so Back finds it as it
+      was. A list that keeps an order that means something (a category
+      and its sub-categories) has no `sortBy`.
+    - *A list its server pages* passes `search` (what the box looks
+      through) with its `controls`, and the endpoint takes `q`.
+    - `search={false}` only for a form drawn as a table, a list opened
+      inside a row, or one the page's own box already searches. The
+      guard in `consistencyGuards.test.ts` names each of them.
   - **Money stays on one line.** A column with `align: "right"`
     (money, counts) never wraps on a desktop table: "$18,003.00"
     broke into "$18,003" / ".00". The table scrolls inside its box

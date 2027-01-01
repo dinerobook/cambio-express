@@ -254,18 +254,19 @@ describe("ExpectedTable", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("pull of Intermex");
   });
 
+  const check = (day: string, ids: number[], number: string, vendor = "Frio Distributing") => ({
+    kind: "vendor_check", day, amount: 500, status: "waiting", label: vendor,
+    entry_id: null, entry_kind: null, pull: null,
+    vendor_payment: {
+      vendor_id: 3, vendor_name: vendor, total: 500, same_check: false,
+      invoices: ids.map((id) => ({
+        id, invoice_number: String(id), invoice_date: day, total: 500 / ids.length,
+        status: "paid", paid_how: "check", check_number: number,
+      })),
+    },
+  });
+
   it("a check written to a vendor waits here, with the way to its invoice", () => {
-    const check = (day: string, ids: number[], number: string) => ({
-      kind: "vendor_check", day, amount: 500, status: "waiting", label: "Frio Distributing",
-      entry_id: null, entry_kind: null, pull: null,
-      vendor_payment: {
-        vendor_id: 3, vendor_name: "Frio Distributing", total: 500, same_check: false,
-        invoices: ids.map((id) => ({
-          id, invoice_number: String(id), invoice_date: day, total: 500 / ids.length,
-          status: "paid", paid_how: "check", check_number: number,
-        })),
-      },
-    });
     useReconcileExpected.mockReturnValue({
       data: {
         enabled: true,
@@ -283,6 +284,33 @@ describe("ExpectedTable", () => {
     expect(link("Check to Frio Distributing")).toHaveAttribute("href", "/purchase-invoices/20");
     // Only the pull opens something: its row is the one to click.
     expect(screen.getAllByRole("button", { name: /^Open/ })).toHaveLength(1);
+  });
+
+  it("finds a waiting check by its number or its vendor, and sorts by who", async () => {
+    useReconcileExpected.mockReturnValue({
+      data: {
+        enabled: true,
+        rows: [...ROWS, check("2026-12-12", [17], "1042"), check("2026-12-11", [18], "207", "Acme Dairy"),
+          check("2026-12-10", [20], "1043"), check("2026-12-09", [21], "208", "Acme Dairy")],
+      },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    wrap(<ExpectedTable />);
+    // The row of a pull is a button, so the rows are read as the table has them.
+    const whats = () => [...document.querySelectorAll("tbody tr")]
+      .map((r) => r.children[1].textContent);
+    const box = screen.getByRole("searchbox");
+    await userEvent.type(box, "1042");
+    expect(whats()).toEqual(["Check 1042 to Frio Distributing"]);
+    await userEvent.clear(box);
+    await userEvent.type(box, "acme");
+    expect(whats()).toEqual(["Check 207 to Acme Dairy", "Check 208 to Acme Dairy"]);
+    await userEvent.clear(box);
+    await userEvent.click(screen.getByRole("button", { name: /^What/ }));
+    expect(whats()).toEqual([
+      "Check 207 to Acme Dairy", "Check 208 to Acme Dairy", "Cash drop",
+      "Check 1042 to Frio Distributing", "Check 1043 to Frio Distributing", "Intermex ACH pull",
+    ]);
   });
 
   it("says so when nothing is waiting", () => {

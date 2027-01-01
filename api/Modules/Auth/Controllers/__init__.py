@@ -1436,6 +1436,20 @@ def push_unsubscribe_route(
 def get_my_activity_route(
     target: str = Query("", max_length=40),
     action: str = Query("", max_length=40),
+    q: str = Query(
+        "", max_length=120,
+        description=(
+            "Search: what was done (a space counts as '_'), who did it, "
+            "what it was done to, and the details."
+        ),
+    ),
+    actions: str = Query(
+        "", max_length=4000,
+        description=(
+            "Comma-separated action slugs whose words (in the reader's "
+            "language) contain the search: their rows match `q` too."
+        ),
+    ),
     page:   int = Query(1, ge=1),
     per_page: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
@@ -1458,7 +1472,7 @@ def get_my_activity_route(
     payload = list_my_activity(
         db, user_id=int(sub),
         target_filter=target.strip(),
-        action_filter=action.strip(),
+        action_filter=action.strip(), q=q, actions=actions,
         page=page, per_page=per_page,
     )
     return MyActivityResponse(
