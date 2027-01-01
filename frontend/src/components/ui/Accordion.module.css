@@ -151,3 +151,18 @@
   border-radius: 0.5rem;
   animation: accordionBodyIn 200ms ease both;
 }
+
+/* The body unfolds to its own height where the browser can (elsewhere
+   it fades in, as before). Nothing stays clipped once it is open. */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  .details[data-unfolds] { interpolate-size: allow-keywords; }
+
+  .details[data-unfolds][open]::details-content {
+    animation: unfold var(--ds-dur-slow) var(--ds-ease);
+  }
+}
+
+@keyframes unfold {
+  from { height: 0; overflow: clip; }
+  to   { height: auto; overflow: clip; }
+}

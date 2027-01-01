@@ -11,6 +11,7 @@
  */
 
 .bar {
+  position: relative;
   display: flex;
   gap: 0.25rem;
   align-items: stretch;
@@ -49,7 +50,30 @@
   border-radius: 999px;
 }
 
+/* The green box behind the open tab (Tabs.tsx places it). The front
+   edge leaves first, like the switch's thumb. */
+.pill {
+  display: none;
+  position: absolute;
+  top: 0.2rem;
+  bottom: 0.2rem;
+  border-radius: 0.5rem;
+  background: var(--db-neon-glow-15);
+  pointer-events: none;
+}
+
+.bar[data-pill] > .pill { display: block; }
+
+.pill[data-slide="right"] {
+  transition: right var(--ds-dur-base) var(--ds-ease), left var(--ds-dur-spring) var(--ds-spring);
+}
+
+.pill[data-slide="left"] {
+  transition: left var(--ds-dur-base) var(--ds-ease), right var(--ds-dur-spring) var(--ds-spring);
+}
+
 .tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -86,6 +110,8 @@
   background: var(--db-neon-glow-15);
   color: var(--db-accent);
 }
+
+.bar[data-pill] > .tab.isActive { background: transparent; }
 
 .count {
   min-width: 1.5rem;

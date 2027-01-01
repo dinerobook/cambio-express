@@ -894,6 +894,17 @@ button and the search move with a soft spring. Our own CSS, no library.
   keep their own "+ New transfer".
 - Search grows out of its icon on a phone's top bar. A list's search box
   is always open.
+- **Already in the kit, so a page does nothing for them** (owner,
+  2027-01-01, "make more where necessary"): the green box of `<TabsBar>`
+  slides to the open tab; `<Checkbox>` draws its tick; a `busy`
+  `<Button>` shows a turning ring in place of its words, at the same
+  size, after the first 200 ms; "Copied" and a saved message draw their
+  tick; `<Modal>` grows out of the button that opened it (a phone keeps
+  the sheet from the bottom); `<Accordion>` and `<Disclosure>` unfold;
+  the bell rings ONCE when something new arrives; the sun turns into the
+  moon.
+- What is open or ticked when the page comes does not move. Only a press,
+  or something new, does.
 
 ## 6. Reuse before you build — MANDATORY
 

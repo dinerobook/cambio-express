@@ -218,7 +218,7 @@ function ToneIcon({ tone }: { tone: ToastTone }) {
     return (
       <svg {...common}>
         <circle cx="12" cy="12" r="10" />
-        <polyline points="8 12 11 15 16 9" />
+        <polyline className="ds-tick" pathLength={1} points="8 12 11 15 16 9" />
       </svg>
     );
   }
