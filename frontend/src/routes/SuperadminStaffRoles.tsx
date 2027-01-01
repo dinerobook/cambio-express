@@ -14,6 +14,7 @@ import { resourceLabel } from "../components/PermissionMatrixTable";
 import { TeamTabs } from "../components/TeamTabs";
 import { apiErrorMessage } from "../lib/api";
 import { fmtNumber } from "../lib/formatters";
+import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { t as translate, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./SuperadminStaff.module.css";
@@ -33,6 +34,8 @@ export default function SuperadminStaffRoles() {
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // In the address: Back from a row finds the list as it was.
+  const found = useUrlFilterState({ q: "" });
   const newButton = (
     <ButtonLink tone="primary" to="/superadmin/staff/roles/new" perm="sa_staff_roles.create">
       {t("staffRoles.new")}
@@ -119,6 +122,7 @@ export default function SuperadminStaffRoles() {
           ]}
           rows={list}
           rowKey={(r) => r.id}
+          controls={found}
           // The row opens the role; its page shows it read-only for
           // the role you are in (UI-STANDARDS §7 "Opening a row").
           onRowClick={(r) => navigate(`/superadmin/staff/roles/${r.id}`)}

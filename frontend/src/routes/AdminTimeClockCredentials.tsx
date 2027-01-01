@@ -156,10 +156,12 @@ export default function AdminTimeClockCredentials() {
             columns={[
               {
                 key: "cashier", header: t("schedule.cashier"),
+                sortBy: (r) => r.employee_name,
                 render: (r) => <strong>{r.employee_name}</strong>,
               },
               {
                 key: "status", header: t("common.status"),
+                sortBy: (r) => (r.has_passkey ? 1 : 0),
                 render: (r) => (r.has_passkey
                   ? <Pill tone="success">{t("punch.registered")}</Pill>
                   : <Pill tone="warning">{timeClockStatusLabel("pending")}</Pill>),

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -160,21 +160,28 @@ describe("Batches list", () => {
   it("sorts through the header buttons and the URL, toggling direction", async () => {
     renderPage();
     expect(useBatches).toHaveBeenLastCalledWith(
-      { sort: "ach_date", direction: "desc", page: 1, perPage: 50 });
+      { sort: "ach_date", direction: "desc", page: 1, perPage: 50, q: "" });
     // Money starts largest first, then flips.
     await userEvent.click(screen.getByRole("button", { name: /^ACH amount/ }));
     expect(useBatches).toHaveBeenLastCalledWith(
-      { sort: "ach_amount", direction: "desc", page: 1, perPage: 50 });
+      { sort: "ach_amount", direction: "desc", page: 1, perPage: 50, q: "" });
     expect(screen.getByTestId("loc")).toHaveTextContent("?sort=ach_amount&dir=desc");
     await userEvent.click(screen.getByRole("button", { name: /^ACH amount/ }));
     expect(useBatches).toHaveBeenLastCalledWith(
-      { sort: "ach_amount", direction: "asc", page: 1, perPage: 50 });
+      { sort: "ach_amount", direction: "asc", page: 1, perPage: 50, q: "" });
     expect(screen.getByRole("columnheader", { name: /ACH amount/ }))
       .toHaveAttribute("aria-sort", "ascending");
     // Text columns start A→Z.
     await userEvent.click(screen.getByRole("button", { name: /^Company/ }));
     expect(useBatches).toHaveBeenLastCalledWith(
-      { sort: "company", direction: "asc", page: 1, perPage: 50 });
+      { sort: "company", direction: "asc", page: 1, perPage: 50, q: "" });
+  });
+
+  it("searches every batch, from the first page", async () => {
+    renderPage("/batches?page=3");
+    await userEvent.type(screen.getByRole("searchbox"), "maxi");
+    await waitFor(() => expect(useBatches).toHaveBeenLastCalledWith(
+      expect.objectContaining({ q: "maxi", page: 1 })));
   });
 
   it("pages through batches and keeps the page in the URL", async () => {

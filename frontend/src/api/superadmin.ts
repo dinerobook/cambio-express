@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
+import { setAuditSearch } from "./admin";
 import type { components } from "./openapi";
 
 export type SuperadminStoreDetailResponse = components["schemas"]["SuperadminStoreDetailResponse"];
@@ -160,8 +161,7 @@ export function fetchSuperadminAuditLog(
   const p = new URLSearchParams();
   p.set("page", String(page));
   p.set("per_page", String(perPage));
-  if (q) p.set("q", q);
-  if (q && actions.length > 0) p.set("actions", actions.join(","));
+  setAuditSearch(p, { q, actions });
   return api<SuperadminAuditListResponse>(
     `/api/v2/superadmin/audit-log?${p.toString()}`,
   );

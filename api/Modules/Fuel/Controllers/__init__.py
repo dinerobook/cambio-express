@@ -585,12 +585,16 @@ def delete_own_fee_route(
 @router.get("/payments", response_model=FuelPaymentListResponse)
 def list_payments_route(
     pagination: PaginationParams = Depends(),
+    q: str = Query(
+        "", max_length=120,
+        description="Search: who was paid, the reference and the bank.",
+    ),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelPaymentListResponse:
     from api.Modules.Fuel.Services.payments import list_payments
     store_id = _store(db, claims, "fuel_invoices", "read")
-    page = paginate(list_payments(db, store_id), pagination, adapter=_payment_row)
+    page = paginate(list_payments(db, store_id, q), pagination, adapter=_payment_row)
     return FuelPaymentListResponse(**page)
 
 

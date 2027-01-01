@@ -49,8 +49,10 @@ export default function FuelPayments() {
   const qc = useQueryClient();
   const toast = useToast();
   const open = useFuelOpen();
-  const filters = useUrlFilterState({}, { pageSizeKey: "fuel-payments" });
-  const made = useFuelPayments({ page: filters.page, perPage: filters.perPage });
+  const filters = useUrlFilterState({ q: "" }, { pageSizeKey: "fuel-payments" });
+  const made = useFuelPayments({
+    page: filters.page, perPage: filters.perPage, q: filters.params.q,
+  });
   const canEdit = canDo("fuel_invoices.update");
   const [paying, setPaying] = useState(false);
   const [feeFor, setFeeFor] = useState<FuelCardRow | null>(null);
@@ -235,6 +237,7 @@ export default function FuelPayments() {
             columns={paymentCols} rows={made.data?.rows} rowKey={(r) => r.id}
             isLoading={made.isLoading} isError={made.isError} error={made.error}
             onRetry={() => { void made.refetch(); }}
+            controls={filters} search={t("fuel.pay.search")}
             emptyTitle={t("fuel.pay.noPayments")}
             // Nothing to pay: nothing to press in its middle either.
             emptyCta={data && !nothingOpen ? addPayment : undefined}

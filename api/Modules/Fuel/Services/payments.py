@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from api.Core.Database import lock_store
@@ -376,11 +376,18 @@ def delete_payment(db: Session, store_id: int, payment_id: int) -> FuelPayment:
     return payment
 
 
-def list_payments(db: Session, store_id: int) -> Any:
-    return (
-        db.query(FuelPayment).filter(FuelPayment.store_id == store_id)
-        .order_by(FuelPayment.pay_date.desc(), FuelPayment.id.desc())
-    )
+def list_payments(db: Session, store_id: int, search: str = "") -> Any:
+    """The store's payments, newest first. ``search`` matches who was
+    paid, the reference and the bank."""
+    query = db.query(FuelPayment).filter(FuelPayment.store_id == store_id)
+    needle = search.strip()
+    if needle:
+        like = f"%{needle}%"
+        query = query.filter(or_(
+            FuelPayment.payee.ilike(like), FuelPayment.ref_no.ilike(like),
+            FuelPayment.bank.ilike(like),
+        ))
+    return query.order_by(FuelPayment.pay_date.desc(), FuelPayment.id.desc())
 
 
 __all__ = [

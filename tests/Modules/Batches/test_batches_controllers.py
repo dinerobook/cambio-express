@@ -1,4 +1,5 @@
 """HTTP integration tests for the Batches Controllers."""
+from urllib.parse import urlencode
 from datetime import date
 
 from fastapi.testclient import TestClient
@@ -506,3 +507,31 @@ def test_write_endpoints_require_jwt(client):
     assert p.status_code == 401
     assert u.status_code == 401
     assert t.status_code == 401
+
+
+def test_list_search_finds_company_reference_status_and_notes(client, test_store_id):
+    with db_session():
+        from api.Modules.Batches.Models import ACHBatch
+        _seed_batch(test_store_id, batch_ref="IMX-77", company="Intermex")
+        noted = _seed_batch(test_store_id, batch_ref="MX-1", company="Maxi", status="Cleared")
+        db.session.get(ACHBatch, noted).notes = "Holiday week"
+        db.session.commit()
+    h = {"Authorization": f"Bearer {_login(client, test_store_id)}"}
+
+    def refs(q):
+        body = client.get(
+            f"/api/v2/batches?{urlencode({"page": 1, "q": q})}", headers=h,
+        ).get_json()
+        assert body["total"] == len(body["rows"])
+        return sorted(r["batch_ref"] for r in body["rows"])
+
+    assert refs("imx") == ["IMX-77"]
+    assert refs("maxi") == refs("holiday") == refs(" clear ") == ["MX-1"]
+    assert refs("") == ["IMX-77", "MX-1"]
+    assert refs("zzz") == []
+
+
+def test_list_search_refuses_an_endless_text(client, test_store_id):
+    h = {"Authorization": f"Bearer {_login(client, test_store_id)}"}
+    resp = client.get(f"/api/v2/batches?{urlencode({"page": 1, "q": "x" * 121})}", headers=h)
+    assert resp.status_code == 422

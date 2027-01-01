@@ -36490,6 +36490,32 @@
             }
           },
           {
+            "description": "Search: what was done (a space counts as '_'), who did it, what it was done to, and the details.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Search: what was done (a space counts as '_'), who did it, what it was done to, and the details.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+            "in": "query",
+            "name": "actions",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+              "maxLength": 4000,
+              "title": "Actions",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
             "required": false,
@@ -36575,7 +36601,7 @@
     },
     "/admin/audit-log.csv": {
       "get": {
-        "description": "CSV export of the operator audit feed for the principal's\nstore.  Honors the same filter triplet as the paginated\nJSON endpoint above so the operator can preview filters in\nthe UI, then click \"Download CSV\" to pull the same slice.\n\nStreams the full filtered set (no pagination) so a year-end\ncompliance pull is one click \u2014 typical store has a few\nthousand rows / year which fits in memory comfortably.",
+        "description": "CSV export of the operator audit feed for the principal's\nstore.  Honors the same filters and search as the paginated\nJSON endpoint above so the operator can preview filters in\nthe UI, then click \"Download CSV\" to pull the same slice.\n\nStreams the full filtered set (no pagination) so a year-end\ncompliance pull is one click \u2014 typical store has a few\nthousand rows / year which fits in memory comfortably.",
         "operationId": "export_admin_audit_log_csv_route_admin_audit_log_csv_get",
         "parameters": [
           {
@@ -36608,6 +36634,32 @@
               "default": "",
               "maxLength": 20,
               "title": "User",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Search: what was done (a space counts as '_'), who did it, what it was done to, and the details.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Search: what was done (a space counts as '_'), who did it, what it was done to, and the details.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+            "in": "query",
+            "name": "actions",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+              "maxLength": 4000,
+              "title": "Actions",
               "type": "string"
             }
           },
@@ -40932,6 +40984,32 @@
               "default": "",
               "maxLength": 40,
               "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Search: what was done (a space counts as '_'), who did it, what it was done to, and the details.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Search: what was done (a space counts as '_'), who did it, what it was done to, and the details.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+            "in": "query",
+            "name": "actions",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+              "maxLength": 4000,
+              "title": "Actions",
               "type": "string"
             }
           },
@@ -45967,6 +46045,19 @@
             }
           },
           {
+            "description": "Search a page's list: the company, the reference, the status and the notes.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Search a page's list: the company, the reference, the status and the notes.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -49426,6 +49517,19 @@
               "minimum": 1,
               "title": "Item Id",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Search: the vendor and the invoice number.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Search: the vendor and the invoice number.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
             }
           },
           {
@@ -59623,6 +59727,19 @@
       "get": {
         "operationId": "list_payments_route_fuel_payments_get",
         "parameters": [
+          {
+            "description": "Search: who was paid, the reference and the bank.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Search: who was paid, the reference and the bank.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "page",

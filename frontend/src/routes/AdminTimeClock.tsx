@@ -181,6 +181,7 @@ export default function AdminTimeClock() {
               onDelete: (r) => setPendingDelete(r.id),
             })}
             rows={g.rows}
+            search={false} // one person's days; the filters are above
             rowKey={(r) => r.id}
             // The row opens the shift (UI-STANDARDS §7 "Opening a row");
             // the caret on its left opens its change history under it,

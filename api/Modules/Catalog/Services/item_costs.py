@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from api.Core.Clock import utc_now
 from api.Modules.Catalog.Models import (
-    ItemCost, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
+    ItemCost, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.prices import (
     By, cost_today, note_cost, set_price_and_cost,
@@ -237,9 +237,12 @@ def share_cost(
     db.flush()
 
 
-def purchases_query(db: Session, store_id: int, item_id: int) -> Any:
-    """Every line an item was bought on, newest first."""
-    return (
+def purchases_query(
+    db: Session, store_id: int, item_id: int, search: str = "",
+) -> Any:
+    """Every line an item was bought on, newest first. ``search``
+    matches the vendor and the invoice number."""
+    query = (
         db.query(PurchaseInvoiceLine)
           .options(
               selectinload(PurchaseInvoiceLine.invoice)
@@ -250,10 +253,18 @@ def purchases_query(db: Session, store_id: int, item_id: int) -> Any:
               PurchaseInvoiceLine.store_id == store_id,
               PurchaseInvoiceLine.item_id == item_id,
           )
-          .order_by(
-              PurchaseInvoice.invoice_date.desc(), PurchaseInvoice.id.desc(),
-              PurchaseInvoiceLine.id.desc(),
-          )
+    )
+    needle = search.strip()
+    if needle:
+        like = f"%{needle}%"
+        query = query.outerjoin(
+            Vendor, Vendor.id == PurchaseInvoice.vendor_id,
+        ).filter(or_(
+            Vendor.name.ilike(like), PurchaseInvoice.invoice_number.ilike(like),
+        ))
+    return query.order_by(
+        PurchaseInvoice.invoice_date.desc(), PurchaseInvoice.id.desc(),
+        PurchaseInvoiceLine.id.desc(),
     )
 
 

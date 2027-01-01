@@ -14,28 +14,43 @@ export type AdminAuditUserOption = components["schemas"]["AdminAuditUserOption"]
 
 export type AdminAuditLogResponse = components["schemas"]["AdminAuditLogResponse"];
 
+/** The search box of an audit feed: `q` is what was typed, `actions`
+ *  the action slugs whose words in the reader's language hold it
+ *  (`auditActionsMatching`), so a search in Spanish finds rows too. */
+export interface AuditSearch { q?: string; actions?: string[] }
+
+export function setAuditSearch(p: URLSearchParams, { q, actions }: AuditSearch): void {
+  if (!q) return;
+  p.set("q", q);
+  if (actions?.length) p.set("actions", actions.join(","));
+}
+
+export interface AuditLogFilters extends AuditSearch {
+  target?: string; action?: string; user?: string;
+}
+
 /** One page of the store audit log — the request the page and its
  *  CSV export both make. */
 export function fetchAdminAuditLog(
-  page: number, target: string, action: string, user: string,
-  perPage = 50,
+  filters: AuditLogFilters, page = 1, perPage = 50,
 ): Promise<AdminAuditLogResponse> {
   const p = new URLSearchParams();
   p.set("page", String(page));
   p.set("per_page", String(perPage));
+  const { target, action, user } = filters;
   if (target) p.set("target", target);
   if (action) p.set("action", action);
   if (user)   p.set("user", user);
+  setAuditSearch(p, filters);
   return api<AdminAuditLogResponse>(`/api/v2/admin/audit-log?${p.toString()}`);
 }
 
 export function useAdminAuditLog(
-  page: number, target: string, action: string, user: string,
-  perPage = 50,
+  filters: AuditLogFilters, page = 1, perPage = 50,
 ) {
   return useQuery<AdminAuditLogResponse>({
-    queryKey: ["admin", "audit-log", page, target, action, user, perPage],
-    queryFn: () => fetchAdminAuditLog(page, target, action, user, perPage),
+    queryKey: ["admin", "audit-log", filters, page, perPage],
+    queryFn: () => fetchAdminAuditLog(filters, page, perPage),
     placeholderData: (prev) => prev,
   });
 }

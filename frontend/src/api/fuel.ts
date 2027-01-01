@@ -137,16 +137,18 @@ export function useFuelOpen() {
   });
 }
 
-export function useFuelPayments(query: { page?: number; perPage?: number } = {}) {
+export function useFuelPayments(query: { page?: number; perPage?: number; q?: string } = {}) {
   const identity = getCurrentIdentity();
-  const { page = 1, perPage = 50 } = query;
+  const { page = 1, perPage = 50, q = "" } = query;
   return useQuery<FuelPaymentList>({
     enabled: identity?.store_id != null,
-    queryKey: ["fuel", "payments", "made", identity?.store_id, page, perPage],
+    queryKey: ["fuel", "payments", "made", identity?.store_id, page, perPage, q],
     // Every payment, page by page: an old one can still be undone.
     queryFn: () => api<FuelPaymentList>(
-      `${PAYMENTS_URL}?page=${page}&per_page=${perPage}`,
+      `${PAYMENTS_URL}?page=${page}&per_page=${perPage}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
     ),
+    // The list stays on screen while a search asks for the next one.
+    placeholderData: (prev) => prev,
     retry: false,
   });
 }

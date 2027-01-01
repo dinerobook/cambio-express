@@ -285,6 +285,7 @@ export default function CountStock() {
           <Section title={t("count.justNow")}>
             <DataTable
               columns={columns} rows={done} rowKey={(e) => e.item.item_id}
+              search={false} // the scan box above finds them
               emptyTitle={t("count.never")}
               rowLabel={(e) => t("count.again", { name: e.item.name })}
               onRowClick={(e) => countAgain(e.item.item_id)}

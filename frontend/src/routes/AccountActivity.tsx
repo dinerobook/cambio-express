@@ -1,7 +1,7 @@
 import { useMyActivity } from "../api/account";
 import { Card, InfoTip, PageHeader, PageShell } from "../components/ui";
 import { AuditTable } from "../components/AuditTable";
-import { useAuditFilters } from "../components/auditFilters";
+import { auditActionsMatching, useAuditFilters } from "../components/auditFilters";
 import { useHasMsb } from "../lib/useHasMsb";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -17,15 +17,15 @@ export default function AccountActivity() {
   const t = useT();
   const msb = useHasMsb();
   const filters = useUrlFilterState(
-    { target: "", action: "" },
+    { q: "", target: "", action: "" },
     { pageSizeKey: "my-activity" },
   );
-  const { target, action } = filters.params;
+  const { q, target, action } = filters.params;
   const { page, perPage } = filters;
   const audit = useAuditFilters(target);
 
   const { data, isLoading, isError, error, refetch } = useMyActivity({
-    target, action, page, perPage,
+    q, actions: auditActionsMatching(q), target, action, page, perPage,
   });
 
   return (
@@ -45,7 +45,7 @@ export default function AccountActivity() {
 
       <Card>
         <AuditTable
-          controls={filters}
+          controls={filters} search={t("saAudit.filter")}
           filters={audit}
           who="store"
           rows={data?.rows}

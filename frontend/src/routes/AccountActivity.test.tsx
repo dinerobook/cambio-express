@@ -52,9 +52,13 @@ describe("My activity", () => {
   it("drives filters, page and rows per page into the query", async () => {
     const user = userEvent.setup();
     renderRoute(<AccountActivity />, { at: "/?page=2" });
-    expect(args()).toEqual({ target: "", action: "", page: 2, perPage: 50 });
+    expect(args()).toEqual({
+      q: "", actions: [], target: "", action: "", page: 2, perPage: 50,
+    });
     await pickFilter("Target", "batch");
-    await waitFor(() => expect(args()).toEqual({ target: "batch", action: "", page: 1, perPage: 50 }));
+    await waitFor(() => expect(args()).toEqual({
+      q: "", actions: [], target: "batch", action: "", page: 1, perPage: 50,
+    }));
     await user.selectOptions(screen.getByLabelText("Rows per page"), "25");
     await waitFor(() => expect(args().perPage).toBe(25));
   });

@@ -4,7 +4,7 @@ import { roleLabel } from "../api/roles";
 import { useHasMsb } from "../lib/useHasMsb";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { AuditTable } from "../components/AuditTable";
-import { useAuditFilters } from "../components/auditFilters";
+import { auditActionsMatching, useAuditFilters } from "../components/auditFilters";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { tn, useT } from "../i18n";
@@ -17,15 +17,16 @@ export default function AdminAuditLog() {
   const t = useT();
   const msb = useHasMsb();
   const filters = useUrlFilterState(
-    { target: "", action: "", user: "" },
+    { q: "", target: "", action: "", user: "" },
     { pageSizeKey: "admin-audit-log" },
   );
-  const { target, action, user } = filters.params;
+  const { target } = filters.params;
+  const asked = { ...filters.params, actions: auditActionsMatching(filters.params.q) };
   const { page, perPage } = filters;
   const audit = useAuditFilters(target);
 
   const { data, isLoading, isError, error, refetch } = useAdminAuditLog(
-    page, target, action, user, perPage,
+    asked, page, perPage,
   );
 
   return (
@@ -45,7 +46,7 @@ export default function AdminAuditLog() {
 
       <Card>
         <AuditTable
-          controls={filters}
+          controls={filters} search={t("saAudit.filter")}
           filters={[
             ...audit,
             {
@@ -67,7 +68,7 @@ export default function AdminAuditLog() {
           }}
           exportCsv={{
             filename: "audit-log",
-            fetchPage: (p, n) => fetchAdminAuditLog(p, target, action, user, n),
+            fetchPage: (p, n) => fetchAdminAuditLog(asked, p, n),
           }}
         />
       </Card>

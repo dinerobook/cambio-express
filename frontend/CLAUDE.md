@@ -291,7 +291,10 @@ keyboard rows, phone cards — UI-STANDARDS §7). Reference:
 `src/routes/Transfers.tsx`. Search and filters are the table's own
 props (`controls`, `search`, `filters`, `actions`), drawn as one row with
 a Filters button; never a page's own filter row (UI-STANDARDS §7
-"Filters are built into the table").
+"Filters are built into the table"). A list that is not paged needs
+nothing for search: the table searches what its rows show (`search={false}`
+turns it off, and a guard names who may); `sortBy` makes a column sortable
+(UI-STANDARDS §7 "Search is part of the table").
 
 **Going back keeps the person's place** (UI-STANDARDS §7b "Going back"):
 `PageCrumbs` draws the Back button by itself; a Cancel or a delete that
