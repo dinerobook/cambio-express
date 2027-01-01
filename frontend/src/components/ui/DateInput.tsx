@@ -104,7 +104,7 @@ export function DateInput({
       </Popover.Anchor>
       <Popover.Portal>
         <Popover.Content
-          className={`${styles.popover} db-calendar`}
+          className={`${styles.popover} ds-popover db-calendar`}
           side="bottom"
           align="start"
           sideOffset={4}

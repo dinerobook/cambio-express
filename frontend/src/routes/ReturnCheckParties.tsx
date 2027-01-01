@@ -115,7 +115,7 @@ export default function ReturnCheckParties({ by }: { by: PartyKind }) {
           rowLabel={(r) => t("returnCheck.openPartyChecks", { name: r.name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={q || from || to ? t("returnCheck.noMatches") : t("returnCheck.empty")}
+          emptyTitle={t("returnCheck.empty")}
           sort={filters.sort}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,

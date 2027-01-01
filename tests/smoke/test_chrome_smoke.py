@@ -14,6 +14,8 @@ import re
 
 import pytest
 
+from tests.smoke.conftest import _login_via_form
+
 playwright_sync = pytest.importorskip("playwright.sync_api")
 expect = playwright_sync.expect
 
@@ -246,3 +248,56 @@ def test_forgot_password_form_submits(page, smoke_server):
     # Invariant #10: the same message whether or not the account exists.
     expect(page.get_by_text("Check your email", exact=False).first).to_be_visible()
     _assert_healthy(page)
+
+
+# ── A finger opens what a mouse opens ───────────────────────────
+
+
+def test_new_button_opens_with_a_tap(phone_page, smoke_server):
+    """The menu lies over its button. On a phone the click of the very
+    tap that opened it landed on the menu's top row and closed it again
+    (owner, 2027-01-01)."""
+    _login_via_form(phone_page, smoke_server, "admin@test.com", "testpass123!")
+    menu = phone_page.get_by_role("menu")
+    phone_page.get_by_role("button", name="New", exact=True).tap()
+    expect(menu).to_be_visible()
+    phone_page.wait_for_timeout(500)
+    expect(menu).to_be_visible()
+    menu.get_by_role("menuitem", name="Close").tap()
+    expect(menu).to_be_hidden()
+
+    phone_page.get_by_role("button", name="New", exact=True).tap()
+    menu.get_by_role("menuitem", name="New transfer").tap()
+    phone_page.wait_for_url("**/app/transfers/new")
+    _assert_healthy(phone_page)
+
+
+def test_new_menu_covers_its_button_on_a_phone(phone_page, smoke_server):
+    """It opens out of the button and closes back into it: the button's
+    place in the menu is measured (owner, 2027-01-01, it closed beside
+    it)."""
+    _login_via_form(phone_page, smoke_server, "admin@test.com", "testpass123!")
+    button = phone_page.get_by_role("button", name="New", exact=True)
+    was = button.bounding_box()
+    button.tap()
+    menu = phone_page.get_by_role("menu")
+    expect(menu).to_be_visible()
+    from_left, from_right = menu.evaluate(
+        "m => ['--from-left', '--from-right'].map((v) => parseFloat(m.style.getPropertyValue(v)))"
+    )
+    box = menu.bounding_box()
+    assert abs(box["x"] + from_left - was["x"]) <= 1
+    assert abs(box["x"] + box["width"] - from_right - was["x"] - was["width"]) <= 1
+
+
+def test_a_tap_beside_a_panel_only_closes_it(phone_page, smoke_server):
+    """It opened the card under the finger too."""
+    _login_via_form(phone_page, smoke_server, "admin@test.com", "testpass123!")
+    phone_page.get_by_test_id("notification-bell").tap()
+    panel = phone_page.get_by_role("dialog", name="Notifications")
+    expect(panel).to_be_visible()
+    was = phone_page.url
+    phone_page.touchscreen.tap(195, 780)
+    expect(panel).to_be_hidden()
+    assert phone_page.url == was
+    _assert_healthy(phone_page)

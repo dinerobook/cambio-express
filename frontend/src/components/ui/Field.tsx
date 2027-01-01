@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { FieldContext } from "./fieldContext";
 import { InfoTip } from "./InfoTip";
@@ -63,10 +63,23 @@ export function Field({
   const errorId = error ? `${id}-error` : undefined;
   const invalid = Boolean(error) || Boolean(highlight);
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
+  // One small nudge where something is missing, when it turns out on
+  // Save. Never under the cursor while the person types, and a field
+  // that is already red when the page comes stays still.
+  const box = useRef<HTMLDivElement>(null);
+  const was = useRef(invalid);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || was.current === invalid) return;
+    was.current = invalid;
+    if (invalid && !el.contains(document.activeElement)) el.dataset.nudge = "";
+    else delete el.dataset.nudge;
+  }, [invalid]);
   const hasLabel = label !== "" && label != null;
   const Main = group ? "div" : "label";
   return (
     <div
+      ref={box}
       className={invalid ? "ds-field ds-field--invalid" : "ds-field"}
       style={style}
     >

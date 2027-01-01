@@ -12,7 +12,7 @@
   user-select: none;
   list-style: none;
   border-radius: 0.875rem;
-  transition: background 120ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease);
 }
 
 /* Strip the browser's own marker; the caret replaces it. */
@@ -89,12 +89,6 @@
 .body {
   border-top: 1px solid var(--db-border);
   padding: 0.75rem 1.1rem 1rem;
-  animation: accordionBodyIn 200ms ease both;
-}
-
-@keyframes accordionBodyIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* Disclosure: one muted line, the caret first, no card. */
@@ -149,20 +143,36 @@
   background: var(--db-surface-2);
   border: 1px solid var(--db-border);
   border-radius: 0.5rem;
-  animation: accordionBodyIn 200ms ease both;
 }
 
-/* The body unfolds to its own height where the browser can (elsewhere
-   it fades in, as before). Nothing stays clipped once it is open. */
+/* The body unfolds to its own height and folds away again, both ways
+   and from wherever it is. Nothing stays clipped once it is open. In a
+   browser that cannot, it fades in. A section that is open when the page
+   comes is simply there (`data-unfolds`, Accordion.tsx). */
+.details[data-unfolds][open] > :not(summary) {
+  animation: appear var(--ds-dur-slow) var(--ds-ease);
+}
+
+@keyframes appear { from { opacity: 0; } }
+
 @supports (interpolate-size: allow-keywords) and selector(::details-content) {
-  .details[data-unfolds] { interpolate-size: allow-keywords; }
+  .details { interpolate-size: allow-keywords; }
+
+  .details::details-content { display: flow-root; height: 0; overflow: clip; }
+
+  .details[open]::details-content { height: auto; overflow: visible; }
+
+  .details[data-unfolds]::details-content {
+    transition:
+      height var(--ds-dur-base) var(--ds-ease),
+      overflow var(--ds-dur-base) step-start allow-discrete,
+      content-visibility var(--ds-dur-base) allow-discrete;
+  }
 
   .details[data-unfolds][open]::details-content {
-    animation: unfold var(--ds-dur-slow) var(--ds-ease);
+    transition:
+      height var(--ds-dur-slow) var(--ds-ease),
+      overflow var(--ds-dur-slow) step-end allow-discrete,
+      content-visibility var(--ds-dur-slow) allow-discrete;
   }
-}
-
-@keyframes unfold {
-  from { height: 0; overflow: clip; }
-  to   { height: auto; overflow: clip; }
 }

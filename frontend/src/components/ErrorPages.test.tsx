@@ -56,7 +56,7 @@ describe("error pages", () => {
   it("a platform staff login without Stores is sent home instead", () => {
     signInAs({ role: "staff", store_id: null, permissions: ["sa_tickets.read"] });
     inRouter(<StorePageForPlatform />);
-    expect(screen.queryByRole("link", { name: "Open Stores" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open stores" })).toBeNull();
     expect(screen.getByText(/nothing to show here/)).toBeInTheDocument();
   });
 
@@ -94,7 +94,7 @@ describe("error pages", () => {
     expect(screen.getByText("No tiene acceso a esta página")).toBeInTheDocument();
     expect(screen.getByText("Esta página pertenece a una tienda")).toBeInTheDocument();
     expect(screen.getByText("Algo falló en esta página")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Abrir Tiendas" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir tiendas" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["status.", "notFound."])).toEqual([]);
   });
 });

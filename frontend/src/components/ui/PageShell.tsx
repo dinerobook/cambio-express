@@ -1,19 +1,17 @@
 import type { ReactNode } from "react";
 
-import { space } from "./tokens";
-
 /** Outer ``<main>`` element with consistent padding + max-width +
  *  flex column. Mounts the ``.ds-page`` fade-up animation class. */
 export function PageShell({
-  children, maxWidth = "100%", gap = space.xl,
+  children, maxWidth = "100%", gap = "1.25rem",
 }: {
   children: ReactNode;
   /** Override the default max-width. Most pages take the full
    *  100rem default; narrow forms (50-65rem) should set this
    *  explicitly so the inputs don't stretch awkwardly wide. */
   maxWidth?: string | number;
-  /** Vertical gap between top-level children (header / sections /
-   *  cards). Defaults to `space.xl` (1.5rem). */
+  /** Space between the page's blocks, the same on every page. Only a
+   *  day book, where the whole day should fit, is tighter. */
   gap?: string | number;
 }) {
   return (

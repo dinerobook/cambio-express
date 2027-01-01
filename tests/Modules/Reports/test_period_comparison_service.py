@@ -56,9 +56,9 @@ def test_default_prior_is_immediately_preceding_window():
             db.session, [s.id],
             date(2026, 5, 8), date(2026, 5, 14),
         )
-        assert "May 01" in totals["prior_label"]
-        assert "May 07" in totals["prior_label"]
-        assert "May 08" in totals["current_label"]
+        assert "May 1 " in totals["prior_label"]
+        assert "May 7," in totals["prior_label"]
+        assert "May 8 " in totals["current_label"]
 
 
 # ── custom comparison window ─────────────────────────────
@@ -78,7 +78,7 @@ def test_custom_compare_window_used_when_both_set():
         # Label format: "May 01 – May 31, 2025" — year only on
         # the second date.
         assert "May 31, 2025" in totals["prior_label"]
-        assert "May 01" in totals["prior_label"]
+        assert "May 1 " in totals["prior_label"]
 
 
 def test_custom_compare_normalises_backwards_dates():
@@ -94,7 +94,7 @@ def test_custom_compare_normalises_backwards_dates():
             compare_to=date(2025, 5, 1),
         )
         # Should still display May 01 → May 31.
-        assert "May 01" in totals["prior_label"]
+        assert "May 1 " in totals["prior_label"]
         assert "May 31, 2025" in totals["prior_label"]
 
 
@@ -132,9 +132,9 @@ def test_returns_seven_metric_rows_in_fixed_order():
         assert len(rows) == 7
         labels = [r["label"] for r in rows]
         assert labels == [
-            "Transfers", "Total Sent", "Fees Earned",
-            "Federal Tax", "Total Income", "Total Expenses",
-            "Net Income",
+            "Transfers", "Total sent", "Fees earned",
+            "Federal tax", "Total income", "Total expenses",
+            "Net income",
         ]
 
 
@@ -151,8 +151,8 @@ def test_money_flag_set_correctly_per_row():
         )
         by_label = {r["label"]: r for r in rows}
         assert by_label["Transfers"]["is_money"] is False
-        assert by_label["Total Sent"]["is_money"] is True
-        assert by_label["Net Income"]["is_money"] is True
+        assert by_label["Total sent"]["is_money"] is True
+        assert by_label["Net income"]["is_money"] is True
 
 
 # ── aggregation correctness ──────────────────────────────
@@ -180,9 +180,9 @@ def test_aggregates_transfer_metrics_in_window():
         )
         by_label = {r["label"]: r for r in rows}
         assert by_label["Transfers"]["current"] == 3
-        assert by_label["Total Sent"]["current"] == 300.0
-        assert by_label["Fees Earned"]["current"] == 6.0
-        assert by_label["Federal Tax"]["current"] == 3.0
+        assert by_label["Total sent"]["current"] == 300.0
+        assert by_label["Fees earned"]["current"] == 6.0
+        assert by_label["Federal tax"]["current"] == 3.0
 
 
 def test_pct_change_computation():
@@ -287,11 +287,11 @@ def test_includes_daily_report_pl_lines():
         )
         by_label = {r["label"]: r for r in rows}
         # income = 200 (taxable_sales) + 10 (fee) = 210
-        assert by_label["Total Income"]["current"] == 210.0
+        assert by_label["Total income"]["current"] == 210.0
         # expenses = 50 (cash_purchases)
-        assert by_label["Total Expenses"]["current"] == 50.0
+        assert by_label["Total expenses"]["current"] == 50.0
         # net = 210 - 50 = 160
-        assert by_label["Net Income"]["current"] == 160.0
+        assert by_label["Net income"]["current"] == 160.0
 
 
 # ── PL constants ─────────────────────────────────────────

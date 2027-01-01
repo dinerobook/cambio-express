@@ -28,6 +28,7 @@ import { idOptions } from "../lib/filterOptions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./AdminTimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { roleLabel } from "../api/roles";
 import { useT, type Translate } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -104,10 +105,9 @@ export default function AdminTimeClock() {
 
   if (!canView) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Payroll")} />
+      <PageState title={navWord("Payroll")}>
         <EmptyState title={t("payroll.adminOnly")} />
-      </PageShell>
+      </PageState>
     );
   }
 

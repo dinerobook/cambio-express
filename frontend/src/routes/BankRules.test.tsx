@@ -209,7 +209,7 @@ describe("Bank rules list", () => {
     expect(screen.queryByText("Remote deposits")).not.toBeInTheDocument();
     await userEvent.clear(search);
     await userEvent.type(search, "zzz");
-    expect(screen.getByText("No rules match that search")).toBeInTheDocument();
+    expect(screen.getByText("Nothing matches")).toBeInTheDocument();
   });
 });
 

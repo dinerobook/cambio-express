@@ -107,14 +107,14 @@ describe("pages open to a custom role holding the right", () => {
     customRole(["users.read", "users.create"]);
     wrap(<Employees />);
     expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "+ Add employee" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add employee" })[0]);
     expect(screen.getByRole("dialog", { name: "Add employee" })).toBeInTheDocument();
   });
 
   it("Add employee offers Can sign in with users.create (logins come by invitation)", async () => {
     customRole(["users.read", "users.create"]);
     wrap(<Employees />);
-    await userEvent.click(screen.getByRole("button", { name: "+ Add employee" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add employee" })[0]);
     expect(screen.getByRole("checkbox", { name: "Can sign in to DineroBook" })).toBeInTheDocument();
   });
 });

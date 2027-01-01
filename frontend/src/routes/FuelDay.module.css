@@ -33,7 +33,7 @@
 
 .row {
   border-bottom: 1px solid var(--db-border);
-  transition: background-color 120ms ease;
+  transition: background-color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .row:hover,

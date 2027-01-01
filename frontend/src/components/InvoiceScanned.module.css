@@ -26,8 +26,8 @@
   border-bottom: 0;
 }
 
-.row[data-flash="0"] { animation: scanned-a 200ms ease-out 3 alternate; }
-.row[data-flash="1"] { animation: scanned-b 200ms ease-out 3 alternate; }
+.row[data-flash="0"] { animation: scanned-a var(--ds-dur-slow) var(--ds-ease) 3 alternate; }
+.row[data-flash="1"] { animation: scanned-b var(--ds-dur-slow) var(--ds-ease) 3 alternate; }
 
 @keyframes scanned-a { from { background-color: var(--db-neon-glow-25); } }
 @keyframes scanned-b { from { background-color: var(--db-neon-glow-25); } }

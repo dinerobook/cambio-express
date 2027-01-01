@@ -74,8 +74,8 @@ const readable = () => {
 };
 
 const PAGES: [string, ReactElement, RegExp][] = [
-  ["My activity", <AccountActivity key="a" />, /Nothing here yet/],
-  ["Audit log", <AdminAuditLog key="l" />, /No activity matches/],
+  ["My activity", <AccountActivity key="a" />, /What you add, change or delete/],
+  ["Audit log", <AdminAuditLog key="l" />, /No activity yet/],
   ["Data export", <AdminDataExport key="d" />, /Audit log/],
   ["Bank accounts", <Bank key="b" />, /First Bank/],
   ["Bank & rules", <BankRules key="r" />, /REMOTE DEPOSIT FEE/],

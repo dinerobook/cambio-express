@@ -30,7 +30,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 120ms ease, transform 120ms ease;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), transform var(--ds-dur-fast) var(--ds-ease);
 }
 
 .storeChoice:hover:not(:disabled) {

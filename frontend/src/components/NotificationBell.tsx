@@ -12,7 +12,7 @@ import { getCurrentIdentity } from "../lib/auth";
 import { BELL_ITEMS, type BellIcon } from "../lib/bellItems";
 import { inDesktopApp } from "../lib/scanner";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { AppLink, Button, CountBadge, CrossIcon, useToast } from "./ui";
+import { AppLink, Button, CountBadge, CrossIcon, PressCatcher, useToast } from "./ui";
 import { workspaceForPath } from "./navConfig";
 import styles from "./NotificationBell.module.css";
 
@@ -138,6 +138,7 @@ export function NotificationBell() {
           <CountBadge count={count} max={9} />
         </button>
       </Popover.Trigger>
+      {open && <PressCatcher />}
       <Popover.Portal>
         <Popover.Content
           className={`${styles.panel} ds-popover`}

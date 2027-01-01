@@ -5,7 +5,7 @@ import { HELP_REGISTRY, type HelpEntry } from "../lib/help/registry";
 import { searchHelp } from "../lib/help/search";
 import { useHasMsb } from "../lib/useHasMsb";
 import styles from "./HelpCenter.module.css";
-import { AppLink, Empty, SearchInput } from "./ui";
+import { AppLink, Empty, leaves, SearchInput } from "./ui";
 import { useT } from "../i18n";
 
 
@@ -102,7 +102,8 @@ export function HelpCenter() {
 
       {open && (
         <div
-          className={styles.backdrop}
+          ref={leaves}
+          className={`${styles.backdrop} ds-scrim`}
           onMouseDown={(e) => {
             // Click on the backdrop (outside the panel) closes.
             // Comparing identity instead of stopPropagation keeps
@@ -115,7 +116,7 @@ export function HelpCenter() {
             role="dialog"
             aria-modal="true"
             aria-label={t("help.center")}
-            className={styles.panel}
+            className={`${styles.panel} ds-rise`}
           >
             <div className={styles.panelHeader}>
               <span className={styles.panelTitle}>{t("help.title")}</span>

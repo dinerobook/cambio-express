@@ -16,7 +16,7 @@
   cursor: pointer;
   white-space: nowrap;
   max-width: 100%;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), box-shadow var(--ds-dur-fast) var(--ds-ease);
 }
 
 .trigger:hover { border-color: var(--db-text-muted); }
@@ -53,12 +53,6 @@
   border-radius: 0.75rem;
   box-shadow: var(--db-shadow-pop);
   padding: 0.75rem;
-  animation: db-rangepicker-in 140ms ease-out;
-}
-
-@keyframes db-rangepicker-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
 }
 
 .body {
@@ -89,7 +83,7 @@
   font: inherit;
   font-size: 0.88rem;
   cursor: pointer;
-  transition: background 80ms ease;
+  transition: background var(--ds-dur-fast) var(--ds-ease);
 }
 
 .preset:hover { background: var(--db-fill-neutral); }

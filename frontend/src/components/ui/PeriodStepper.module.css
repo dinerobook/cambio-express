@@ -28,7 +28,7 @@
   background: var(--db-surface);
   color: var(--db-text);
   cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), background var(--ds-dur-fast) var(--ds-ease), transform var(--ds-dur-fast) var(--ds-ease);
 }
 
 .calendarBtn {
@@ -49,3 +49,15 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+/* The period that came with an arrow (PeriodStepper.tsx). */
+.stepper[data-step] > :not(.iconBtn, .today) {
+  animation:
+    ds-fade-in var(--ds-dur-base) var(--ds-ease),
+    step var(--ds-dur-spring) var(--ds-spring);
+}
+
+.stepper[data-step="next"] { --step-from: 0.75rem; }
+.stepper[data-step="prev"] { --step-from: -0.75rem; }
+
+@keyframes step { from { transform: translateX(var(--step-from)); } }

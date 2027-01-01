@@ -20,12 +20,13 @@ import {
 import {
   InfoTip,
   Alert, Button, Card, ErrorState, FormActions, Loading, PageHeader,
-  PageShell, PageSkeleton, Section, SectionTitle, Switch, useToast,
+  PageShell, Section, SectionTitle, Switch, useToast,
 } from "../components/ui";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AccountNotifications.module.css";
 import { BRAND_NAME } from "../lib/brand";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { fmtNumber } from "../lib/formatters";
 import { tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -103,21 +104,17 @@ export default function AccountNotifications() {
 
   if (isLoading) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Notifications")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState title={navWord("Notifications")} />
     );
   }
   if (isError || !data) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Notifications")} />
+      <PageState title={navWord("Notifications")}>
         <ErrorState
           message={`${t("notify.loadFailed")} ${apiErrorMessage(error, "")}`.trimEnd()}
           onRetry={() => { void refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 

@@ -32,7 +32,7 @@ from typing import Any, Callable
 from fastapi import Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
-from api.Core.Clock import resolve_period, store_local_today
+from api.Core.Clock import day_label, resolve_period, store_local_today
 from api.Core.Csv import safe_row
 from api.Core.Database import get_db
 from api.Core.StoreScope import authorize_store_ids
@@ -61,7 +61,7 @@ def _parse_period(
     d_from, d_to = resolve_period(
         args.get("from_"), args.get("to"), today=today or date.today(),
     )
-    label = f"{d_from.strftime('%b %d, %Y')} – {d_to.strftime('%b %d, %Y')}"
+    label = f"{day_label(d_from)} – {day_label(d_to)}"
     return d_from, d_to, label
 
 

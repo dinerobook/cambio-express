@@ -5,6 +5,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { canDo } from "../../lib/access";
 import { useT } from "../../i18n";
 import { Button, type ButtonTone } from "./Button";
+import { leaves } from "./overlay";
 import styles from "./RowActions.module.css";
 
 /** One entry in a RowActions list. ``tone`` controls both the
@@ -96,7 +97,7 @@ export function RowActions({
           </Button>
         ))}
         {overflow && (
-          <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"
@@ -146,9 +147,9 @@ export function RowActions({
           so the existing align-to-bottom CSS keeps working. */}
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className={styles.sheetBackdrop}>
+          <Dialog.Overlay ref={leaves} className={`${styles.sheetBackdrop} ds-scrim`}>
             <Dialog.Content
-              className={styles.sheetCard}
+              className={`${styles.sheetCard} ds-rise ds-sheet`}
               aria-describedby={undefined}
             >
               <div className={styles.sheetGrip} />

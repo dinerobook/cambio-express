@@ -17,6 +17,7 @@ import type { Waiting } from "../components/InvoiceScan";
 import { InvoiceCount } from "../components/InvoiceScanned";
 import { BankRowLink, InvoiceState, InvoiceView } from "../components/InvoiceView";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { PaymentFields } from "../components/PaymentFields";
 import { PickOrAdd } from "../components/PickOrAdd";
 import { VendorModal } from "../components/PriceBookForms";
@@ -71,14 +72,14 @@ export default function PurchaseInvoiceForm() {
   // A later refresh that failed takes no half-keyed invoice away.
   if (id != null && !existing.data) {
     return (
-      <PageShell>
+      <PageState current={t("invForm.title")} title={t("invForm.title")}>
         {existing.isLoading ? <Loading /> : (
           <ErrorState
             message={t("invForm.loadFailed")}
             onRetry={() => { void existing.refetch(); }}
           />
         )}
-      </PageShell>
+      </PageState>
     );
   }
   const invoice = existing.data?.invoice ?? null;

@@ -27,7 +27,7 @@
   font-family: var(--db-font-mono);
   font-size: 0.8rem;
   cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), color var(--ds-dur-fast) var(--ds-ease), transform var(--ds-dur-fast) var(--ds-ease);
 }
 
 .seenCode:hover {

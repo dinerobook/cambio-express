@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Button } from "./Button";
 import styles from "./PeriodStepper.module.css";
@@ -54,14 +54,36 @@ export function PeriodStepper({
   fill?: boolean;
 }) {
   const t = useT();
+  const box = useRef<HTMLDivElement>(null);
+  const pressed = useRef<"prev" | "next" | null>(null);
+  const words = useRef("");
+  // The new period comes in from the side of the arrow that was pressed,
+  // once it is there: a day that first asks about unsaved changes may
+  // stay. A period picked any other way does not move.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const now = el.textContent + [...el.querySelectorAll("select")].map((s) => s.value).join();
+    if (now === words.current) return;
+    words.current = now;
+    delete el.dataset.step;
+    if (!pressed.current) return;
+    void el.offsetWidth; // a second press moves it again
+    el.dataset.step = pressed.current;
+    pressed.current = null;
+  });
+  const go = (way: "prev" | "next") => {
+    pressed.current = way;
+    if (way === "prev") onPrev(); else onNext();
+  };
   const prevLabel = t(PREV[unit]);
   const nextLabel = t(NEXT[unit]);
 
   // The listener is bound once; the latest callbacks + bounds are
   // read through a ref so a re-render never re-binds it.
-  const latest = useRef({ onPrev, onNext, prevDisabled, nextDisabled });
+  const latest = useRef({ go, prevDisabled, nextDisabled });
   useEffect(() => {
-    latest.current = { onPrev, onNext, prevDisabled, nextDisabled };
+    latest.current = { go, prevDisabled, nextDisabled };
   });
   useEffect(() => {
     if (!arrowKeys) return;
@@ -76,9 +98,9 @@ export function PeriodStepper({
       }
       const cur = latest.current;
       if (e.key === "ArrowLeft") {
-        if (!cur.prevDisabled) cur.onPrev();
+        if (!cur.prevDisabled) cur.go("prev");
       } else if (!cur.nextDisabled) {
-        cur.onNext();
+        cur.go("next");
       }
     }
     window.addEventListener("keydown", onKey);
@@ -93,10 +115,10 @@ export function PeriodStepper({
   const keyHint = (k: string) => (arrowKeys ? ` (${k})` : "");
 
   return (
-    <div className={cls}>
+    <div ref={box} className={cls}>
       <button
         type="button" className={styles.iconBtn}
-        onClick={onPrev} disabled={prevDisabled}
+        onClick={() => go("prev")} disabled={prevDisabled}
         aria-label={prevLabel} title={`${prevLabel}${keyHint("←")}`}
       >
         <ChevronLeftIcon />
@@ -104,13 +126,13 @@ export function PeriodStepper({
       {children}
       <button
         type="button" className={styles.iconBtn}
-        onClick={onNext} disabled={nextDisabled}
+        onClick={() => go("next")} disabled={nextDisabled}
         aria-label={nextLabel} title={`${nextLabel}${keyHint("→")}`}
       >
         <ChevronRightIcon />
       </button>
       {onToday && (
-        <Button tone="secondary" size="sm" onClick={onToday}>
+        <Button tone="secondary" className={styles.today} onClick={() => { pressed.current = null; onToday(); }}>
           {todayLabel ?? t("calendar.today")}
         </Button>
       )}

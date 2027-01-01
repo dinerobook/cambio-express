@@ -10,7 +10,7 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import {
   Alert, Button, Card, ConfirmDialog, DataTable, ErrorState, InfoTip,
-  PageHeader, PageShell, PageSkeleton, Pill, Section, space,
+  PageHeader, PageShell, Pill, Section, space,
   type DataColumn, useToast,
 } from "../components/ui";
 import styles from "./AccountSessions.module.css";
@@ -20,6 +20,7 @@ import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import { formatDate, formatShortDate, parseTimestamp } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { t, tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -90,23 +91,19 @@ export default function AccountSessions() {
 
   if (isLoading) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Devices")} />
-        <PageSkeleton header={false} />
-      </PageShell>
+      <PageState title={navWord("Devices")} />
     );
   }
   if (isError || !data) {
     return (
-      <PageShell>
-        <PageHeader title={navWord("Devices")} />
+      <PageState title={navWord("Devices")}>
         <ErrorState
           message={
             `${t("sessions.loadFailed")} ${apiErrorMessage(error, "")}`.trimEnd()
           }
           onRetry={() => { void refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 

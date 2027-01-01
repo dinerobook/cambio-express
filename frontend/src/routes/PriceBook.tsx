@@ -242,10 +242,9 @@ function ItemsTab({ add }: { add: ReactNode }) {
           error={items.error}
           errorMessage={t("pb.loadFailed")}
           onRetry={() => { void items.refetch(); }}
-          emptyTitle={t(narrowed ? "pb.noMatch" : "pb.none")}
-          emptyBody={narrowed ? t("pb.noMatchBody")
-            : t(canManage ? "pb.emptyManage" : "pb.emptyView")}
-          emptyCta={!narrowed && add}
+          emptyTitle={t("pb.none")}
+          emptyBody={t(canManage ? "pb.emptyManage" : "pb.emptyView")}
+          emptyCta={add}
           sort={filters.sort}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,

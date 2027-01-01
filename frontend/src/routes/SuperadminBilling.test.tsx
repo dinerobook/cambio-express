@@ -53,7 +53,7 @@ describe("SuperadminBilling", () => {
     renderRoute(<SuperadminBilling />);
     expect(await screen.findByText("uno · uno@x.test")).toBeInTheDocument();
     expect(screen.getByText("40 days left")).toBeInTheDocument();
-    expect(screen.getByText("No stores in grace period.")).toBeInTheDocument();
+    expect(screen.getByText("No stores in grace period")).toBeInTheDocument();
     // B3: a lapsed trial has its own list and tile.
     const ended = card("Trial ended");
     expect(within(ended).getByRole("link", { name: "Cuatro" })).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("SuperadminBilling in Spanish", () => {
     });
     renderRoute(<SuperadminBilling />);
     expect(await screen.findByText("Queda 1 día")).toBeInTheDocument();
-    expect(screen.getByText("No hay tiendas en período de gracia.")).toBeInTheDocument();
+    expect(screen.getByText("No hay tiendas en período de gracia")).toBeInTheDocument();
     expect(screen.getByText("Atendidos")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Mostrar lo que se borraría" }));
     expect(await screen.findByText("Se borrará 1 tienda en la próxima limpieza")).toBeInTheDocument();

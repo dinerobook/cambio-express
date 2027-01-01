@@ -2,12 +2,13 @@ import { useMemo } from "react";
 import { useParams } from "react-router-dom";
 
 import TransferForm from "../components/TransferForm";
-import { ErrorState, Loading, PageHeader, PageShell } from "../components/ui";
+import { Empty, ErrorState, PageHeader, PageShell } from "../components/ui";
 import { updateTransfer, useTransfer } from "../api/transfers";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { transferValuesFrom } from "../lib/transferForm";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { useT } from "../i18n";
 
 // Edit transfer at /app/transfers/:id/edit. The fields, the store's
@@ -27,39 +28,45 @@ export default function EditTransfer() {
     [stored],
   );
 
+  const page = {
+    maxWidth: "62rem",
+    under: "/transfers",
+    via: Number.isFinite(transferId)
+      ? [{ label: t("transfer.number", { id: transferId }), to: `/transfers/${transferId}` }] : [],
+    current: t("transfer.edit"),
+    title: t("transfer.editTitle"),
+  };
+
   if (identity?.store_id == null) {
     return (
-      <PageShell maxWidth="62rem">
-        <PageHeader title={t("transfer.editTitle")} />
-        <p>{t("transfer.editSignIn")}</p>
-      </PageShell>
+      <PageState {...page}>
+        <Empty>{t("transfer.editSignIn")}</Empty>
+      </PageState>
     );
   }
 
   if (!Number.isFinite(transferId)) {
     return (
-      <PageShell maxWidth="62rem">
-        <p>{t("transfer.invalidId")}</p>
-      </PageShell>
+      <PageState {...page}>
+        <Empty>{t("transfer.invalidId")}</Empty>
+      </PageState>
     );
   }
 
   if (detail.isLoading) {
     return (
-      <PageShell maxWidth="62rem">
-        <Loading />
-      </PageShell>
+      <PageState {...page} />
     );
   }
 
   if (detail.isError || !stored || !initialValues) {
     return (
-      <PageShell maxWidth="62rem">
+      <PageState {...page}>
         <ErrorState
           message={apiErrorMessage(detail.error, t("transfer.loadFailed"))}
           onRetry={() => { void detail.refetch(); }}
         />
-      </PageShell>
+      </PageState>
     );
   }
 

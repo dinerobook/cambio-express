@@ -11,12 +11,13 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { fmtNumber } from "../lib/formatters";
-import {
+import { Empty,
   Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, ErrorState, Field, Input,
   Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions, Select,
   SectionTitle, useToast, type DataColumn, type RowActionItem,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { t, tn, useT } from "../i18n";
 import styles from "./Categories.module.css";
 
@@ -78,10 +79,9 @@ export default function Categories() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageHeader title={t("cats.title")} />
-        <p>{t("cats.signIn")}</p>
-      </PageShell>
+      <PageState title={t("cats.title")}>
+        <Empty>{t("cats.signIn")}</Empty>
+      </PageState>
     );
   }
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { InfoTip } from "./InfoTip";
+import styles from "./PageHeader.module.css";
 import { fontSize, tokens } from "./tokens";
 
 /** Top-of-page header — h1 title + optional subtitle + slot for
@@ -64,17 +65,7 @@ export function PageHeader({
         )}
       </div>
       {actions && (
-        <div
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            gap: "0.5rem",
-            flexWrap: "wrap",
-            flex: "0 1 auto",
-            marginLeft: "auto",
-          }}
-        >
+        <div className={styles.actions}>
           {actions}
         </div>
       )}

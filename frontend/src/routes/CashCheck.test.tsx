@@ -177,6 +177,84 @@ describe("cash a check", () => {
     expect(screen.getByLabelText("Routing number")).toHaveValue("");
   });
 
+  it("says what is next and takes the cashier there with Enter", async () => {
+    api.cashCheck.mockResolvedValue({ check: {} });
+    renderRoute(<CashCheck />);
+    const next = () => document.querySelector("[data-step]");
+    expect(next()).toHaveTextContent("Next: scan the check.");
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "MICR line" }), "T021000021T 123456789U 1001{Enter}");
+    // The numbers are in: the amount is what is missing.
+    await waitFor(() => expect(screen.getByLabelText(/^Check amount/)).toHaveFocus());
+    expect(next()).toHaveTextContent("Next: type the check amount.");
+    await userEvent.keyboard("500{Enter}");
+    // The company was found by its numbers, so the customer is next.
+    const search = screen.getByLabelText(/^Find a customer/);
+    await waitFor(() => expect(search).toHaveFocus());
+    expect(next()).toHaveTextContent("Next: find or add the customer.");
+    await userEvent.keyboard("Ana");
+    await screen.findByRole("button", { name: /••••4567/ });
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(cashButton()).toHaveFocus());
+    expect(next()).toHaveTextContent("Ready. Press Enter or Cash check.");
+    await userEvent.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(
+      within(dialog).getByRole("button", { name: "Cash check" })).toHaveFocus());
+    expect(api.cashCheck).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(api.cashCheck).toHaveBeenCalledTimes(1));
+  });
+
+  it("never picks among several people by itself", async () => {
+    const [ana] = api.useCheckCustomers().data.rows;
+    api.useCheckCustomers.mockReturnValue(ok({
+      rows: [ana, { ...ana, id: 8, full_name: "Ana Rueda" }], total: 2, page: 1, total_pages: 1,
+    }));
+    renderRoute(<CashCheck />);
+    await userEvent.type(screen.getByLabelText(/^Find a customer/), "Ana");
+    await screen.findByRole("button", { name: /Ana Rueda/ });
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByLabelText(/^Find a customer/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("adds the name nobody has with Enter", async () => {
+    renderRoute(<CashCheck />);
+    await userEvent.type(screen.getByLabelText(/^Find a company/), "PD Electric");
+    await screen.findByText(/No match/);
+    await userEvent.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
+    expect(within(dialog).getByLabelText("Company name")).toHaveValue("PD Electric");
+  });
+
+  it("stops at the review: a warning is ticked before paying", async () => {
+    reviewData = review([{ ...item("cashed_today", "warn"), count: 1, amount: 300 }]);
+    renderRoute(<CashCheck />);
+    await fillCheck();
+    await pickRegular();
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "I checked this" })).toHaveFocus());
+    expect(document.querySelector("[data-step]"))
+      .toHaveTextContent("Next: read the review and tick each warning.");
+  });
+
+  it("says when no fee is set, and only a manager gets the way to set it", async () => {
+    reviewData = { ...review(), fee: { ...review().fee!, value: 0, fee: 0 } };
+    const { unmount } = renderRoute(<CashCheck />);
+    await userEvent.type(screen.getByLabelText(/^Find a customer/), "Ana");
+    await userEvent.click(await screen.findByRole("button", { name: /Ana Ruiz/ }));
+    expect(await screen.findByText(/No fee is set/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set your fees" }))
+      .toHaveAttribute("href", "/check-cashing/settings");
+    unmount();
+    signIn(CASHIER);
+    renderRoute(<CashCheck />);
+    await userEvent.type(screen.getByLabelText(/^Find a customer/), "Ana");
+    await userEvent.click(await screen.findByRole("button", { name: /Ana Ruiz/ }));
+    expect(await screen.findByText(/No fee is set/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set your fees" })).not.toBeInTheDocument();
+  });
+
   it("fills the check from a typed MICR line and saves the line", async () => {
     api.cashCheck.mockResolvedValue({ check: {} });
     renderRoute(<CashCheck />);

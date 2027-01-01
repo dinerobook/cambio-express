@@ -23,6 +23,11 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def day_label(day: date, *, year: bool = True) -> str:
+    """A day as the pages write it: "Jan 1, 2027", never "Jan 01"."""
+    return f"{day:%b} {day.day}, {day.year}" if year else f"{day:%b} {day.day}"
+
+
 def utc_from_timestamp(ts: float) -> datetime:
     """A Unix timestamp (Stripe, Financial Connections) as a naive UTC
     datetime — the replacement for the deprecated

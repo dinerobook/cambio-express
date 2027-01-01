@@ -20,6 +20,7 @@ import {
   SERVICES, STATUSES, isPayout, serviceLabel, statusLabel,
 } from "../lib/transferKinds";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { PageState } from "../components/PageState";
 import { navWord } from "../i18n/navWords";
 import { t, tn, useT, type Translate } from "../i18n";
 
@@ -91,11 +92,9 @@ export default function Transfers() {
 
   if (identity?.store_id == null) {
     return (
-      <PageShell>
-        <PageCrumbs />
-        <PageHeader title={navWord("Transfers")} />
+      <PageState title={navWord("Transfers")}>
         <Empty>{t("transfer.listSignIn")}</Empty>
-      </PageShell>
+      </PageState>
     );
   }
 
@@ -152,7 +151,7 @@ export default function Transfers() {
           rowKey={(r) => r.id}
           onRowClick={(r) => navigate(`/transfers/${r.id}`)}
           rowLabel={(r) => t("transfer.openFrom", { name: r.sender_name })}
-          emptyTitle={t("transfer.noMatches")}
+          emptyTitle={t("dash.noTransfers")}
           isLoading={isLoading}
           isError={isError}
           error={error}

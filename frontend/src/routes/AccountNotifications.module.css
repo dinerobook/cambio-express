@@ -68,7 +68,7 @@
   border: 1px solid var(--db-border-subtle);
   border-radius: 0.6rem;
   background: var(--db-surface-2);
-  transition: border-color 120ms ease;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease);
 }
 
 .row:hover {
