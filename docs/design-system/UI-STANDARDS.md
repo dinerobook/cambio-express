@@ -553,6 +553,30 @@ names without amounts.
 - `open: true` is money still outstanding and NOT in the total (owed
   to the store, checks on hold): it renders outlined.
 
+### Charts
+
+Two components draw every chart (owner, 2027-01-01):
+
+- **Over time:** `<MoneyChart>`. A line over a fill that fades out, or
+  `bars` for months, a loss in the loss colour. It follows the theme, and
+  the speed is the kit's. Never a chart.js chart of a page's own.
+- **What a total is made of:** `<RingChart>`, the raised 3D ring. 3D
+  only, no flat version and no switch. The tilt makes the front slices
+  look bigger, so the list under it with every amount and share is part
+  of the chart. At most five parts and a grey "Other". The colours are
+  `--db-ring-1..5`, checked for colour blind people in that order; a part
+  keeps its colour when the period changes. Small parts under a figure in
+  a box stay `<BreakdownPills>`.
+
+Money is written out beside a chart, never only in it, and a total never
+counts up.
+
+### A button that opens a panel
+
+Controls that stay open while you use them (a list's Filters, the
+Dashboard's Customize) are `<PanelButton>`: the panel opens under the
+button, each change applies at once, and a press beside it only closes it.
+
 ### Daily book boxes
 
 Every box on the MSB daily book is a `<DailyBookTile>`
@@ -1087,7 +1111,7 @@ needed if the kit had been checked first.
   hand-built `<table>` (a print sheet, a form grid) sits directly in
   `<div className="ds-table-scroll">`. Never a global
   `table { display: block }` (it shrank every table's rows to their
-  content on phones, so the dashboard's two-column "By period" table
+  content on phones, so the dashboard's two-column "By period" table of then
   left half its card empty, 2026-12-01), never a page's own
   `tableWrap` / `scroll` class or an inline `overflowX: "auto"`, and
   never a second scroller around a kit `<Table>`.
@@ -1885,11 +1909,18 @@ This is enforced by the kit, not by per-page checks:
   card that is not theirs is not there: never a 0, "All clear" or
   "Pending" in its place. With no card at all the page says "Nothing
   to show yet".
+- **The Dashboard is minimal, and each person's own** (owner,
+  2027-01-01). Everybody starts with a few big cards; anything else is a
+  card a person adds in **Customize**, for themselves, from our list. A
+  new figure joins that list (`cardsOf`), it does not join everybody's
+  page. What waits for a person is a line of the one To do card, never a
+  tile of its own. No resizing. A card is a `<DashCard>`: a quiet title,
+  one big figure, a line under it.
 - **Money figures a role must not see never leave the server.**
   Hiding a tile in the SPA is not the gate: the dashboard builds a
   block only for the people allowed to see it and sends null (or no
   key) to everyone else, and the SPA renders the block only when it
-  arrives. The P&L tiles (`PLMonthTile`, first on the Dashboard,
+  arrives. The profit cards (`ProfitCard`,
   owner 2026-11-27) are one per business, Monthly P&L and Retail P&L,
   each for whoever holds that P&L's box (`_pl_cards` in the Dashboard
   controller); a store with both shows both (owner, 2026-12-30).

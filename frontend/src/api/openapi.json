@@ -9734,6 +9734,72 @@
         "title": "DashboardBatchRow",
         "type": "object"
       },
+      "DashboardCards": {
+        "additionalProperties": false,
+        "description": "What a person changed on the standard Dashboard: the cards they\nadded and the ones they took off. Both empty: the standard one.",
+        "properties": {
+          "hide": {
+            "items": {
+              "enum": [
+                "transfers",
+                "companies",
+                "sales",
+                "todo",
+                "profit",
+                "retail_profit",
+                "store_sales",
+                "register",
+                "purchases",
+                "clocked_in",
+                "bank",
+                "hourly_sales",
+                "departments",
+                "receipts",
+                "recent_transfers",
+                "recent_batches",
+                "today_transfers"
+              ],
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Hide",
+            "type": "array"
+          },
+          "show": {
+            "items": {
+              "enum": [
+                "transfers",
+                "companies",
+                "sales",
+                "todo",
+                "profit",
+                "retail_profit",
+                "store_sales",
+                "register",
+                "purchases",
+                "clocked_in",
+                "bank",
+                "hourly_sales",
+                "departments",
+                "receipts",
+                "recent_transfers",
+                "recent_batches",
+                "today_transfers"
+              ],
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Show",
+            "type": "array"
+          }
+        },
+        "required": [
+          "show",
+          "hide"
+        ],
+        "title": "DashboardCards",
+        "type": "object"
+      },
       "DashboardKpis": {
         "additionalProperties": false,
         "properties": {
@@ -9846,6 +9912,9 @@
       "DashboardSummaryResponse": {
         "additionalProperties": false,
         "properties": {
+          "cards": {
+            "$ref": "#/components/schemas/DashboardCards"
+          },
           "clocked_in": {
             "anyOf": [
               {
@@ -10000,6 +10069,17 @@
             ],
             "title": "Stripe Accounts"
           },
+          "to_reconcile": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Reconcile"
+          },
           "today": {
             "title": "Today",
             "type": "string"
@@ -10038,6 +10118,20 @@
               }
             ]
           },
+          "transfer_days": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TransferDay"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Days"
+          },
           "transfers_rollup": {
             "anyOf": [
               {
@@ -10072,12 +10166,15 @@
           "clocked_in",
           "stripe_accounts",
           "transfers_rollup",
+          "transfer_days",
+          "to_reconcile",
           "kpis",
           "company_stats",
           "recent_transfers",
           "recent_batches",
           "today_transfers",
-          "totals"
+          "totals",
+          "cards"
         ],
         "title": "DashboardSummaryResponse",
         "type": "object"
@@ -23767,6 +23864,54 @@
         "title": "ProfileUpdateRequest",
         "type": "object"
       },
+      "ProfitMonth": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "title": "Month",
+            "type": "integer"
+          },
+          "net_profit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Profit"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "month",
+          "net_profit"
+        ],
+        "title": "ProfitMonth",
+        "type": "object"
+      },
+      "ProfitMonthsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/ProfitMonth"
+            },
+            "title": "Months",
+            "type": "array"
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "title": "ProfitMonthsResponse",
+        "type": "object"
+      },
       "ProfitOwnerShare": {
         "additionalProperties": false,
         "description": "One owner of the store and their share of the profit.",
@@ -35150,6 +35295,36 @@
           "total"
         ],
         "title": "TransferCompanyTotalsResponse",
+        "type": "object"
+      },
+      "TransferDay": {
+        "additionalProperties": false,
+        "description": "One day's sends with one company; none sent, no row.",
+        "properties": {
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "company",
+          "count",
+          "total"
+        ],
+        "title": "TransferDay",
         "type": "object"
       },
       "TransferDetail": {
@@ -56477,6 +56652,161 @@
         "summary": "Unlock Daily Route",
         "tags": [
           "daily"
+        ]
+      }
+    },
+    "/dashboard/cards": {
+      "put": {
+        "description": "A person's own choice of cards, on their own login only. It says\nwhat to draw; what may be seen stays with each card's box.",
+        "operationId": "save_dashboard_cards_dashboard_cards_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardCards"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardCards"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Dashboard Cards",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
+    "/dashboard/profit-months": {
+      "get": {
+        "description": "The finished months for the bars of a profit card. Asked only by\na page that shows the card: each month is a whole P&L. The same box\nand module as the card itself.",
+        "operationId": "dashboard_profit_months_dashboard_profit_months_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "statement",
+            "required": true,
+            "schema": {
+              "enum": [
+                "monthly",
+                "retail"
+              ],
+              "title": "Statement",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfitMonthsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dashboard Profit Months",
+        "tags": [
+          "dashboard"
         ]
       }
     },

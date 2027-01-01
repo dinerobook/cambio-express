@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Dashboard from "./Dashboard";
+import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
 import { dashboard } from "../test/dashboard";
@@ -53,9 +54,7 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>
+      <ToastProvider><MemoryRouter><Dashboard /></MemoryRouter></ToastProvider>
     </QueryClientProvider>,
   );
 }

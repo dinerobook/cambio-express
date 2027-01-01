@@ -1,0 +1,196 @@
+/* The cards share the rows by how much room each asks for; what is
+   left over in a row is shared too, so no row has a hole. */
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.1rem;
+}
+
+.cell {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 min(100%, 14rem);
+}
+
+.cell[data-size="wide"] { flex: 2 1 min(100%, 33rem); }
+.cell[data-size="narrow"] { flex: 1 1 min(100%, 20rem); }
+.cell[data-size="full"] { flex: 1 1 100%; }
+
+.cell > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.split {
+  flex-flow: row wrap;
+  align-items: flex-start;
+  gap: 1rem 2rem;
+}
+
+.split > * { flex: 1 1 14rem; min-width: 0; }
+.split > .chart { flex: 3 1 min(100%, 20rem); }
+
+.split .note { flex-direction: column; }
+.split .open { margin-top: 0.5rem; }
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.lead {
+  min-width: 0;
+}
+
+.figure {
+  margin-top: 0.2rem;
+  font-family: var(--db-font-display);
+  font-size: clamp(1.7rem, 4.5vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.figure[data-tone="negative"] {
+  color: var(--db-negative);
+}
+
+.figure[data-tone="quiet"] {
+  font-size: 1.3rem;
+  letter-spacing: -0.01em;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  margin-top: 0.3rem;
+  color: var(--db-text-muted);
+  font-size: 0.9rem;
+}
+
+.note strong {
+  color: var(--db-text);
+  font-weight: 600;
+}
+
+.open {
+  align-self: flex-start;
+  margin-top: auto;
+  color: var(--db-accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* To do */
+.todo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo li + li {
+  border-top: 1px solid var(--db-border-subtle);
+}
+
+.todo a {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 3.5rem;
+  color: var(--db-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.todo a:hover .todoWords {
+  color: var(--db-accent);
+}
+
+.count {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  min-height: 2.1rem;
+  padding: 0 0.5rem;
+  border-radius: 0.55rem;
+  background: var(--db-tone-warning-bg);
+  color: var(--db-tone-warning-fg);
+  font-family: var(--db-font-mono);
+  font-weight: 600;
+}
+
+.todoWords {
+  flex: 1 1 auto;
+  min-width: 0;
+  transition: color var(--ds-dur-base) var(--ds-ease);
+}
+
+.chevron {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--db-text-muted);
+}
+
+/* Customize */
+.switches {
+  display: flex;
+  flex-direction: column;
+}
+
+.switches > label {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  min-height: 2.5rem;
+}
+
+@media (pointer: coarse) {
+  .switches > label { min-height: 2.75rem; }
+}
+
+/* Bank accounts */
+.accounts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.accounts li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0;
+}
+
+.accounts li + li {
+  border-top: 1px solid var(--db-border-subtle);
+}
+
+.accounts strong {
+  font-weight: 600;
+}
+
+.accounts small {
+  display: block;
+  color: var(--db-text-muted);
+  font-size: 0.82rem;
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

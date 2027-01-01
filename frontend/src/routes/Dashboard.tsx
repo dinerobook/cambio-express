@@ -1,68 +1,27 @@
+import { useState } from "react";
 import { Navigate } from "react-router-dom";
-import {
-  CategoryScale, Chart as ChartJS, Filler, LinearScale, LineElement,
-  PointElement, Tooltip as ChartTooltip,
-} from "chart.js";
-import { Line } from "react-chartjs-2";
 
-import { PeriodRollup } from "../components/PeriodRollup";
-import { PLMonthTile } from "../components/PLMonthTile";
-import {
-  RecentReceipts, RegisterActivityTiles,
-} from "../components/RegisterActivity";
-
-import {
-  useDashboardSummary, type DashboardSummary,
-} from "../api/dashboard";
-import { chartSeries, moneyChartOptions, seriesFill } from "../lib/chartOptions";
-
-ChartJS.register(
-  CategoryScale, LinearScale, PointElement, LineElement, Filler,
-  ChartTooltip,
-);
+import { useDashboardSummary } from "../api/dashboard";
 import { useStoreInfo } from "../api/account";
-import { AddMenu,
-  AppLink,
-  ButtonLink,
-  Card,
-  EmptyState,
-  ErrorState,
-  KpiCard,
-  KpiGrid,
-  Loading,
-  PageHeader,
-  PageShell,
-  Pill,
-  Section,
-  Table,
-  TableSkeleton,
-  tdStyle,
-  thStyle,
-  fontSize,
-  space,
-  tokens,
-  Empty,
-  type AddMenuItem,
-  type PillTone,
+import { Customize } from "../components/dashboard/Customize";
+import { cardsOf, type Card as DashboardCard } from "../components/dashboard/cards";
+import type { Period } from "../components/dashboard/StandardCards";
+import styles from "../components/dashboard/dashboard.module.css";
+import {
+  AddMenu, Card, EmptyState, ErrorState, Loading, PageHeader, PageShell, Pill, TableSkeleton,
+  space, type AddMenuItem,
 } from "../components/ui";
-import { BATCH_STATUS_TONES, batchStatusLabel } from "../api/batches";
-import { TRANSFER_STATUS_TONES } from "../api/transfers";
-import { statusLabel } from "../lib/transferKinds";
-import { t, tn, useT } from "../i18n";
-import TransferKindPill from "../components/TransferKindPill";
+import { t, useT } from "../i18n";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { homePathFor } from "../lib/home";
-import {
-  addDaysIso, formatDateTime, formatShortDate, formatTime, getOpenStatus,
-  hourSlotLabels, monthName, weekdayNameLong,
-} from "../lib/datetime";
-import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import { getOpenStatus, weekdayNameLong } from "../lib/datetime";
 
 // One Dashboard for everybody (owner, 2026-12-30). The server sends
 // each card to whoever holds its box and null to everyone else
 // (api/Modules/Dashboard/SCENARIOS.md), so a card here asks one thing:
-// did it arrive. Platform logins have their own dashboard and are sent
+// did it arrive. Of those, each person picks their own (Customize;
+// owner, 2027-01-01). Platform logins have their own dashboard and are sent
 // there.
 export default function Dashboard() {
   const t = useT();
@@ -73,6 +32,7 @@ export default function Dashboard() {
   // the role from getCurrentIdentity() and skips the request for a
   // login with no store via its own `enabled` flag (see
   // useDashboardSummary in ../api/dashboard.ts).
+  const [period, setPeriod] = useState<Period>(30);
   const { data, isLoading, isError, error, refetch } = useDashboardSummary();
   // Store-info lookup powers the "Open now" pill. The superadmin
   // (no store_id on the JWT) is excluded; the hook gates itself.
@@ -92,6 +52,8 @@ export default function Dashboard() {
     // Platform staff: the first page their staff role opens.
     return <Navigate to={homePathFor(identity)} replace />;
   }
+
+  const cards = data ? cardsOf(data, { period, setPeriod }) : [];
 
   return (
     <PageShell>
@@ -113,6 +75,7 @@ export default function Dashboard() {
               {openStatus.open ? t("dash.openNow") : t("dash.closedNow")}
             </Pill>
           </span>}
+          {data && cards.length > 0 && <Customize cards={cards} choice={data.cards} />}
           {data && <AddMenu menuOnly items={addsFor(data.modules)} />}
         </>}
       />
@@ -137,7 +100,7 @@ export default function Dashboard() {
         />
       )}
 
-      {data && <Cards d={data} />}
+      {data && <Cards cards={cards} />}
     </PageShell>
   );
 }
@@ -156,665 +119,23 @@ function addsFor(modules: string[]): AddMenuItem[] {
   ];
 }
 
-// What the answer says about itself: everything else in it is a card.
-const ABOUT = new Set(["view", "today", "modules"]);
-
-/** Boxes for the Dashboard and for none of its cards, or a store whose
- *  register has not sent anything yet. */
-function hasNoCard({ kpis, ...rest }: DashboardSummary): boolean {
-  return Object.values(kpis).every((v) => v === null)
-    && Object.entries(rest).every(([key, v]) => ABOUT.has(key) || v === null);
-}
-
-function Cards({ d }: { d: DashboardSummary }) {
+function Cards({ cards }: { cards: DashboardCard[] }) {
   const t = useT();
-  const month = monthName(Number(d.today.slice(5, 7)), "short");
-  // The dashboard leads with the STORE's numbers (sales, purchases,
-  // labor); money services is one section among many, not the headline.
-  const { kpis } = d;
-  const hasTrend = d.sales?.trend.some((p) => p.amount > 0) ?? false;
-  // A balance has its own date: the bank sync brings transactions, not
-  // balances. The tile says the oldest one.
-  const accounts = d.stripe_accounts ?? [];
-  const oldestBalance = accounts
-    .flatMap((a) => (a.last_balance_as_of ? [a.last_balance_as_of] : [])).sort()[0];
-  const top = d.pl_month || d.retail_pl_month || d.sales || d.store_sales || d.purchases
-    || d.clocked_in || accounts.length > 0;
-  const msKpis = Object.values(kpis).some((v) => v !== null);
-  const lists = d.recent_transfers || d.recent_batches || d.stripe_accounts;
-  if (hasNoCard(d)) {
+  const on = cards.filter((c) => c.on);
+  // No card's box, or a store whose register has not sent anything yet.
+  if (cards.length === 0) {
     return <EmptyState title={t("dash.nothingYetTitle")} body={t("dash.nothingYetBody")} />;
   }
+  if (on.length === 0) {
+    return <EmptyState title={t("dash.allOffTitle")} body={t("dash.allOffBody")} />;
+  }
   return (
-    <>
-      {top && <KpiGrid>
-        {/* First, so the P&L is one click from sign-in (owner,
-            2026-11-27). */}
-        {d.pl_month && <PLMonthTile pl={d.pl_month} />}
-        {d.retail_pl_month && <PLMonthTile pl={d.retail_pl_month} retail />}
-        {d.sales && (
-          <>
-            <KpiCard
-              label={t("dash.todaySales")}
-              value={fmtMoney2(d.sales.today)}
-              sub={
-                <AppLink to="/store-book" className="ds-link" style={{ color: tokens.accent }}>
-                  {t("dash.openDailyBook")}
-                </AppLink>
-              }
-              tone="positive"
-            />
-            <KpiCard
-              label={t("dash.yesterdaySales")}
-              value={fmtMoney2(d.sales.yesterday)}
-              sub={formatShortDate(addDaysIso(d.today, -1))}
-            />
-            <KpiCard
-              label={t("dash.salesMonthToDate", { month })}
-              value={fmtMoney2(d.sales.month_to_date)}
-              tone="positive"
-            />
-          </>
-        )}
-        {/* For someone without the store's numbers: the last day's
-            sales, never beside the cards above. */}
-        {d.store_sales && (
-          <KpiCard
-            label={t("dash.storeSalesOn", { date: formatShortDate(d.store_sales.date) })}
-            value={fmtMoney2(d.store_sales.amount)}
-            sub={
-              <AppLink to="/store-book" className="ds-link" style={{ color: tokens.accent }}>
-                {t("dash.openDailyBook")}
-              </AppLink>
-            }
-          />
-        )}
-        {d.purchases && (
-          <KpiCard
-            label={t("dash.purchases30")}
-            value={fmtMoney2(d.purchases.d30)}
-            sub={
-              <AppLink
-                to={d.purchases.open_count > 0
-                  ? "/purchase-invoices?tab=not_paid" : "/purchase-invoices"}
-                className="ds-link" style={{ color: tokens.accent }}
-              >
-                {d.purchases.open_count > 0
-                  ? t("dash.openInvoices", {
-                      count: fmtNumber(d.purchases.open_count),
-                      total: fmtMoney2(d.purchases.open_total),
-                    })
-                  : t("dash.allInvoicesPaid")}
-              </AppLink>
-            }
-            tone={d.purchases.open_count > 0 ? "warning" : "positive"}
-          />
-        )}
-        {d.clocked_in && <KpiCard
-          label={t("dash.clockedInNow")}
-          value={fmtNumber(d.clocked_in.length)}
-          sub={
-            <AppLink to="/admin/timeclock" className="ds-link" style={{ color: tokens.accent }}>
-              {d.clocked_in.length > 0
-                ? d.clocked_in.map((c) => c.name).slice(0, 3).join(", ")
-                : t("dash.openTimeClock")}
-            </AppLink>
-          }
-          tone={d.clocked_in.length > 0 ? "positive" : "neutral"}
-        />}
-        {accounts.length > 0 && <KpiCard
-          label={t("dash.bankAccounts")}
-          value={t("dash.nConnected", { n: fmtNumber(accounts.length) })}
-          sub={oldestBalance ? t("dash.balanceAsOf", { time: formatDateTime(oldestBalance) }) : "—"}
-          tone="positive"
-        />}
-      </KpiGrid>}
-
-      {d.sales && hasTrend && (
-        <Section title={t("dash.dailySales14")}>
-          <Card>
-            <div style={{ height: "16rem" }}>
-              <Line
-                data={{
-                  labels: d.sales.trend.map((p) => formatShortDate(p.date)),
-                  datasets: [{
-                    label: t("dash.salesDollars"),
-                    data: d.sales.trend.map((p) => p.amount),
-                    borderColor: chartSeries().accent,
-                    backgroundColor: seriesFill("positive", 0.1),
-                    fill: true,
-                    tension: 0.25,
-                    pointRadius: 0,
-                  }],
-                }}
-                options={{
-                  ...moneyChartOptions(t("dash.sales")),
-                  maintainAspectRatio: false,
-                }}
-              />
-            </div>
-          </Card>
-        </Section>
-      )}
-
-      {/* What the register did (D-4) — receipts, voids, refunds and
-          fuel. Its own grid rather than more tiles in the one above:
-          these are register facts, not the store's own ledger. A
-          cashier sees them too: the void count on their shift should
-          not need a manager. */}
-      <RegisterActivityTiles register={d.register} />
-
-      {d.sales?.hourly && (
-        <Section
-          title={t("dash.hourlySales")}
-          actions={
-            <span style={{
-              fontSize: fontSize.sm, color: tokens.textMuted,
-              fontFamily: tokens.fontMono,
-            }}>
-              {d.sales.hourly.previous_total != null
-                && `${t("dash.prevTotal", { amount: fmtMoney2(d.sales.hourly.previous_total) })} · `}
-              {t("dash.currentTotal", { amount: fmtMoney2(d.sales.hourly.current_total) })}
-            </span>
-          }
-        >
-          <Card>
-            <div style={{ height: "16rem" }}>
-              <Line
-                data={{
-                  labels: hourSlotLabels(
-                    d.sales.hourly.slots, d.sales.hourly.current_date,
-                  ),
-                  datasets: [
-                    ...(d.sales.hourly.previous
-                      ? [{
-                          label: t("dash.previousOn", { date: formatShortDate(d.sales.hourly.previous_date ?? "") }),
-                          data: d.sales.hourly.previous,
-                          borderColor: chartSeries().neutral,
-                          borderDash: [6, 4],
-                          backgroundColor: "transparent",
-                          fill: false,
-                          tension: 0.25,
-                          pointRadius: 0,
-                        }]
-                      : []),
-                    {
-                      label: t("dash.currentOn", { date: formatShortDate(d.sales.hourly.current_date) }),
-                      data: d.sales.hourly.current,
-                      borderColor: chartSeries().accent,
-                      backgroundColor: seriesFill("positive", 0.12),
-                      fill: true,
-                      tension: 0.25,
-                      pointRadius: 0,
-                    },
-                  ],
-                }}
-                options={{
-                  ...moneyChartOptions(t("dash.sales")),
-                  maintainAspectRatio: false,
-                }}
-              />
-            </div>
-          </Card>
-        </Section>
-      )}
-
-      {d.clocked_in && d.clocked_in.length > 0 && (
-        <Section
-          title={t("dash.clockedInCount", { count: fmtNumber(d.clocked_in.length) })}
-          actions={
-            <ButtonLink to="/admin/timeclock" tone="secondary" size="sm">
-              {t("dash.timeClock")}
-            </ButtonLink>
-          }
-        >
-          <Card>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: space.md }}>
-              {d.clocked_in.map((c) => (
-                <Pill key={`${c.name}-${c.clock_in_at}`} tone="accent">
-                  {c.name}
-                  {c.clock_in_at ? ` · ${t("dash.since", { time: formatTime(c.clock_in_at) })}` : ""}
-                </Pill>
-              ))}
-            </div>
-          </Card>
-        </Section>
-      )}
-
-      {/* Sales / purchases / transfers over the same four windows,
-          side by side (D-5). */}
-      <PeriodRollup
-        sales={d.sales}
-        purchases={d.purchases}
-        transfers={d.transfers_rollup}
-      />
-
-      {d.recent_receipts && <RecentReceipts receipts={d.recent_receipts} />}
-
-      {d.top_departments && (
-        <Section title={t("dash.departmentSales", { date: formatShortDate(d.top_departments.date) })}>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
-              gap: space.lg,
-            }}
-          >
-            {d.top_departments.rows.map((dept) => (
-              <Card key={dept.name}>
-                <div style={{ fontWeight: 600, marginBottom: space.sm }}>
-                  {dept.name}
-                </div>
-                <div style={{ fontFamily: tokens.fontMono, fontSize: "1.4rem" }}>
-                  {fmtMoney2(dept.amount)}
-                </div>
-              </Card>
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {msKpis && (
-      <Section title={t("dash.moneyServices")}>
-        <KpiGrid>
-          {kpis.total_transfers !== null && (
-            <KpiCard label={t("dash.totalTransfers")} value={fmtNumber(kpis.total_transfers)} sub={t("dash.allTime")} />
-          )}
-          {kpis.today_transfers !== null && (
-            <KpiCard
-              label={t("dash.todayTransfers")}
-              value={fmtNumber(kpis.today_transfers)}
-              sub={formatShortDate(d.today)}
-              tone="positive"
-            />
-          )}
-          {kpis.pending_ach !== null && (
-            <KpiCard
-              label={t("dash.unreconciledAch")}
-              value={fmtNumber(kpis.pending_ach)}
-              sub={kpis.pending_ach > 0 ? t("dash.needsAttention") : t("dash.allClear")}
-              tone={kpis.pending_ach > 0 ? "negative" : "positive"}
-            />
-          )}
-          {kpis.today_report_entered !== null && (
-            <KpiCard
-              label={t("dash.todayMsbBook")}
-              value={kpis.today_report_entered ? t("dash.entered") : t("dash.pending")}
-              sub={
-                <AppLink
-                  to={`/daily/edit?date=${d.today}`}
-                  className="ds-link"
-                  style={{ color: tokens.accent }}
-                >
-                  {kpis.today_report_entered ? t("dash.editReport") : t("dash.enterNow")}
-                </AppLink>
-              }
-              tone={kpis.today_report_entered ? "positive" : "warning"}
-            />
-          )}
-        </KpiGrid>
-      </Section>
-      )}
-
-      {d.company_stats && (
-      <Section title={t("dash.monthByCompany")}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))",
-            gap: space.lg,
-          }}
-        >
-          {d.company_stats.map((c) => (
-            <Card key={c.company}>
-              <header
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: space.sm,
-                  marginBottom: space.md,
-                }}
-              >
-                <span style={{ fontWeight: 600 }}>{c.company}</span>
-                <Pill>{tn("transfer.count", c.count, fmtNumber)}</Pill>
-              </header>
-              <div style={{ fontFamily: tokens.fontMono, fontSize: "1.6rem" }}>
-                {fmtMoney2(c.total)}
-              </div>
-              <div style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
-                {t("dash.fees", { amount: fmtMoney2(c.fees) })}
-              </div>
-            </Card>
-          ))}
-          {d.company_stats.length === 0 && (
-            <Card>
-              <Empty>{t("dash.noCompanies")}</Empty>
-            </Card>
-          )}
+    <div className={styles.grid}>
+      {on.map((c) => (
+        <div key={c.key} className={styles.cell} data-size={c.size} data-card={c.key}>
+          {c.draw()}
         </div>
-      </Section>
-      )}
-
-      {lists && <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(360px, 100%), 1fr))",
-          gap: space.lg,
-        }}
-      >
-        {d.recent_transfers && (
-        <Card>
-          <Section
-            title={t("dash.recentTransfers")}
-            actions={<ButtonLink to="/transfers" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>}
-          >
-            <Table>
-              <thead>
-                <tr>
-                  {[
-                    t("transfer.date"), t("transfer.sender"), t("transfer.company"),
-                    t("dash.amount"), t("transfer.status"),
-                  ].map((h) => (
-                    <th key={h} style={thStyle}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {d.recent_transfers.map((row) => (
-                  <tr key={row.id}>
-                    <td style={tdStyle}>{formatShortDate(row.send_date)}</td>
-                    <td style={tdStyle}>{row.sender_name}</td>
-                    <td style={tdStyle}>{row.company}</td>
-                    <td style={{ ...tdStyle, fontFamily: tokens.fontMono }}>
-                      {fmtMoney2(row.send_amount)}
-                    </td>
-                    <td style={tdStyle}>
-                      <StatusPill
-                        value={row.status} text={statusLabel(row.status)}
-                        tones={TRANSFER_STATUS_TONES}
-                      />
-                    </td>
-                  </tr>
-                ))}
-                {d.recent_transfers.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      style={{
-                        ...tdStyle,
-                        textAlign: "center",
-                        color: tokens.textMuted,
-                      }}
-                    >
-                      {t("dash.noTransfers")}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </Table>
-          </Section>
-        </Card>
-        )}
-
-        {(d.recent_batches || d.stripe_accounts) && (
-        <div style={{ display: "flex", flexDirection: "column", gap: space.lg }}>
-          {d.recent_batches && (
-          <Card>
-            <Section
-              title={t("dash.recentBatches")}
-              actions={<ButtonLink to="/batches" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>}
-            >
-              <Table>
-                <thead>
-                  <tr>
-                    {[
-                      t("transfer.date"), t("transfer.company"), t("batch.achAmount"),
-                      t("batch.variance"), t("transfer.status"),
-                    ].map((h) => (
-                      <th key={h} style={thStyle}>
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.recent_batches.map((b) => (
-                    <tr key={b.id}>
-                      <td style={tdStyle}>{formatShortDate(b.ach_date)}</td>
-                      <td style={tdStyle}>{b.company}</td>
-                      <td style={{ ...tdStyle, fontFamily: tokens.fontMono }}>
-                        {fmtMoney2(b.ach_amount)}
-                      </td>
-                      <td style={tdStyle}>
-                        {fmtMoney2(b.variance)}
-                      </td>
-                      <td style={tdStyle}>
-                        <StatusPill
-                          value={b.status} text={batchStatusLabel(b.status)}
-                          tones={BATCH_STATUS_TONES}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                  {d.recent_batches.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        style={{
-                          ...tdStyle,
-                          textAlign: "center",
-                          color: tokens.textMuted,
-                        }}
-                      >
-                        {t("dash.noBatches")}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </Table>
-            </Section>
-          </Card>
-          )}
-
-          {d.stripe_accounts && <Card>
-            <Section
-              title={t("dash.bankAccounts")}
-              actions={<ButtonLink to="/bank" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>}
-            >
-              {accounts.length === 0 ? (
-                <Empty>{t("dash.noBank")}</Empty>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: space.sm }}>
-                  {accounts.map((a) => (
-                    <div
-                      key={a.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: `${space.sm} 0`,
-                        borderBottom: `1px solid ${tokens.borderSubtle}`,
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600 }}>
-                          {a.display_name || t("dash.account")}
-                          {a.last4 ? ` ••${a.last4}` : ""}
-                        </div>
-                        <div style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
-                          {a.institution_name || "—"}
-                        </div>
-                      </div>
-                      <div style={{ textAlign: "right" }}>
-                        <div style={{ fontFamily: tokens.fontMono }}>
-                          {fmtMoney2(a.last_balance)}
-                        </div>
-                        <div style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
-                          {a.last_balance_as_of
-                            ? t("bank.asOf", { date: formatDateTime(a.last_balance_as_of) })
-                            : t("bank.notRefreshed")}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Section>
-          </Card>}
-        </div>
-        )}
-      </div>}
-
-      {d.today_transfers && (
-      <Section
-        title={t("dash.todayTransfers")}
-        actions={
-          <ButtonLink to="/transfers/new" tone="primary" size="sm">
-            {t("transfer.newButton")}
-          </ButtonLink>
-        }
-      >
-        <Card>
-          <Table>
-            <thead>
-              <tr>
-                {[
-                  t("dash.time"),
-                  t("transfer.sender"),
-                  t("transfer.company"),
-                  t("dash.amount"),
-                  t("transfer.fee"),
-                  t("transfer.recipient"),
-                  t("transfer.country"),
-                  t("transfer.confirmNumber"),
-                  t("transfer.status"),
-                  "",
-                ].map((h, i) => (
-                  <th key={i} style={thStyle}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {d.today_transfers.map((row) => (
-                <tr key={row.id}>
-                  <td style={tdStyle}>
-                    {row.created_at ? formatTime(row.created_at) : "—"}
-                  </td>
-                  <td style={tdStyle}>{row.sender_name}</td>
-                  <td style={tdStyle}>{row.company}</td>
-                  <td style={{ ...tdStyle, fontFamily: tokens.fontMono }}>
-                    {fmtMoney2(row.send_amount)}{" "}
-                    <TransferKindPill
-                      serviceType={row.service_type}
-                      paymentMethod={row.payment_method}
-                    />
-                  </td>
-                  <td style={{ ...tdStyle, fontFamily: tokens.fontMono }}>
-                    {fmtMoney2(row.fee)}
-                  </td>
-                  <td style={tdStyle}>{row.recipient_name || "—"}</td>
-                  <td style={tdStyle}>{row.country || "—"}</td>
-                  <td style={tdStyle}>{row.confirm_number || "—"}</td>
-                  <td style={tdStyle}>
-                    <StatusPill
-                      value={row.status} text={statusLabel(row.status)}
-                      tones={TRANSFER_STATUS_TONES}
-                    />
-                  </td>
-                  <td style={tdStyle}>
-                    <AppLink
-                      to={`/transfers/${row.id}/edit`}
-                      className="ds-link"
-                      style={{ color: tokens.accent, fontSize: fontSize.sm }}
-                    >
-                      {t("transfer.edit")}
-                    </AppLink>
-                  </td>
-                </tr>
-              ))}
-              {d.today_transfers.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={10}
-                    style={{
-                      ...tdStyle,
-                      textAlign: "center",
-                      color: tokens.textMuted,
-                      padding: `${space.xl} 0`,
-                    }}
-                  >
-                    {t("dash.nothingToday")}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </Table>
-        </Card>
-      </Section>
-      )}
-
-      {d.totals && d.totals.count > 0 && (
-        <Card>
-          <div
-            style={{
-              display: "flex",
-              gap: space["2xl"],
-              flexWrap: "wrap",
-              alignItems: "center",
-            }}
-          >
-            <div>
-              <span style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
-                {t("dash.todayTotalSent")}
-              </span>{" "}
-              <strong style={{ fontFamily: tokens.fontMono }}>
-                {fmtMoney2(d.totals.sent)}
-              </strong>
-            </div>
-            {d.totals.paid_out > 0 && (
-              <div>
-                <span style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
-                  {t("dash.paidOut")}
-                </span>{" "}
-                <strong style={{ fontFamily: tokens.fontMono }}>
-                  {fmtMoney2(d.totals.paid_out)}
-                </strong>
-              </div>
-            )}
-            <div>
-              <span style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
-                {t("dash.feesCollected")}
-              </span>{" "}
-              <strong style={{ fontFamily: tokens.fontMono }}>
-                {fmtMoney2(d.totals.fees)}
-              </strong>
-            </div>
-            <div>
-              <span style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
-                {t("dash.transfersLabel")}
-              </span>{" "}
-              <strong>{fmtNumber(d.totals.count)}</strong>
-            </div>
-          </div>
-        </Card>
-      )}
-    </>
+      ))}
+    </div>
   );
 }
-
-// ── Helpers ───────────────────────────────────────────────────
-
-/** A stored status's pill: the tone comes from the stored (English)
- *  value, the words from its label in the person's language. */
-function StatusPill({
-  value, text, tones,
-}: { value: string | null; text: string; tones: Record<string, PillTone> }) {
-  return <Pill tone={(value && tones[value]) || "neutral"}>{text}</Pill>;
-}
-

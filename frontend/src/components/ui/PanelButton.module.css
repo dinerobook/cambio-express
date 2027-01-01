@@ -1,0 +1,25 @@
+/* Portalled and positioned by Radix; above the kit Modal; it scrolls
+ * inside the room it has, never off the screen. */
+.panel {
+  z-index: 200;
+  width: min(23.5rem, calc(100vw - 1rem));
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  background: var(--db-surface-2);
+  border: 1px solid var(--db-border);
+  border-radius: 0.75rem;
+  box-shadow: var(--db-shadow-pop);
+  outline: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 1.5rem;
+}

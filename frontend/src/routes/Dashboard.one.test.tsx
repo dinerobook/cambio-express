@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Dashboard from "./Dashboard";
+import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
 import { dashboard } from "../test/dashboard";
 import { TEST_ADMIN } from "../test/setup";
@@ -18,8 +19,15 @@ const useDashboardSummary = vi.fn();
 
 vi.mock("../api/dashboard", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/dashboard")>();
-  return { ...real, useDashboardSummary: () => useDashboardSummary() };
+  return {
+    ...real, useDashboardSummary: () => useDashboardSummary(),
+    useProfitMonths: () => ({ data: undefined }),
+  };
 });
+
+vi.mock("react-chartjs-2", () => ({
+  Line: () => <div data-testid="line" />, Bar: () => <div data-testid="bars" />,
+}));
 
 vi.mock("../api/account", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/account")>();
@@ -32,7 +40,7 @@ function show(cards: Partial<DashboardSummary>) {
   });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={qc}><MemoryRouter><Dashboard /></MemoryRouter></QueryClientProvider>,
+    <QueryClientProvider client={qc}><ToastProvider><MemoryRouter><Dashboard /></MemoryRouter></ToastProvider></QueryClientProvider>,
   );
 }
 
@@ -51,7 +59,7 @@ const CARDS: [string, Partial<DashboardSummary>, RegExp[]][] = [
   ["the day's store sales", { store_sales: { date: "2026-11-25", amount: 12 } }, [/^Store sales/]],
   ["the store's sales", { sales: {
     today: 111, yesterday: 0, month_to_date: 0, d7: 0, d15: 0, d30: 0, trend: [], hourly: null,
-  } }, [/^Today's sales/, /^Yesterday's sales/, /^By period/]],
+  } }, [/^Sales this month/]],
   ["the register", { register: {
     date: "2026-11-26", is_today: true, receipts: 6, total_rung: 252, refunds: 0,
     voided_tickets: 0, fuel_sales: 0, fuel_gallons: 0,
@@ -65,19 +73,17 @@ const CARDS: [string, Partial<DashboardSummary>, RegExp[]][] = [
   } }, [/^Grocery/]],
   ["the purchases", { purchases: {
     today: 0, d7: 0, d15: 0, d30: 300, open_count: 1, open_total: 300,
-  } }, [/^Purchases \(/, /^By period/]],
-  ["the transfers by period", { transfers_rollup: {
-    today: 1, d7: 2, d15: 3, d30: 4,
-  } }, [/^By period/]],
+  } }, [/^Purchases \(/, /^Purchase invoice to pay/]],
+  ["the transfers by day", { transfer_days: [
+    { date: "2026-11-26", company: "Maxi", count: 3, total: 600 },
+  ] }, [/^Transfers, last 30 days/, /^By company/, /^Maxi/]],
   ["who is clocked in", { clocked_in: [{ name: "Dora", clock_in_at: "2026-11-26T14:00:00" }] }, [/Dora/]],
   ["the bank accounts", { stripe_accounts: [] }, [/^Bank accounts/]],
-  ["the transfers total", { kpis: { ...NO_KPIS, total_transfers: 40 } }, [/^Total transfers/]],
-  ["today's transfers, the count", { kpis: { ...NO_KPIS, today_transfers: 2 } }, [/^Today's transfers/]],
-  ["the ACH count", { kpis: { ...NO_KPIS, pending_ach: 0 } }, [/^Unreconciled ACH/, /^All clear/]],
-  ["the MSB daily book", { kpis: { ...NO_KPIS, today_report_entered: false } }, [/^Pending/]],
+  ["the ACH count", { kpis: { ...NO_KPIS, pending_ach: 2 } }, [/^ACH batches to reconcile/]],
+  ["the MSB daily book", { kpis: { ...NO_KPIS, today_report_entered: false } }, [/^Today's MSB daily book/]],
+  ["the bank rows", { to_reconcile: 5 }, [/^Bank transactions to reconcile/]],
   ["the recent transfers", { recent_transfers: [] }, [/^Recent transfers/]],
   ["the recent ACH batches", { recent_batches: [] }, [/^Recent ACH batches/]],
-  ["the month by company", { company_stats: [{ company: "Maxi", count: 3, total: 600, fees: 9 }] }, [/^Maxi/]],
   ["today's transfers, the list", { today_transfers: [], totals: { sent: 0, paid_out: 0, fees: 0, count: 0 } }, [/^Today's transfers/]],
 ];
 
@@ -95,9 +101,10 @@ describe("The one Dashboard", () => {
 
   it("shows no zero for a card that is not theirs", () => {
     // Before: "Total transfers 0", "Unreconciled ACH 0, All clear" and
-    // "Pending" for someone who holds none of the three.
+    // "Pending" for someone who holds none of the three; now a To do
+    // with nothing of theirs in it.
     show({ pl_month: CARDS[0][1].pl_month });
-    for (const w of [/^Total transfers/, /^Unreconciled ACH/, /^All clear/, /^Pending/, /Clocked in/, /transfers/i]) {
+    for (const w of [/^To do/, /^All done/, /ACH/, /daily book/, /Clocked in/, /transfers/i]) {
       expect(screen.queryByText(w)).not.toBeInTheDocument();
     }
   });

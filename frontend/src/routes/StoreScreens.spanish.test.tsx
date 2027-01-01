@@ -37,11 +37,16 @@ const AREAS = [
 const useDashboardSummary = vi.fn();
 const useCustomerSearch = vi.fn();
 
-vi.mock("react-chartjs-2", () => ({ Line: () => <div data-testid="chart" /> }));
+vi.mock("react-chartjs-2", () => ({
+  Line: () => <div data-testid="chart" />, Bar: () => <div data-testid="chart" />,
+}));
 
 vi.mock("../api/dashboard", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/dashboard")>();
-  return { ...real, useDashboardSummary: () => useDashboardSummary() };
+  return {
+    ...real, useDashboardSummary: () => useDashboardSummary(),
+    useProfitMonths: () => ({ data: { months: [{ year: 2026, month: 10, net_profit: 900 }] } }),
+  };
 });
 
 vi.mock("../api/account", async (importOriginal) => {
@@ -156,7 +161,8 @@ const STORE_DASH = dashboard({
     date: "2026-11-05", is_today: true, receipts: 30, total_rung: 800,
     voided_tickets: 2, refunds: 1, fuel_gallons: 0, fuel_sales: 0,
   },
-  transfers_rollup: { today: 1, d7: 2, d15: 3, d30: 4 },
+  transfer_days: [{ date: "2026-11-05", company: "Intermex", count: 3, total: 600 }],
+  to_reconcile: 3,
 } as Partial<DashboardSummary>);
 
 const DAY_DASH = dashboard({
@@ -204,26 +210,28 @@ describe("step 4a screens in Spanish", () => {
     setLanguage("es");
   });
 
-  it("the dashboard with the store's numbers", () => {
+  it("the dashboard with the store's numbers", async () => {
     useDashboardSummary.mockReturnValue(ok(STORE_DASH));
     renderAt("/dashboard", "/dashboard", <Dashboard />);
     expect(screen.getByRole("heading", { name: "Panel" })).toBeInTheDocument();
-    expect(screen.getByText("Ventas de hoy")).toBeInTheDocument();
+    expect(screen.getByText("Ventas de este mes")).toBeInTheDocument();
     // The drawer over/short tile went with the day's Registers
     // section (owner, 2026-11-23): nobody can count a drawer any more,
     // so the dashboard must not nag about an uncounted one.
     expect(screen.queryByText(/cajas? sin contar/)).not.toBeInTheDocument();
-    expect(screen.getByText("Ventas (nov hasta hoy)")).toBeInTheDocument();
+    expect(screen.getByText("Envíos, últimos 30 días")).toBeInTheDocument();
     // Stored statuses read in Spanish; names stay as typed.
     expect(screen.getByText("Enviado")).toBeInTheDocument();
     expect(screen.getByText("Acreditado")).toBeInTheDocument();
-    expect(screen.getByText("3 envíos")).toBeInTheDocument();
+    expect(screen.getByText(/de 3 envíos/)).toBeInTheDocument();
     expect(screen.getByText("Bebidas")).toBeInTheDocument();
     // The Monthly P&L tile.
     expect(screen.getByText("P&L mensual · noviembre de 2026")).toBeInTheDocument();
     expect(screen.getByText("Calculado con 5 días ingresados")).toBeInTheDocument();
-    expect(screen.getByText("3 transacciones bancarias por conciliar →")).toBeInTheDocument();
+    expect(screen.getByText("Transacciones bancarias por conciliar")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Abrir P&L →" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Personalizar" }));
+    expect(screen.getByText("Solo usted ve estos cambios.")).toBeInTheDocument();
     expect(englishLeftovers(document.body, AREAS)).toEqual([]);
   });
 

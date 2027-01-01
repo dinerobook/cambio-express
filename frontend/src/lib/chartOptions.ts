@@ -11,7 +11,7 @@
 // override (`{ ...moneyChartOptions("Volume"), plugins: {...} }`)
 // doesn't mutate other charts.
 
-import type { ChartOptions, ChartType, TooltipItem } from "chart.js";
+import type { ChartOptions, ChartType, ScriptableContext, TooltipItem } from "chart.js";
 import { fmtMoney } from "./formatters";
 
 // All Line + Bar charts in the SPA share these options. The
@@ -92,6 +92,29 @@ export function seriesFill(
 }
 
 
+/** A line's fill that fades out towards the axis. */
+export function fadeFill(name: "positive" | "info") {
+  return ({ chart }: ScriptableContext<"line">) => {
+    const area = chart.chartArea;
+    // Before the first layout there is no area to fade over.
+    if (!area) return seriesFill(name, 0.1);
+    const fade = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+    fade.addColorStop(0, seriesFill(name, 0.3));
+    fade.addColorStop(1, seriesFill(name, 0));
+    return fade;
+  };
+}
+
+/** The kit's speed for what opens, in ms, none for a person who asked
+ *  for less motion: CSS cannot reach inside the canvas. */
+function chartSpeed(): number {
+  if (typeof window === "undefined") return 0;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return 0;
+  const speed = _resolveToken("--ds-dur-slow", "0ms");
+  return (parseFloat(speed) || 0) * (speed.endsWith("ms") ? 1 : 1000);
+}
+
+
 // Shared base: the tick formatter + the tooltip label are the
 // preset's.
 function baseOptions<T extends ChartType = "line">(
@@ -102,6 +125,7 @@ function baseOptions<T extends ChartType = "line">(
   return {
     responsive: true,
     maintainAspectRatio: false,
+    animation: { duration: chartSpeed() },
     interaction: {
       // Index mode means a hover anywhere on the X axis lights up
       // every dataset at that index. Better for trend charts than
@@ -128,7 +152,7 @@ function baseOptions<T extends ChartType = "line">(
         callbacks: {
           label: (ctx: TooltipItem<ChartType>) => {
             const y = (ctx.parsed as { y?: number | null }).y ?? 0;
-            return `${label}: ${format(y)}`;
+            return `${ctx.dataset.label ?? label}: ${format(y)}`;
           },
         },
       },
@@ -136,8 +160,10 @@ function baseOptions<T extends ChartType = "line">(
     scales: {
       y: {
         beginAtZero: true,
+        border: { display: false },
         ticks: {
           color: t.textMuted,
+          maxTicksLimit: 5,
           callback: (v: string | number) =>
             format(typeof v === "number" ? v : Number(v)),
         },
@@ -150,7 +176,7 @@ function baseOptions<T extends ChartType = "line">(
           autoSkip: true,
           autoSkipPadding: 12,
         },
-        grid: { color: t.borderSubtle },
+        grid: { display: false },
       },
     },
   } as unknown as ChartOptions<T>;

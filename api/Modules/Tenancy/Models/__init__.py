@@ -323,6 +323,10 @@ class User(Base):
     # under Settings → Profile. Read through
     # ``api.Modules.Auth.Services.profile.normalize_language``.
     language = Column(String(8), nullable=True)
+    # Dashboard cards this person turned on or off, only what differs
+    # from the standard Dashboard ("bank,-profit"). NULL = standard.
+    # Read through ``Dashboard.Services.cards``.
+    dashboard_cards = Column(String(400), nullable=True)
     # Named access role (R-3). NULL = no role: the user runs on
     # their own overlay (or pure role defaults). Set means the
     # StoreRole owns this user's overlay and rewrites it whenever

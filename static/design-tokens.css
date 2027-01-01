@@ -99,6 +99,17 @@
   --db-series-4: var(--db-warning);
   --db-series-5: var(--db-gray-6);
 
+  /* ── Ring (<RingChart>) ──
+     Slices that touch, so neighbours must be told apart by a colour
+     blind person too: these five passed that check on the card's own
+     background, in this order. The grey is "Other". */
+  --db-ring-1: #2ba84a;
+  --db-ring-2: #4a8df0;
+  --db-ring-3: #d08a10;
+  --db-ring-4: #a678ea;
+  --db-ring-5: #e8618c;
+  --db-ring-other: var(--db-gray-6);
+
   /* ── Referral rewards accents ──
      The ONE sanctioned gold sub-theme — the topbar crown + the
      /settings/referrals share card only. Not a second brand
@@ -269,6 +280,13 @@
   --db-co-maxi:     #6d3fcb;
   --db-co-barri:    #0a6570;
   --db-series-5:    var(--db-gray-7);
+
+  --db-ring-1: #137436;
+  --db-ring-2: #2f6fe0;
+  --db-ring-3: #b4620a;
+  --db-ring-4: #8a4fd0;
+  --db-ring-5: #b8327a;
+  --db-ring-other: var(--db-gray-7);
 
   --db-nav-glass:    rgba(250, 250, 250, 0.85);
   --db-scrim:        rgba(15, 18, 32, 0.40);

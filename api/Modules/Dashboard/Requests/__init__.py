@@ -83,6 +83,14 @@ class PurchasesBlock(_Strict):
     open_total: float
 
 
+class TransferDay(_Strict):
+    """One day's sends with one company; none sent, no row."""
+    date: str
+    company: str
+    count: int
+    total: float
+
+
 class TransfersRollup(_Strict):
     today: float
     d7: float
@@ -109,6 +117,33 @@ class ReceiptRow(_Strict):
 
 
 # ── The cards ────────────────────────────────────────────────────
+
+
+# Every card a person can turn on or off (``Customize``).
+CardKey = Literal[
+    "transfers", "companies", "sales", "todo", "profit", "retail_profit",
+    "store_sales", "register", "purchases", "clocked_in", "bank",
+    "hourly_sales", "departments", "receipts", "recent_transfers",
+    "recent_batches", "today_transfers",
+]
+
+
+class DashboardCards(_Strict):
+    """What a person changed on the standard Dashboard: the cards they
+    added and the ones they took off. Both empty: the standard one."""
+    show: list[CardKey] = Field(max_length=40)
+    hide: list[CardKey] = Field(max_length=40)
+
+
+class ProfitMonth(_Strict):
+    year: int
+    month: int
+    # Null: nothing was entered for that month.
+    net_profit: float | None
+
+
+class ProfitMonthsResponse(_Strict):
+    months: list[ProfitMonth]
 
 
 class DashboardKpis(_Strict):
@@ -209,9 +244,15 @@ class DashboardSummaryResponse(_Strict):
     clocked_in: list[ClockedInRow] | None
     stripe_accounts: list[DashboardBankAccount] | None
     transfers_rollup: TransfersRollup | None
+    transfer_days: list[TransferDay] | None
+    # Bank rows still to reconcile; null when the person cannot tag bank
+    # rows or the store has no bank sync.
+    to_reconcile: int | None
     kpis: DashboardKpis
     company_stats: list[CompanyStat] | None
     recent_transfers: list[DashboardTransferRow] | None
     recent_batches: list[DashboardBatchRow] | None
     today_transfers: list[TodayTransferRow] | None
     totals: TodayTransferTotals | None
+    # The person's own choice of cards.
+    cards: DashboardCards

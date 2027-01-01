@@ -276,7 +276,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `Customers` | `upsert` (find or create a sender), autocomplete search, `PHONE_COUNTRY_CODES` |
 | `DailyBook` | Daily report, line items, drops, deposits |
 | `Developer` | The store's Developer tab: its register's import files (BOOutBox) and what a back office wrote for the register (BOInBox), with their raw XML, for the superadmin, or a staff role with the Developer box, on an impersonation token; GET only but one audited delete (a range of booked days' files, superadmin only) |
-| `Dashboard` | The one Dashboard every store login opens, each card by its own box (`Dashboard/SCENARIOS.md`) |
+| `Dashboard` | The one Dashboard every store login opens, each card by its own box, and the cards each person chose (`Dashboard/SCENARIOS.md`) |
 | `FeatureFlags` | A store's override of a module / add-on / flag, from the superadmin store page (defaults live in code, `DEFAULT_FEATURE_FLAGS`) |
 | `Monthly` | P&L with the bank-fed lines + the store's own names for its P&L lines |
 | `Notifications` | SMTP send, email templates, push, trial reminders, digests, sign-in alerts |

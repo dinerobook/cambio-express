@@ -1481,10 +1481,14 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
   before the one Dashboard went live (2026-12-30) asks
   `GET /dashboard/summary` without `one=1` and gets `view` and empty
   lists in place of nulls (`_for_an_old_page`). In a release after that
-  one remove the function, `view`, the `one` parameter (page and tests),
+  one remove the function, the `one` parameter (page and tests),
   rows 18 and 18a of `api/Modules/Dashboard/SCENARIOS.md` with their
   tests, `NO_CARDS` in the query of `src/api/dashboard.ts` (the test
-  fixture keeps it) and `ABOUT` in `Dashboard.tsx`.
+  fixture keeps it). `view` stays: it tells `cardsOf` who has the
+  store's numbers. A page from before the minimal Dashboard (2027-01-01)
+  also reads `transfers_rollup`, `kpis.total_transfers`,
+  `kpis.today_transfers`, sales `d7` / `d15` / `d30`, purchases `today` /
+  `d7` / `d15` and the P&L's `to_reconcile`: drop them too.
 
 - [ ] **Prune stale `claude/*` branches on GitHub.** ~514
       orphan branches accumulated during the multi-month Flask
