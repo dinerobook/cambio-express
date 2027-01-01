@@ -35,13 +35,14 @@ function usePictureUrl(id: number | null | undefined): {
   return { url: blob.data ? url : null, failed: blob.isError };
 }
 
-/** A saved picture; a click shows it large in a popup. */
+/** A saved picture; a click shows it large in a popup. ``wide`` is
+ *  big enough to read a check's numbers without opening it. */
 export function PictureView({
   id, label, size = "thumb",
 }: {
   id: number;
   label: string;
-  size?: "thumb" | "large";
+  size?: "thumb" | "wide" | "large";
 }) {
   const t = useT();
   const { url, failed } = usePictureUrl(id);
@@ -78,9 +79,10 @@ export function PictureView({
  *  without it the buttons are not shown — no access, no control).
  *  ``save`` uploads the base64 picture. */
 export function PictureSlot({
-  label, pictureId, save, disabled, canChange = true,
+  label, pictureId, save, disabled, canChange = true, size = "thumb",
 }: {
   label: string;
+  size?: "thumb" | "wide";
   pictureId: number | null | undefined;
   save: (contentBase64: string) => Promise<unknown>;
   disabled?: boolean;
@@ -110,12 +112,12 @@ export function PictureSlot({
   }
 
   return (
-    <div className={styles.slot}>
+    <div className={size === "wide" ? styles.wideSlot : styles.slot}>
       <span className={styles.label}>{label}</span>
       {pictureId != null ? (
-        <PictureView id={pictureId} label={label} />
+        <PictureView id={pictureId} label={label} size={size} />
       ) : (
-        <span className={`${styles.frame} ${styles.thumb} ${styles.empty}`}>
+        <span className={`${styles.frame} ${styles[size]} ${styles.empty}`}>
           {t("checkCashing.noPicture")}
         </span>
       )}

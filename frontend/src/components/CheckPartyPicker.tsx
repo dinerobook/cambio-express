@@ -19,11 +19,13 @@ export function PickRow({ onClick, children }: { onClick: () => void; children: 
   );
 }
 
-export function CheckPartyPicker({ kind, onPick, onSearch, autoFocus }: {
+export function CheckPartyPicker({ kind, onPick, onSearch, onAdd, autoFocus }: {
   kind: "customers" | "companies";
   onPick: (id: number, name: string) => void;
   /** What is typed, for a "New customer" that starts from it. */
   onSearch?: (q: string) => void;
+  /** Enter with nobody found: add the name that was typed. */
+  onAdd?: () => void;
   autoFocus?: boolean;
 }) {
   const t = useT();
@@ -40,6 +42,15 @@ export function CheckPartyPicker({ kind, onPick, onSearch, autoFocus }: {
       id: r.id, name: r.name, status: r.status, id_summary: "",
     }));
 
+  // Enter takes the only match, or adds the name nobody has. With
+  // several matches the cashier picks: a guess here pays the wrong
+  // person.
+  function onEnter() {
+    if (!on || !rows || settled !== q.trim()) return;
+    if (rows.length === 1) onPick(rows[0].id, rows[0].name);
+    else if (rows.length === 0) onAdd?.();
+  }
+
   return (
     <>
       <Field label={t(kind === "customers" ? "checkCashing.findCustomer" : "checkCashing.findCompany")}>
@@ -47,6 +58,9 @@ export function CheckPartyPicker({ kind, onPick, onSearch, autoFocus }: {
           type="search" maxLength={kind === "customers" ? 120 : 160} value={q}
           autoFocus={autoFocus}
           onChange={(e) => { setQ(e.target.value); onSearch?.(e.target.value.trim()); }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); onEnter(); }
+          }}
         />
       </Field>
       <div className={styles.pickList}>

@@ -394,7 +394,10 @@ or typed, the pictures go through `POST /pictures`).
   number failing its check digit is filled but flagged). While the
   scanner is missing the page looks for it again every 10 seconds, so
   plugging it in is enough; a line being typed is never taken away.
-  After a check
+  After a read
+  the focus is on the amount, and Enter leads through what is missing
+  (UI-STANDARDS §8 "Cash a check says what is next"); nothing is paid
+  without the popup's yes. After a check
   is saved or cleared the focus goes back, so the next check is one
   Enter away. The cashier always sees the numbers and can correct them.
 - The app is built, tested and released by
