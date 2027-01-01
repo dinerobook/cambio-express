@@ -4,7 +4,7 @@
 
 .slot {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(3rem, 7.5rem) minmax(min-content, 1fr);
   grid-template-areas:
     "label label"
     "pic   buttons";
@@ -22,7 +22,10 @@
 
 .slot > .frame,
 .slot > .thumbButton,
-.slot > .missing {
+.slot > .missing,
+.wideSlot > .frame,
+.wideSlot > .thumbButton,
+.wideSlot > .missing {
   grid-area: pic;
 }
 
@@ -30,6 +33,7 @@
   grid-area: buttons;
   display: flex;
   flex-wrap: wrap;
+  max-width: 100%;
   gap: 0.35rem;
 }
 
@@ -48,6 +52,34 @@
 .thumb {
   width: 7.5rem;
   height: 3.5rem;
+}
+
+/* In a narrow place the thumbnail gives way, never the buttons. */
+.slot .thumb {
+  max-width: 100%;
+}
+
+/* A check shown big: its label and buttons share one line above. */
+.wide {
+  width: 100%;
+  height: clamp(9.25rem, 20vh, 15rem);
+}
+
+.wideSlot {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "label buttons"
+    "pic   pic";
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  min-width: 0;
+}
+
+.slot > .thumbButton,
+.wideSlot > .thumbButton {
+  min-width: 0;
+  width: 100%;
 }
 
 .large {
