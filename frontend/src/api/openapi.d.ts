@@ -4562,6 +4562,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dayclose/departments/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Default Departments Route
+         * @description The ready-made departments (Fuel, Lottery Sales, Money Order...),
+         *     each with the number the register's own name gives it, and the ones
+         *     the store has already. Writes nothing.
+         */
+        get: operations["default_departments_route_dayclose_departments_defaults_get"];
+        put?: never;
+        /**
+         * Add Default Departments Route
+         * @description Make the ready-made departments a person ticked, with the
+         *     register numbers they saw. All or nothing: one the store has by now,
+         *     or a number of another department, is a 409 and nothing is saved.
+         *     Each then goes In or Out as its row said, where the person may say
+         *     that (``places``); else it waits on the Chart of accounts like any
+         *     new department.
+         */
+        post: operations["add_default_departments_route_dayclose_departments_defaults_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dayclose/departments/import/modisoft": {
         parameters: {
             query?: never;
@@ -13637,6 +13668,65 @@ export interface components {
             /** Price */
             price: number | null;
         };
+        /** DefaultDepartmentPick */
+        DefaultDepartmentPick: {
+            /** Key */
+            key: string;
+            /** Pos Codes */
+            pos_codes?: string[];
+        };
+        /**
+         * DefaultDepartmentRow
+         * @description A ready-made department as the store may take it. `pos_codes` is
+         *     what its number box starts with: `fixed` when the number is the same
+         *     in every store, else the one the register calls `register_name`.
+         *     `existing_name`: the store has it already, under this name.
+         *     `deleted`: the store had it and deleted it.
+         */
+        DefaultDepartmentRow: {
+            /** Deleted */
+            deleted: boolean;
+            /** Existing Name */
+            existing_name: string | null;
+            /** Fixed */
+            fixed: boolean;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Pos Codes */
+            pos_codes: string[];
+            /** Register Name */
+            register_name: string | null;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "in" | "out";
+            /** Type Group */
+            type_group: string;
+        };
+        /** DefaultDepartmentsAdded */
+        DefaultDepartmentsAdded: {
+            /** Created */
+            created: number;
+        };
+        /** DefaultDepartmentsRequest */
+        DefaultDepartmentsRequest: {
+            /** Departments */
+            departments: components["schemas"]["DefaultDepartmentPick"][];
+        };
+        /**
+         * DefaultDepartmentsResponse
+         * @description `places`: what is made goes In or Out on the Daily book at once
+         *     (the register fills it, and this person may say so).
+         */
+        DefaultDepartmentsResponse: {
+            /** Departments */
+            departments: components["schemas"]["DefaultDepartmentRow"][];
+            /** Places */
+            places: boolean;
+        };
         /** DepartmentImportCheckRequest */
         DepartmentImportCheckRequest: {
             /** Content Base64 */
@@ -14532,6 +14622,16 @@ export interface components {
             /** Used */
             used: number;
         };
+        /**
+         * ExpenseCategorySaved
+         * @description ``name``: as it was written down, every word with a capital.
+         */
+        ExpenseCategorySaved: {
+            /** Name */
+            name: string;
+            /** Ok */
+            ok: boolean;
+        };
         /** ExpenseChangeRequest */
         ExpenseChangeRequest: {
             /** Amount Cents */
@@ -14666,6 +14766,17 @@ export interface components {
             ratio: number;
             /** Tax */
             tax: number;
+        };
+        /**
+         * FittingDepartment
+         * @description A department of the store without a number, that a number the
+         *     register sold under looks like.
+         */
+        FittingDepartment: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /**
          * ForgotPasswordRequest
@@ -16823,12 +16934,14 @@ export interface components {
          * @description A department number the register sold under that no department
          *     holds. `name` is the register's own name for it; `last_amount` is
          *     what it sold on `last_day` (dollars, after refunds and promotions).
+         *     `fits`: the department it most likely is, null = none or not sure.
          */
         MissingDepartmentNumber: {
             /** Code */
             code: string;
             /** First Day */
             first_day: string;
+            fits: components["schemas"]["FittingDepartment"] | null;
             /** Last Amount */
             last_amount: number;
             /** Last Day */
@@ -20993,7 +21106,7 @@ export interface components {
         };
         /**
          * StoreBookCardBrandList
-         * @description A card line (Cards, Gas POS cards) by brand, read-only (P5).
+         * @description A card line (Cards, Gas POS Cards) by brand, read-only (P5).
          *     `register_cents` is the register's figure for the line (null when
          *     the day close is not ready); `difference_cents` = the brands' total
          *     less it (null with no register figure).
@@ -21016,7 +21129,7 @@ export interface components {
         /**
          * StoreBookCashInvoices
          * @description The vendor invoices paid from the register's cash that day, and
-         *     the box they stand under: Cash purchases, or the deleted field that
+         *     the box they stand under: Cash Purchases, or the deleted field that
          *     is that line on this day.
          */
         StoreBookCashInvoices: {
@@ -21515,7 +21628,7 @@ export interface components {
          *     silently discarded a number.
          *
          *     ``null`` = the box was left empty: it takes the register's figure
-         *     when there is one (owner, 2026-12-24), Cash purchases the vendors'
+         *     when there is one (owner, 2026-12-24), Cash Purchases the vendors'
          *     cash invoices too. 0 is a number a person typed.
          */
         StoreBookUpdateRequest: {
@@ -33705,6 +33818,76 @@ export interface operations {
             };
         };
     };
+    default_departments_route_dayclose_departments_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultDepartmentsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_default_departments_route_dayclose_departments_defaults_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultDepartmentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultDepartmentsAdded"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     import_departments_route_dayclose_departments_import_modisoft_post: {
         parameters: {
             query?: never;
@@ -34355,7 +34538,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["ExpenseCategorySaved"];
                 };
             };
             /** @description Validation Error */
@@ -34394,7 +34577,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkResponse"];
+                    "application/json": components["schemas"]["ExpenseCategorySaved"];
                 };
             };
             /** @description Validation Error */

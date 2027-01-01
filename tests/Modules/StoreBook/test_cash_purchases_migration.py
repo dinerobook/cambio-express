@@ -1,4 +1,4 @@
-"""d5a9c3e7b1f4: the days from before Cash purchases followed the vendors'
+"""d5a9c3e7b1f4: the days from before Cash Purchases followed the vendors'
 cash invoices say whose number they hold. No figure changes."""
 import importlib.util
 from pathlib import Path

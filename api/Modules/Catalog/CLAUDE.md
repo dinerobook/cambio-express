@@ -236,7 +236,7 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **How it was paid** (`paid_how`): cash, check (with its number) or
   bank; empty on an invoice paid before the question existed. Cash asks
   which cash: only the register's own is in the Daily book, where it
-  fills Cash purchases on the day it was paid (`follow_invoices`; every
+  fills Cash Purchases on the day it was paid (`follow_invoices`; every
   save, payment, Undo and delete calls it). An invoice paid any other
   way is never shown there (owner, 2026-12-29).
   `Services/invoice_payments.py` lists what is owed per vendor and pays

@@ -522,7 +522,7 @@ from its words. A cup sold with a drink is goods, not this.
 | Marked, and verified | No item, no stock; the invoice's money all the same | `test_it_is_money_on_the_invoice_and_nothing_else` `test_a_vendors_words_are_kept_whole` |
 | 120 with 20 for store use, by check, bank or not paid yet | Once verified: 100 cost of goods, 20 Expenses | `test_an_invoice_of_120_with_20_for_store_use` `test_not_verified_yet_it_counts_nowhere` `test_paid_by_check_later_it_stays_on_its_own_date` |
 | The same, from the register's cash | The Daily book has 120, the Retail P&L 100 and 20, verified or not | `test_the_same_one_paid_from_the_register` `test_from_the_register_it_is_split_before_anybody_verified_it` |
-| The day's Cash purchases was typed, or the register rang another figure | The two parts are what the box says, the goods first | `test_what_a_person_typed_in_the_daily_book_is_what_is_split` `test_each_day_is_split_by_its_own_invoices` `test_the_register_rang_more_than_the_invoices` |
+| The day's Cash Purchases was typed, or the register rang another figure | The two parts are what the box says, the goods first | `test_what_a_person_typed_in_the_daily_book_is_what_is_split` `test_each_day_is_split_by_its_own_invoices` `test_the_register_rang_more_than_the_invoices` |
 | Tax, delivery and deposits on it | Stay with the goods | `test_tax_delivery_and_deposits_stay_with_the_goods` |
 | Nothing but store use on it | No cost of goods at all | `test_an_invoice_of_nothing_but_store_use_has_no_goods` |
 | Sent back | Off the total, and off Expenses | `test_sent_back_it_comes_off_the_total` `test_store_use_sent_back_comes_off_it` |
@@ -544,7 +544,7 @@ from its words. A cup sold with a drink is goods, not this.
 |---|---|---|
 | Not paid yet, cash, check with its number, bank | Kept, and a tab for each | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `test_invoice_list_tabs_and_a_bad_tab` |
 | Something else is changed on an invoice that is paid | The payment stays as it was: how, day, check number, which cash | `PurchaseInvoiceForm: paid already (%s): another change leaves the payment as it was` |
-| Cash: from the register, or other cash | Only the register's goes on the Daily book's Cash purchases, and is counted once (every case: `api/Modules/StoreBook/SCENARIOS.md`) | `test_only_cash_is_from_the_register_and_only_a_check_has_a_number` `test_an_invoice_paid_from_the_register_is_counted_once` |
+| Cash: from the register, or other cash | Only the register's goes on the Daily book's Cash Purchases, and is counted once (every case: `api/Modules/StoreBook/SCENARIOS.md`) | `test_only_cash_is_from_the_register_and_only_a_check_has_a_number` `test_an_invoice_paid_from_the_register_is_counted_once` |
 | One check for several papers | All or none, what went back taken off | `test_one_check_pays_several_invoices` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` |
 | Two vendors at once, or one paid already | Refused | `test_what_a_payment_refuses` |
 | The total was corrected while the popup was open | Refused, look again | `test_a_payment_is_of_the_total_the_person_saw` |

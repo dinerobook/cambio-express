@@ -5,6 +5,7 @@ import {
   type MissingDepartmentNumber,
 } from "../api/dayclose";
 import { ApiError, apiErrorMessage } from "../lib/api";
+import { badPosCode, parsePosCodes } from "../lib/posCodes";
 import { showFirstError } from "../lib/showFirstError";
 import { useDepartmentAnswer } from "../lib/useDepartmentAnswer";
 import { useDepartmentTax } from "../lib/useDepartmentTax";
@@ -25,18 +26,7 @@ import { t, useT } from "../i18n";
 // Passport's own starting product code: general merchandise.
 const NACS_START = "400";
 
-const POS_CODE = /^[0-9A-Za-z]{1,20}$/;
 const NACS_CODE = /^[0-9A-Za-z]{0,10}$/;
-
-/** "4, 104" → ["4", "104"]; commas or spaces separate, blanks drop. */
-function parsePosCodes(text: string): string[] {
-  const out: string[] = [];
-  for (const part of text.split(/[\s,]+/)) {
-    const code = part.trim();
-    if (code && !out.includes(code)) out.push(code);
-  }
-  return out;
-}
 
 /** Add a department, or change one: the fields of Gilbarco's Department
  *  Maintenance and no other (owner, 2026-12-23), plus its type. */
@@ -120,7 +110,7 @@ function DepartmentForm({
 
   function checkPos(text: string): string | null {
     const codes = parsePosCodes(text);
-    const bad = codes.find((c) => !POS_CODE.test(c));
+    const bad = badPosCode(codes);
     if (bad) return t("dept.posInvalid", { code: bad });
     for (const code of codes) {
       const owner = departments.find(

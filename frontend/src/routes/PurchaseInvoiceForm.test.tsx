@@ -648,7 +648,7 @@ describe("the scan box", () => {
       await user.click(dialog.getByRole("button", { name: "+ Add department" }));
       const add = within(await screen.findByRole("dialog", { name: "Add department" }));
       await user.type(add.getByRole("textbox", { name: /^Name/ }), "Cups");
-      await user.selectOptions(add.getByRole("combobox", { name: /^Department type/ }), "merchandise");
+      await user.selectOptions(add.getByRole("combobox", { name: /^Department Type/ }), "merchandise");
       const save = add.getByRole("button", { name: "Add department" });
       await waitFor(() => expect(save).toBeEnabled());
       await user.click(save);
@@ -1744,7 +1744,7 @@ describe("new items", () => {
     await user.click(dialog.getByRole("button", { name: "+ Add department" }));
     const add = within(await screen.findByRole("dialog", { name: "Add department" }));
     await user.type(add.getByRole("textbox", { name: /^Name/ }), "Cigarettes");
-    await user.selectOptions(add.getByRole("combobox", { name: /^Department type/ }), "merchandise");
+    await user.selectOptions(add.getByRole("combobox", { name: /^Department Type/ }), "merchandise");
     const save = add.getByRole("button", { name: "Add department" });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);

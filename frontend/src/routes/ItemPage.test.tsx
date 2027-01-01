@@ -322,7 +322,7 @@ describe("ItemPage: an item the store has", () => {
     expect(box("Sales tax")).toHaveDisplayValue("Taxable · 8.25% (like Drinks)");
     expect(box("Minimum age")).toHaveDisplayValue("No limit (like Drinks)");
     expect(box("EBT can pay")).toHaveDisplayValue("Yes (like Drinks)");
-    await userEvent.selectOptions(box("Sales tax"), "Non taxable");
+    await userEvent.selectOptions(box("Sales tax"), "Non Taxable");
     await userEvent.selectOptions(box("Minimum age"), "21+");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");

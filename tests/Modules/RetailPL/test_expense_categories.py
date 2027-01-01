@@ -57,14 +57,14 @@ def test_a_new_store_has_no_names(client, business):
 
 def test_a_new_name_is_in_every_picker(shop):
     rent = shop.name("Rent")
-    atm = shop.name("ATM commission", "income")
+    atm = shop.name("ATM Commission", "income")
     options = {o["slug"]: (o["name"], o["section"]) for o in shop.month()["options"]}
     assert options[rent] == ("Rent", "expense")
-    assert options[atm] == ("ATM commission", "income")
+    assert options[atm] == ("ATM Commission", "income")
     bank = shop.bank_names()
-    assert bank[EXPENSES] == {rent: "Rent", "rec_fuel": "Fuel bought"}
+    assert bank[EXPENSES] == {rent: "Rent", "rec_fuel": "Fuel Bought"}
     assert bank[INCOME] == {
-        atm: "ATM commission", "rec_lottery": "Lottery commission",
+        atm: "ATM Commission", "rec_lottery": "Lottery Commission",
     }
 
 
@@ -82,12 +82,12 @@ def test_never_two_of_one_name(shop, name, section):
 
 
 @pytest.mark.parametrize("name, section", [
-    ("Fuel bought", "expense"), ("fuel purchases", "expense"),
-    ("Goods bought for the store", "expense"), ("Bank charges", "expense"),
-    ("Cargos bancarios", "expense"), ("Lottery commission", "income"),
+    ("Fuel Bought", "expense"), ("fuel purchases", "expense"),
+    ("Goods Bought For The Store", "expense"), ("Bank Charges", "expense"),
+    ("Cargos bancarios", "expense"), ("Lottery Commission", "income"),
     ("Comisión de lotería", "income"), ("Scratch off commissions", "income"),
     # In the other half it would read as that kind all the same.
-    ("Fuel bought", "income"),
+    ("Fuel Bought", "income"),
 ])
 def test_a_built_in_kind_is_not_made_twice(shop, name, section):
     refused = shop.add_name(name, section)
@@ -134,11 +134,11 @@ def test_a_renamed_one_keeps_its_money(shop):
     assert shop.rename(rent, "  Store   rent ").status_code == 200
     after = shop.pl()
     assert lines(after, "expenses") == {
-        ("typed", "Store rent"): 100_000, ("bank", "Store rent"): 35_000,
+        ("typed", "Store Rent"): 100_000, ("bank", "Store Rent"): 35_000,
     }
     assert after["net_profit_cents"] == before["net_profit_cents"]
-    assert shop.rows()[0]["name"] == "Store rent"
-    assert shop.bank_names()[EXPENSES][rent] == "Store rent"
+    assert shop.rows()[0]["name"] == "Store Rent"
+    assert shop.bank_names()[EXPENSES][rent] == "Store Rent"
     assert shop.names()[0]["used"] == 2
 
 
@@ -210,14 +210,14 @@ def test_the_same_name_again_is_the_old_one(shop):
     shop.add(rent, 100_000)
     shop.may_delete().delete_name(rent)
     assert shop.name("RENT") == rent
-    assert lines(shop.pl(), "expenses") == {("typed", "RENT"): 100_000}
+    assert lines(shop.pl(), "expenses") == {("typed", "Rent"): 100_000}
     with db_session():
         assert db.session.query(RetailExpenseCategory).filter_by(
             store_id=shop.store_id).count() == 1
     # In the other list it is another name: its past stays an expense.
     shop.delete_name(rent)
     assert shop.name("Rent", "income") != rent
-    assert lines(shop.pl(), "expenses") == {("typed", "RENT"): 100_000}
+    assert lines(shop.pl(), "expenses") == {("typed", "Rent"): 100_000}
 
 
 def test_a_rename_to_a_deleted_name(shop):
@@ -269,12 +269,13 @@ def templates():
                 ("cstore", "expense", "Rent", ""),
                 ("cstore", "expense", "Utilities", ""),
                 ("cstore", "expense", "Electricity", "Utilities"),
-                ("cstore", "expense", "Water", "Utilities"),
-                ("cstore", "expense", "Fuel purchases", ""),
-                ("cstore", "income", "Lottery commission", ""),
-                ("cstore", "income", "ATM commission", ""),
-                ("gas_station", "expense", "Pump repairs", ""),
-                ("msb", "expense", "Wire fees", ""),
+                # A picked name starts with capitals, whatever this says.
+                ("cstore", "expense", "water bill", "Utilities"),
+                ("cstore", "expense", "Fuel Purchases", ""),
+                ("cstore", "income", "Lottery Commission", ""),
+                ("cstore", "income", "ATM Commission", ""),
+                ("gas_station", "expense", "Pump Repairs", ""),
+                ("msb", "expense", "Wire Fees", ""),
             ])
         ])
         db.session.commit()
@@ -297,10 +298,10 @@ def test_the_starting_names_are_the_shops_own(client, templates):
     # Flat: a heading is left out, and so is what is built in.
     assert _starting(shop) == [
         ("Rent", "expense", True), ("Electricity", "expense", False),
-        ("Water", "expense", False), ("ATM commission", "income", False),
+        ("Water Bill", "expense", False), ("ATM Commission", "income", False),
     ]
     assert _starting(Page(client, new_shop("gas_station"))) == [
-        ("Pump repairs", "expense", False),
+        ("Pump Repairs", "expense", False),
     ]
     assert _starting(Page(client, new_shop("grocery"))) == []
     # Money services with Retail beside it: a convenience store's list.
@@ -308,18 +309,19 @@ def test_the_starting_names_are_the_shops_own(client, templates):
     both = new_shop("msb_hybrid")
     turn_on_retail(both)
     assert [n for n, _s, _h in _starting(Page(client, both))] == [
-        "Rent", "Electricity", "Water", "ATM commission",
+        "Rent", "Electricity", "Water Bill", "ATM Commission",
     ]
-    assert _tick(shop, "Water", "ATM commission").json() == {"added": 2}
+    assert _tick(shop, "Water Bill", "ATM Commission").json() == {"added": 2}
     assert _listed(shop) == [
-        ("rent", "expense"), ("Water", "expense"), ("ATM commission", "income"),
+        ("Rent", "expense"), ("Water Bill", "expense"),
+        ("ATM Commission", "income"),
     ]
-    assert _tick(shop, "Wire fees").status_code == 422
+    assert _tick(shop, "Wire Fees").status_code == 422
 
 
 def test_the_starting_names_twice(shop, templates):
-    assert _tick(shop, "Rent", "Water").json() == {"added": 2}
-    assert _tick(shop, "Rent", "Water").json() == {"added": 0}
+    assert _tick(shop, "Rent", "Water Bill").json() == {"added": 2}
+    assert _tick(shop, "Rent", "Water Bill").json() == {"added": 0}
     assert _tick(shop).json() == {"added": 0}
     assert len(shop.names()) == 2
 
@@ -337,7 +339,7 @@ def test_every_change_is_in_the_audit_log(shop):
     from api.Modules.Audit.Models import OperatorAuditLog
     rent = shop.name("Rent")
     shop.rename(rent, "Rent")               # the same: nothing to say
-    shop.rename(rent, "Store rent")
+    shop.rename(rent, "Store Rent")
     shop.may_delete().delete_name(rent)
     with db_session():
         assert [
@@ -346,6 +348,6 @@ def test_every_change_is_in_the_audit_log(shop):
             .order_by(OperatorAuditLog.id)
         ] == [
             ("expense_category_create", "Added to Expenses: Rent"),
-            ("expense_category_update", "Renamed: Rent → Store rent"),
-            ("expense_category_delete", "Deleted from Expenses: Store rent"),
+            ("expense_category_update", "Renamed: Rent → Store Rent"),
+            ("expense_category_delete", "Deleted from Expenses: Store Rent"),
         ]

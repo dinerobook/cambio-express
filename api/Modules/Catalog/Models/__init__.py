@@ -351,7 +351,7 @@ class PurchaseInvoice(Base):
     paid_how     = Column(String(8), nullable=False, default="", server_default="")
     check_number = Column(String(40), nullable=False, default="", server_default="")
     # Paid from the register's cash: it is on the Daily book's Cash
-    # purchases, so the Retail P&L does not count it again.
+    # Purchases, so the Retail P&L does not count it again.
     paid_from_register = Column(
         Boolean, nullable=False, default=False, server_default=false(),
     )

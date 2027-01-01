@@ -76,7 +76,7 @@ def book_plan(chart: Any) -> BookPlan:
         if account.source == "carry":
             plan.left_out[account.key] = "carried"
         elif not account.in_total:
-            # Refunds, discounts: already taken off Taxable / Non tax.
+            # Refunds, discounts: already taken off Taxable / Non Tax.
             if account.key not in BUILTIN_CATEGORY:
                 plan.left_out[account.key] = "subtotal"
         elif any(half.get(c) == group for c in made_of.get(account.code, ())):
@@ -193,7 +193,7 @@ def add_book(
     Returns day → its fuel sales, and each day with every line's
     figure.
 
-    Cash purchases is what each day comes to (``cash``), also where its
+    Cash Purchases is what each day comes to (``cash``), also where its
     box could not follow (a locked day) or there is no sheet; the day's
     over / short is then the one it would have with that in the box."""
     from api.Modules.StoreBook.Services import over_short_cents
@@ -253,7 +253,7 @@ def add_book(
         if key == "fuel_amount":
             continue                    # its own part of the statement
         cents = sums.get(key, 0)
-        # Cash purchases that come to 0 may hold store use to give up:
+        # Cash Purchases that come to 0 may hold store use to give up:
         # ``add_invoices`` takes the line off when it is empty.
         if not cents and key != CASH_PURCHASES:
             continue

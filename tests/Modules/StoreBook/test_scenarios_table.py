@@ -1,6 +1,6 @@
 """``api/Modules/StoreBook/SCENARIOS.md`` names a test for every case:
 each must be there, and every test of the ready-made payment types and
-of the custom fields and of Cash purchases must be in a table."""
+of the custom fields and of Cash Purchases must be in a table."""
 from __future__ import annotations
 
 from tests._scenarios import ROOT, named_by, names_in, not_there, rows

@@ -196,7 +196,7 @@ def test_a_new_department_waits_beside_a_type_that_has_a_line():
 def test_picking_an_out_line_subtracts_an_in_line_adds_and_none_is_none():
     with db_session():
         sid = _store("tl-pick")
-        out = add_line(db.session, sid, name="All payouts", column="tenders", user_id=None)
+        out = add_line(db.session, sid, name="All Payouts", column="tenders", user_id=None)
         dept = _dept(sid, "Lotto PO", "lotto_cash")
         _place(sid, dept, line_key(out.id))
         assert _target(sid, dept) == Target(line_key(out.id), SUBTRACT)
@@ -211,12 +211,12 @@ def test_picking_an_out_line_subtracts_an_in_line_adds_and_none_is_none():
 def test_the_stores_own_line_of_that_name_is_used():
     with db_session():
         sid = _store("tl-link")
-        add_line(db.session, sid, name="lotto SALES", column="sales", user_id=None)
+        add_line(db.session, sid, name="Lotto SALES", column="sales", user_id=None)
         _place(sid, _dept(sid, "Lotto Sales", "lotto_sell"), "in")
-        assert _own_lines(sid) == [("lotto SALES", "sales", None)]
+        assert _own_lines(sid) == [("Lotto SALES", "sales", None)]
         long = _dept(sid, "x" * 80, "misc")
         _place(sid, long, "in")
-        assert _own_lines(sid)[-1][0] == "x" * 40
+        assert _own_lines(sid)[-1][0] == "X" + "x" * 39
 
 
 def test_one_stores_lines_are_its_own():
@@ -255,7 +255,7 @@ def test_a_line_a_person_made_changed_or_uses_stays():
         fee = _dept(sid, "Money order", "money_order")
         line = ensure_type_line(db.session, sid, "money_order")
         add_line(
-            db.session, sid, name="MO half", column="hidden", user_id=None,
+            db.session, sid, name="MO Half", column="hidden", user_id=None,
             source="formula", formula=f"{line.code} / 2",
         )
         delete_department(db.session, sid, int(fee.id))
@@ -284,17 +284,17 @@ def test_a_departments_line_takes_its_new_name():
         line = db.session.query(StoreBookLine).filter_by(store_id=sid).one()
         code, key = line.code, _target(sid, dept).line
         _rename(sid, dept, "Bottle  refunds")
-        assert _names(sid) == ["Bottle refunds"]
+        assert _names(sid) == ["Bottle Refunds"]
         # The same line: its days, its place and its formulas stay.
         assert (line.code, _target(sid, dept).line) == (code, key)
         # Only another spelling, and one too long for a line.
         _rename(sid, dept, "BOTTLE REFUNDS")
         assert _names(sid) == ["BOTTLE REFUNDS"]
         _rename(sid, dept, "B" * 50)
-        assert _names(sid) == ["B" * 40]
+        assert _names(sid) == ["B" + "b" * 39]
         # A save that changes something else leaves the line alone.
         update_department(db.session, sid, int(dept.id), min_age=21)
-        assert _names(sid) == ["B" * 40]
+        assert _names(sid) == ["B" + "b" * 39]
 
 
 def test_a_name_somebody_else_gave_the_line_stays():
@@ -304,7 +304,7 @@ def test_a_name_somebody_else_gave_the_line_stays():
         _place(sid, dept, "in")
         update_line(db.session, sid, _target(sid, dept).line,
                     name="Empties", user_id=None)
-        _rename(sid, dept, "Bottle refunds")
+        _rename(sid, dept, "Bottle Refunds")
         assert _names(sid) == ["Empties"]
 
 
@@ -314,7 +314,7 @@ def test_a_line_that_is_not_only_its_keeps_its_name():
         dept, other = _dept(sid, "Bottles", "misc"), _dept(sid, "Cans", "misc")
         _place(sid, dept, "in")
         _place(sid, other, _target(sid, dept).line)
-        _rename(sid, dept, "Bottle refunds")
+        _rename(sid, dept, "Bottle Refunds")
         assert _names(sid) == ["Bottles"]
         # A payment type is on it.
         coupon = _dept(sid, "Coupon", "misc", is_negative_sales=True)

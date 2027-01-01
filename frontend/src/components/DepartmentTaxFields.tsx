@@ -5,7 +5,7 @@ import { Alert, Field, Input, SegmentedControl } from "./ui";
 import { useT } from "../i18n";
 import styles from "./DepartmentAnswerFields.module.css";
 
-/** Taxable / Non taxable and the percent, or the word that a new type
+/** Taxable / Non Taxable and the percent, or the word that a new type
  *  takes them off. */
 export function DepartmentTaxFields({ tax, existing, disabled = false }: {
   tax: DepartmentTax;

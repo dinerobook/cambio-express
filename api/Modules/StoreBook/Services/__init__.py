@@ -152,7 +152,7 @@ def set_cents(entry: StoreDailyEntry, key: str, cents: int) -> None:
 
 def typed_boxes(entry: StoreDailyEntry) -> set[str]:
     """The boxes the sheet notes a person's own number of: a 0, which
-    would look empty, and any number in "Cash purchases", whose automatic
+    would look empty, and any number in "Cash Purchases", whose automatic
     figure may come to the same later and go again."""
     return {k for k in str(entry.typed_zeros or "").split(",") if k}
 
@@ -196,7 +196,7 @@ def column_totals(
     totals = {"sales": 0, "tenders": 0, "deposit": 0}
     for key in MONEY_FIELDS:
         if key in NOT_IN_TOTAL_FIELDS:
-            # Shown only: already taken off Taxable / Non tax.
+            # Shown only: already taken off Taxable / Non Tax.
             continue
         totals[FIELD_COLUMN[key]] += int(
             getattr(entry, f"{key}_cents", 0) or 0,
@@ -256,7 +256,7 @@ def update_entry(
     lo; hath se jo dali hai toh hath wali hi lena"). 0 is typed: kept.
     On a day the register takes no part in (the feed is off, or the day
     is before it was switched on) its old figure is not shown, so an
-    empty box is empty. "Cash purchases" takes the vendors' cash invoices
+    empty box is empty. "Cash Purchases" takes the vendors' cash invoices
     too (``cash_purchases``).
     """
     from api.Modules.StoreBook.Services.register_day import register_day_open
@@ -307,7 +307,7 @@ def set_lock(
 ) -> StoreDailyEntry:
     """Lock or unlock the day. Idempotent. Locking writes the
     worked-out lines' figures down, so nothing set up later moves the
-    day; unlocking lets them be worked out again, and "Cash purchases"
+    day; unlocking lets them be worked out again, and "Cash Purchases"
     takes the invoices it missed."""
     from api.Modules.StoreBook.Services.cash_purchases import take_missed
     if locked:
@@ -372,7 +372,7 @@ def apply_import(
     BEFORE the register's first figure arrived is the operator's too.
     An empty box always takes the figure, also one emptied earlier; a 0
     a person typed is a number like any other (``typed_boxes``).
-    "Cash purchases" is the larger of the register's figure and the
+    "Cash Purchases" is the larger of the register's figure and the
     vendors' cash invoices (``cash_purchases``); the original recorded
     is the register's own.
 
@@ -408,7 +408,7 @@ def apply_import(
     def a_persons(key: str, recorded: int) -> bool:
         """The box holds a number somebody typed. What it held by itself
         is the ``recorded`` original (0 = the register never filled it).
-        In "Cash purchases" every such number is noted."""
+        In "Cash Purchases" every such number is noted."""
         return key in typed or (
             key != cash_purchases.LINE
             and get_cents(entry, key) not in (0, recorded)

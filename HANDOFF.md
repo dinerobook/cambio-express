@@ -169,8 +169,9 @@ doubt, write it here rather than leaving it in chat.
 >   principle, 2026-08-23): departments, vendors, sub-departments,
 >   registers, MT companies — anything that names
 >   the store's world is user-definable CRUD, never hardcoded.
->   Never auto-seed a catalog; an empty one offers Add and Import
->   (the starter departments list was removed, owner 2026-12-16).
+>   Never auto-seed a catalog; an empty one offers Add and Import.
+>   Default departments come only when a person presses "Import
+>   default departments" (owner, 2026-12-31).
 >   Always editable after. Deleting one keeps its past days
 >   (departments: a deleted row stays behind for the days it sold on). Sub-departments
 >   were removed again (owner, 2026-12-23: a department has only

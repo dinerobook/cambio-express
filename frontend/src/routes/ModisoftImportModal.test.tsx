@@ -11,7 +11,7 @@ import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// Price book → Import from Modisoft. Pinned here:
+// Price book → Import. Pinned here:
 //   - choosing a file runs the CHECK (apply=false) and shows its report;
 //   - Import sends the same file with apply=true, then closes;
 //   - turning "Update items already in my price book" off re-checks;
@@ -141,7 +141,7 @@ describe("ModisoftImportModal", () => {
     importModisoftPriceBook.mockResolvedValue(report());
     setLanguage("es");
     renderModal();
-    const dialog = screen.getByRole("dialog", { name: "Importar una lista de precios de Modisoft" });
+    const dialog = screen.getByRole("dialog", { name: "Importar una lista de precios" });
     expect(englishLeftovers(dialog, ["pb."])).toEqual([]);
     choose();
     await within(dialog).findByText("20,887 filas de artículos en el archivo.");

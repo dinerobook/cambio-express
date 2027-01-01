@@ -1,4 +1,4 @@
-"""Cash purchases and "For store use" against a hand count: random stores
+"""Cash Purchases and "For store use" against a hand count: random stores
 through the real services, checked after every step.
 
 ``Notebook`` is what a person would keep on paper: each invoice as it is

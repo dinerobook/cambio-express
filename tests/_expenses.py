@@ -84,7 +84,9 @@ class Page:
         """Add one; its slug."""
         answer = self.add_name(text, section)
         assert answer.status_code == 201, answer.text
-        return next(r["slug"] for r in self.names() if r["name"] == text)
+        return next(
+            r["slug"] for r in self.names()
+            if r["name"].lower() == text.lower())
 
     def add_name(self, text: str, section: str = "expense"):
         return self._call("post", NAMES, json={"name": text, "section": section})

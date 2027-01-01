@@ -227,7 +227,7 @@
   justify-self: end;
 }
 
-/* A card line's brands, under its box (Cards, Gas POS cards): the
+/* A card line's brands, under its box (Cards, Gas POS Cards): the
    whole width of the line. */
 .brands {
   grid-column: 1 / -1;

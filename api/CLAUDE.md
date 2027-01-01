@@ -308,6 +308,7 @@ Retail modules (`DayClose`, `StoreBook`, `PosImport`, `Catalog`,
 | `Database` | SQLAlchemy engine + `SessionLocal` + `get_db` dependency; `one_row` (the row with this unique key, made once even when two people save it at the same moment; `one_row_made` also says whether this call made it); `lock_store` (hold a store's row so two people doing the same work wait for each other) |
 | `Jobs` | RQ-backed `enqueue(fn, *args)` with sync fallback |
 | `Maintenance` | `MaintenanceWriteGate`: while the superadmin's Maintenance switch is on, every write from a store login gets a 503 with the maintenance sentence (owner, 2026-12-18). Reads, `/auth/`, `/superadmin/`, `/webhooks/`, the register computer's `/posimport/agent/` and platform staff (also while "Signed in as") still go through. Fails open |
+| `Names` | `capital_words(name, was="")`: every word of a Daily book or department name with a capital, ATM / EBT / POS kept, a name whose capitals alone a person changed left as typed (owner, 2026-12-31) |
 | `Observability` | structlog, Sentry, `RequestIDMiddleware`, `SecurityHeadersMiddleware`, `with_page_security_headers` |
 | `Pagination` | `PaginationParams` + `paginate()` + `paginate_list()` — the list-endpoint envelope |
 | `PasswordHash` | `generate_password_hash` / `check_password_hash`: scrypt, in werkzeug's string format; old `pbkdf2:sha256` hashes still verify |

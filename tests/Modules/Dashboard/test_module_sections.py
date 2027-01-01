@@ -76,7 +76,7 @@ def test_top_departments_are_the_ones_that_sold_most(client, test_store_id):
     h = _headers(login_admin(client, test_store_id))
     sold = {
         "Auto": 1.0, "Bags": 2.0, "Candy": 3.0, "Dairy": 4.0, "Eggs": 5.0,
-        "Tobacco": 5000.0, "Wine": 900.0, "Paid out": -50.0,
+        "Tobacco": 5000.0, "Wine": 900.0, "Paid Out": -50.0,
     }
     book_close(
         test_store_id, "2026-08-20", gross_sales=5865.0, sales_tax=0.0,

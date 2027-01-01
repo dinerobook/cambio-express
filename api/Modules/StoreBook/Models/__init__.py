@@ -28,8 +28,8 @@ from api.Core.Clock import utc_now
 # reads it rather than hard-coding its own copy, so a new field
 # appears in both places or neither.
 #
-# Only what the register's own day close fills, plus Opening balance
-# and Closing cash (owner, 2026-12-10: "bs wahi rehne do jo built in
+# Only what the register's own day close fills, plus Opening Balance
+# and Closing Cash (owner, 2026-12-10: "bs wahi rehne do jo built in
 # gilbarco se ati ha"). Everything else a store needs (lottery, money
 # orders, deposits...) is a line of its own that a person makes: by
 # hand, with In or Out on the Chart of accounts
@@ -37,12 +37,12 @@ from api.Core.Clock import utc_now
 # from the superadmin's ready-made list (``Services.starter_lines``).
 #
 # Per field:
-# * ``always_on``: the store cannot switch it off (Opening balance,
-#   Closing cash).
+# * ``always_on``: the store cannot switch it off (Opening Balance,
+#   Closing Cash).
 # * ``default_off``: off until the store switches it on (a payment
 #   line: until a payment type number is on it).
 # * ``in_total`` False: shown, never added into its column (refunds,
-#   discounts and coupons are already taken off Taxable / Non tax).
+#   discounts and coupons are already taken off Taxable / Non Tax).
 #
 # The register fills a line only while it is on (``lines.off_lines``).
 FIELD_GROUPS: list[dict] = [
@@ -50,28 +50,28 @@ FIELD_GROUPS: list[dict] = [
         "column": "sales",
         "label": "In",
         "sections": [
-            {"key": "opening_balance", "label": "Opening balance", "fields": [
-                {"key": "opening_balance", "label": "Opening balance",
+            {"key": "opening_balance", "label": "Opening Balance", "fields": [
+                {"key": "opening_balance", "label": "Opening Balance",
                  "always_on": True},
             ]},
             {"key": "sales", "label": "Sales", "fields": [
                 {"key": "taxable_sales", "label": "Taxable"},
-                {"key": "non_taxable_sales", "label": "Non tax"},
-                {"key": "sales_tax", "label": "Sales tax"},
+                {"key": "non_taxable_sales", "label": "Non Tax"},
+                {"key": "sales_tax", "label": "Sales Tax"},
             ]},
-            {"key": "fuel_sales", "label": "Fuel sales", "fields": [
-                {"key": "fuel_amount", "label": "Fuel sales"},
+            {"key": "fuel_sales", "label": "Fuel Sales", "fields": [
+                {"key": "fuel_amount", "label": "Fuel Sales"},
             ]},
-            {"key": "cash_in", "label": "Cash in", "fields": [
-                {"key": "pay_ins", "label": "Pay-ins", "default_off": True},
-                {"key": "safe_loan", "label": "Safe loan", "default_off": True},
+            {"key": "cash_in", "label": "Cash In", "fields": [
+                {"key": "pay_ins", "label": "Pay-Ins", "default_off": True},
+                {"key": "safe_loan", "label": "Safe Loan", "default_off": True},
             ]},
-            {"key": "taken_off_sales", "label": "Taken off sales", "fields": [
+            {"key": "taken_off_sales", "label": "Taken Off Sales", "fields": [
                 {"key": "refunds", "label": "Refunds",
                  "default_off": True, "in_total": False},
                 {"key": "discounts", "label": "Discounts",
                  "default_off": True, "in_total": False},
-                {"key": "store_coupons", "label": "Store coupons",
+                {"key": "store_coupons", "label": "Store Coupons",
                  "default_off": True, "in_total": False},
             ]},
         ],
@@ -80,14 +80,14 @@ FIELD_GROUPS: list[dict] = [
         "column": "tenders",
         "label": "Out",
         "sections": [
-            {"key": "closing_cash", "label": "Closing cash", "fields": [
-                {"key": "closing_cash", "label": "Closing cash",
+            {"key": "closing_cash", "label": "Closing Cash", "fields": [
+                {"key": "closing_cash", "label": "Closing Cash",
                  "always_on": True},
             ]},
             {"key": "cards", "label": "Cards", "fields": [
                 {"key": "cards", "label": "Cards"},
-                {"key": "gas_pos_cards", "label": "Gas POS cards"},
-                {"key": "house_account", "label": "House account",
+                {"key": "gas_pos_cards", "label": "Gas POS Cards"},
+                {"key": "house_account", "label": "House Account",
                  "default_off": True},
                 # The payment type numbers the store marks as EBT
                 # (owner, 2026-12-16, P9): a line of its own, in Out
@@ -99,22 +99,22 @@ FIELD_GROUPS: list[dict] = [
             # ``loyaltyOffer``, owner 2026-12-16, P7): the store funds
             # it, so it is counted in Out or the day looks short by it.
             # On while a number is there, like EBT.
-            {"key": "loyalty_rewards", "label": "Loyalty rewards", "fields": [
-                {"key": "loyalty_rewards", "label": "Loyalty rewards",
+            {"key": "loyalty_rewards", "label": "Loyalty Rewards", "fields": [
+                {"key": "loyalty_rewards", "label": "Loyalty Rewards",
                  "default_off": True},
             ]},
-            {"key": "paid_out", "label": "Paid out", "fields": [
-                {"key": "paid_out_purchases", "label": "Cash purchases"},
+            {"key": "paid_out", "label": "Paid Out", "fields": [
+                {"key": "paid_out_purchases", "label": "Cash Purchases"},
             ]},
-            {"key": "cash_out", "label": "Cash out", "fields": [
-                {"key": "safe_drop", "label": "Safe drop", "default_off": True},
+            {"key": "cash_out", "label": "Cash Out", "fields": [
+                {"key": "safe_drop", "label": "Safe Drop", "default_off": True},
             ]},
         ],
     },
     {
-        # No built-in line: only a store's own Deposit & balance lines.
+        # No built-in line: only a store's own Deposit & Balance lines.
         "column": "deposit",
-        "label": "Deposit & balance",
+        "label": "Deposit & Balance",
         "sections": [],
     },
 ]
@@ -137,7 +137,7 @@ ALWAYS_ON_FIELDS: frozenset[str] = _fields_where("always_on", True)
 # Shown, never added into the column total.
 NOT_IN_TOTAL_FIELDS: frozenset[str] = _fields_where("in_total", False)
 
-# The gallons beside Fuel sales until 2026-12-28 (owner): the Fuel book
+# The gallons beside Fuel Sales until 2026-12-28 (owner): the Fuel book
 # has them by grade. The days before keep theirs in the table, and their
 # register figure (in thousandths, never money) in
 # ``StoreDailyEntryOriginal``; nothing reads either (BACKLOG.md).
@@ -357,7 +357,7 @@ class StoreBookAccount(Base):
 
     ``line`` is a daily book money line, or one of three words:
     ``merchandise`` (its sales stay in the register's tax report
-    split, Taxable / Non tax), ``none`` (on no line; the day page
+    split, Taxable / Non Tax), ``none`` (on no line; the day page
     lists it) and ``waiting`` (on no line until a person says In, Out
     or neither). ``effect`` is +1 to add the department's sales to the
     line and -1 to subtract them: a paid-out department arrives as a
@@ -398,10 +398,10 @@ class StoreBookAccount(Base):
 
 # Where one of the register's payment type numbers goes (the store's
 # choice on the Chart of accounts page, ``Services/payment_types.py``):
-# the cash drawer, the Cards line, the Gas POS cards line (paid at the
+# the cash drawer, the Cards line, the Gas POS Cards line (paid at the
 # pump; owner, 2026-12-25), nowhere, the EBT line (P9), the
-# Loyalty rewards line (P7, the store's own reward paid as a tender),
-# the House account line, or a line of its own in Out (a gift card, a
+# Loyalty Rewards line (P7, the store's own reward paid as a tender),
+# the House Account line, or a line of its own in Out (a gift card, a
 # coupon, a delivery app, a drive off; owner, 2026-12-24).
 PAYMENT_PLACES: tuple[str, ...] = (
     "cash", "card", "pump", "none", "ebt", "loyalty", "house", "own",
@@ -452,7 +452,7 @@ class StoreBookLine(Base):
       (``LINE_KEY_PREFIX``), its figures sit in ``StoreDailyLineValue``.
     * a built-in line (``FIELD_GROUPS``) the store switched off or on
       (``builtin_key`` set). No row = the line's default: shown, or off
-      for a ``default_off`` line (EBT, House account and Loyalty rewards
+      for a ``default_off`` line (EBT, House Account and Loyalty Rewards
       while no payment type number is on them; ``lines._starts_off``).
 
     ``hidden`` on a built-in line is off; on the store's own it is

@@ -39,6 +39,7 @@ files = [
     "api/Core/Boot.py",
     "api/Core/Bootstrap.py",
     "api/Core/Csv.py",
+    "api/Core/Names.py",
     "api/Core/StoreScope.py",
     "api/Core/Config/settings.py",
     "api/Core/Database/session.py",
@@ -216,6 +217,10 @@ files = [
     "api/Modules/PosImport/Services/movement.py",
     "api/Modules/PosImport/Services/pairing.py",
     "api/Modules/PosImport/Services/reporting_date.py",
+    # ── api/Modules/DayClose ─────────────────────────────────
+    "api/Modules/DayClose/Services/default_departments.py",
+    "api/Modules/DayClose/Services/missing_numbers.py",
+
     # ── api/Modules/StoreBook ────────────────────────────────
     # The day's transactions beside the day close (S4, P5, P8).
     "api/Modules/StoreBook/Services/day_transactions.py",

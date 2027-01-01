@@ -19,7 +19,8 @@ import {
 import styles from "./DepartmentImportModal.module.css";
 import { t, tn, useT, type MessageKey, type PluralBase } from "../i18n";
 
-// Setup → Departments → "Import from Modisoft" (owner, 2026-11-19).
+// Setup → Departments → "Import" (owner, 2026-11-19; only the word
+// Import since 2026-12-31): the list exported from Modisoft.
 // The person picks Modisoft's departments export; the server CHECKS it
 // (nothing written) and plans each row: its type comes from its name
 // and Modisoft's type. A row the two disagree on is marked, and the
@@ -204,7 +205,7 @@ export function DepartmentImportModal({
                 <th className={styles.tick}><span className={styles.srOnly}>{t("deptImport.colImport")}</span></th>
                 <th>{t("dept.colPos")}</th>
                 <th>{t("dept.colDepartment")}</th>
-                <th>{t("deptImport.colModisoftType")}</th>
+                <th>{t("deptImport.colFileType")}</th>
                 <th>{t("dept.colType")}</th>
                 <th>{t("dept.colTax")}</th>
                 <th>{t("dept.colAge")}</th>

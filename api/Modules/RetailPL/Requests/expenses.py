@@ -84,6 +84,12 @@ class ExpenseBuiltInRow(_Shape):
     section: Section
 
 
+class ExpenseCategorySaved(_Shape):
+    """``name``: as it was written down, every word with a capital."""
+    ok: bool
+    name: str
+
+
 class ExpenseCategoriesResponse(_Shape):
     rows: list[ExpenseCategoryRow]
     built_in: list[ExpenseBuiltInRow]

@@ -63,14 +63,17 @@ export function useExpenseCategories() {
   });
 }
 
+/** The name as it was written down: every word with a capital. */
+type Saved = components["schemas"]["ExpenseCategorySaved"];
+
 export async function addExpenseCategory(
   name: string, section: ExpenseSection,
-): Promise<void> {
-  await api(`${URL}/categories`, { method: "POST", json: { name, section } });
+): Promise<Saved> {
+  return api(`${URL}/categories`, { method: "POST", json: { name, section } });
 }
 
-export async function renameExpenseCategory(id: number, name: string): Promise<void> {
-  await api(`${URL}/categories/${id}`, { method: "PUT", json: { name } });
+export async function renameExpenseCategory(id: number, name: string): Promise<Saved> {
+  return api(`${URL}/categories/${id}`, { method: "PUT", json: { name } });
 }
 
 export async function deleteExpenseCategory(id: number): Promise<void> {

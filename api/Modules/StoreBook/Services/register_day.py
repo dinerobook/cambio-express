@@ -36,7 +36,7 @@ The rules, checked to the cent on three real days:
   any other. This keeps the Sales column equal to what the register
   sold wherever a department is put: a wrong choice moves money
   between two lines, it never adds or loses any. A store with no
-  ``merchandise`` department left and one on Taxable or Non tax gets
+  ``merchandise`` department left and one on Taxable or Non Tax gets
   plain sums on both (``accounts.splits_by_tax_report``).
 * **A department's figure is its net sale**, after discounts,
   promotions and refunds (``accounts.department_amounts``), the figure
@@ -50,7 +50,7 @@ The rules, checked to the cent on three real days:
   apart = gross), and its lines always add up to its net sale. A
   discount or refund line in Tenders is subtracted
   (``accounts.apart_effect``). For a ``merchandise`` department the
-  amount taken apart is added back to its Taxable / Non tax side (by
+  amount taken apart is added back to its Taxable / Non Tax side (by
   its ``is_taxable``), so the day's total stays the same. A department
   on no line, or a discount / refund line switched off, keeps them in
   its sales.
@@ -64,7 +64,7 @@ The rules, checked to the cent on three real days:
   parts. The file gives payment types as numbers with no names, and
   the numbers are each store's own Passport setup: the store says what
   each is (``payment_types``, the Chart of accounts page). A card
-  number is added to Cards, one paid at the pump to Gas POS cards;
+  number is added to Cards, one paid at the pump to Gas POS Cards;
   cash and "none" go on no line. Every store starts with the six usual
   numbers set up (owner, 2026-12-28); any other one nobody set is
   reported in ``unplaced`` and put on no line (never guessed, owner
@@ -77,18 +77,18 @@ The rules, checked to the cent on three real days:
   ``methodOfPaymentTotals / houseAccount`` rows are not read either:
   the same money again. All the numbers together are the sales plus the
   tax (three real days, to the cent).
-* The register's expected cash is NOT written to Closing cash: that
+* The register's expected cash is NOT written to Closing Cash: that
   box is what a person counted.
 * **The other day close figures** (``REGISTER_EXTRAS``: pay-ins, safe
   loan, safe drop, refunds, discounts, store coupons)
   fill their line only while the store has it switched on, as a plus
   figure whatever sign the register gives it. Refunds, discounts and
-  coupons are already taken off Taxable / Non tax, so their lines are
+  coupons are already taken off Taxable / Non Tax, so their lines are
   shown and never added into a total. Only safe loan, refunds and
   discounts had a figure on the three days checked.
 * **A line the store switched off** (``lines.off_lines``) is never
   filled.
-* **EBT, Loyalty rewards and House account** (owner, 2026-12-16, P9 /
+* **EBT, Loyalty Rewards and House Account** (owner, 2026-12-16, P9 /
   P7) take the payment numbers that are there, like Cards; each is a
   register line only once a number is placed on it.
 * **Days before the switch** (owner, 2026-12-16, P16 part 2): a day
@@ -106,6 +106,7 @@ from typing import Any, Iterable, Literal
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from api.Core.Names import capital_words
 from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
 from api.Modules.DayClose.Models import TAX_SPLIT_LINE, Department
 from api.Modules.PosImport.Models import (
@@ -213,7 +214,7 @@ class RegisterDay:
     # shown under its box, never put in it.
     stands_in: dict[str, str] = field(default_factory=dict)
     beside: dict[str, int] = field(default_factory=dict)
-    # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
+    # Shown, never used (owner, 2026-12-15): Taxable and Non Tax as the
     # merchandise departments add up, by their setup's ``is_taxable``.
     # The sheet keeps the tax report's split; the day page shows these
     # beside it on a button.
@@ -349,7 +350,7 @@ def register_lines(db: Session, store_id: int) -> list[str]:
     """The lines the register fills for this store, filled or not on a
     given day: the day page shows the register's figure under each one
     (0.00 when nothing came) and nothing under the rest (Opening
-    balance, Closing cash, a line of the store's own with no
+    Balance, Closing Cash, a line of the store's own with no
     department on it). Mirrors what ``register_day`` writes."""
     departments = _departments_by_number(db, store_id)
     targets = list(targets_for(db, store_id, departments.values()).values())
@@ -461,7 +462,8 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             if cents:
                 out.unmapped.append(RegisterItem(
                     kind="department", code=code,
-                    name=str(r.description or ""), amount_cents=cents,
+                    name=capital_words(str(r.description or "")),
+                    amount_cents=cents,
                 ))
             continue
         target = targets[int(dept.id)]
@@ -559,7 +561,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # Added to the line, never put over it: a department may have
     # been put on one of these lines too.
     values["paid_out_purchases"] = values.get("paid_out_purchases", 0) - payouts
-    # Cards, Gas POS cards, EBT, a line of its own...: the numbers
+    # Cards, Gas POS Cards, EBT, a line of its own...: the numbers
     # placed on each. The two card lines are always the register's; the
     # others once a number is on them.
     for line in by_number:

@@ -221,6 +221,8 @@ export const COVERED_FILES = [
   "components/DepartmentPicker.tsx",
   "components/DepartmentsToAnswer.tsx",
   "components/DepartmentImportModal.tsx",
+  "components/DefaultDepartmentsModal.tsx",
+  "components/NumberFitsModal.tsx",
   "routes/PriceBook.tsx",
   "components/PriceBookForms.tsx",
   "components/ItemLists.tsx",

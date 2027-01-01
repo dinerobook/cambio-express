@@ -25,6 +25,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from api.Core.Names import capital_words
 from api.Modules.DayClose.Models import Department
 
 # How far back a sale under an unknown number still counts.
@@ -35,7 +36,8 @@ LOOK_BACK_DAYS = 30
 class MissingNumber:
     """One department number the register sold under, held by none."""
     code: str
-    # The register's own name for it, as on its latest day report.
+    # The register's own name for it, as on its latest day report, each
+    # word with a capital.
     name: str
     first_day: date
     last_day: date
@@ -98,7 +100,7 @@ def missing_numbers(
         names = [str(r.description or "").strip() for r in rows]
         out.append(MissingNumber(
             code=str(code),
-            name=next((n for n in names if n), ""),
+            name=capital_words(next((n for n in names if n), "")),
             first_day=first, last_day=last,
             last_amount_cents=sum(
                 department_net_cents(r, net_mcm=net_mcm) for r in rows

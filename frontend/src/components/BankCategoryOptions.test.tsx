@@ -15,13 +15,13 @@ const SHOP: BankCategories = {
     {
       label: "Retail P&L: expenses", posts_to_daily: false,
       options: [
-        { slug: "rec_fuel", label: "Fuel bought" },
+        { slug: "rec_fuel", label: "Fuel Bought" },
         { slug: "rec_4", label: "Rent" },
       ],
     },
     {
       label: "Retail P&L: other income", posts_to_daily: false,
-      options: [{ slug: "rec_lottery", label: "Lottery commission" }],
+      options: [{ slug: "rec_lottery", label: "Lottery Commission" }],
     },
   ],
   past: [{ slug: "rec_9", label: "Old rent" }],
@@ -48,7 +48,7 @@ describe("the bank's list of categories", () => {
     show("rec_4");
     expect(within(box()).getAllByRole("group").map((g) => g.getAttribute("label")))
       .toEqual(["Retail P&L: expenses", "Retail P&L: other income"]);
-    expect(words()).toEqual(["Not categorized", "Fuel bought", "Rent", "Lottery commission"]);
+    expect(words()).toEqual(["Not categorized", "Fuel Bought", "Rent", "Lottery Commission"]);
     expect(box().selectedOptions[0]).toHaveTextContent("Rent");
   });
 

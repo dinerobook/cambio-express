@@ -1,6 +1,6 @@
 """StoreBook — the days a deleted field stands in for a built-in line.
 
-A store typed its safe drops on a field of its own called "Safe drop",
+A store typed its safe drops on a field of its own called "Safe Drop",
 then deleted that field, and the built-in line of that name came on. The
 days it typed them on keep the money where it was typed (owner,
 2026-12-30: a delete takes no figure off a day), and the register sends
@@ -21,7 +21,7 @@ line's. It is worked out on read, nothing is stored about it, and it asks
 nothing of the register's feed. What fills the day page's boxes and the
 Retail P&L's cash purchases asks here where a figure goes. "Called the
 same" is the same name on the same side, counted in the total alike: House
-account in In, or one that is only shown, is other money.
+Account in In, or one that is only shown, is other money.
 """
 from __future__ import annotations
 

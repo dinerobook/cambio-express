@@ -1,4 +1,4 @@
-"""Opening balance shows the cash counted at the end of the sheet before
+"""Opening Balance shows the cash counted at the end of the sheet before
 (2026-12-22): shown for the person to take, never put in the box."""
 from datetime import date
 

@@ -48,6 +48,7 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "A UPC this short is each store's own, so no product can have it.": "srv.productShort",
   "This is not a UPC.": "srv.productBadCode",
   // Departments (DayClose)
+  "That list changed. Refresh the page.": "srv.listChanged",
   "The commission can't start after today.": "dept.commission.sinceInvalid",
   "Changing departments you have needs Departments Edit.": "dept.needsEdit",
   // The Daily book's Expenses tab and its names, and the Retail P&L
@@ -190,11 +191,12 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
 export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "“{name}” is always in the list. Use that one.": "expCat.server.builtIn",
   "“{name}” is already in Expenses.": "expCat.server.inExpenses",
-  "“{name}” is already in Other income.": "expCat.server.inIncome",
+  "“{name}” is already in Other Income.": "expCat.server.inIncome",
   "A bank rule puts transactions on “{name}”. Change that rule first (Money → Bank & rules).": "expCat.server.inRule",
   "Keep the name to {max} characters.": "expCat.server.tooLong",
   "A department named '{name}' already exists.": "srv.deptTaken",
   "POS dept no {code} already belongs to '{name}'.": "srv.posTaken",
+  "You have '{name}' already.": "srv.defaultThere",
   "There is already a field named '{name}'.": "srv.lineTaken",
   "A field named '{name}' is on already. Switch that one off first: Chart of accounts, Custom fields.": "srv.lineOnAlready",
   "Your store has added a field named '{name}'. Delete it first: Chart of accounts, Custom fields.": "srv.lineOwnThere",
