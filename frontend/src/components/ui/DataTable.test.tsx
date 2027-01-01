@@ -48,6 +48,14 @@ describe("<DataTable>", () => {
     expect(getComputedStyle(within(juan).getByText("Juan")).whiteSpace).not.toBe("nowrap");
   });
 
+  it("gives every day one look, on one line", () => {
+    const day: DataColumn<Row> = { key: "day", header: "Day", kind: "date", render: () => "Dec 31, 2026" };
+    render(<DataTable {...base} columns={[...columns, day]} rows={[rows[0]]} />);
+    expect(getComputedStyle(screen.getByText("Dec 31, 2026")).whiteSpace).toBe("nowrap");
+    expect(screen.getByText("Dec 31, 2026").className).toMatch(/date/);
+    expect(screen.getByText("Maria").className).toBe("");
+  });
+
   it("labels every cell for the phone card view", () => {
     render(<DataTable {...base} rows={rows} />);
     const cells = within(screen.getByText("Maria").closest("tr")!).getAllByRole("cell");

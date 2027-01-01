@@ -12,10 +12,9 @@ import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { fmtNumber } from "../lib/formatters";
 import {
-  Alert, Button, Card, Checkbox, ConfirmDialog, ErrorState, Field, Input, Loading,
-  Modal, ModalActions, PageHeader, PageShell, Pill, RowActions, Select,
-  Table, SectionTitle, tdStyle, tdStyleRight, thStyle, thStyleRight,
-  useToast, type RowActionItem,
+  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, ErrorState, Field, Input,
+  Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions, Select,
+  SectionTitle, useToast, type DataColumn, type RowActionItem,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { t, tn, useT } from "../i18n";
@@ -50,6 +49,19 @@ type Editing =
   | { mode: "add"; parent: Parent | null }
   | { mode: "rename-line"; line: MonthlyLineLabel; name: string }
   | { mode: "rename-own"; cat: PLCategoryRow };
+
+/** One line of the list: a built-in line, the store's own, or a sub. */
+interface ShownRow {
+  key: string;
+  name: string;
+  sub: boolean;
+  kind: string;
+  /** Rows that use it; null for a built-in line, which is not counted. */
+  used: number | null;
+  /** "Hidden" or "Archived" when it is off. */
+  off: string | null;
+  actions: RowActionItem[];
+}
 
 export default function Categories() {
   useT();
@@ -162,19 +174,46 @@ export default function Categories() {
     ];
   }
 
-  function subRow(c: PLCategoryRow) {
-    return (
-      <tr key={c.slug} className={c.archived ? styles.muted : undefined}>
-        <td style={tdStyle}>
-          <span className={styles.sub}>{c.name}</span>
-          {c.archived && <Pill tone="neutral">{t("storeCat.archivedPill")}</Pill>}
-        </td>
-        <td style={tdStyle}>{t("cats.kindSub")}</td>
-        <td style={tdStyleRight}>{tn("storeCat.rows", c.in_use, fmtNumber)}</td>
-        <td style={tdStyle}><RowActions actions={ownActions(c, false)} /></td>
-      </tr>
-    );
+  /** Every line of one half, each with its subs right under it. */
+  function shownRows(key: (typeof SECTIONS)[number]): ShownRow[] {
+    const subs = (list: PLCategoryRow[]): ShownRow[] => list.map((c) => ({
+      key: c.slug, name: c.name, sub: true, used: c.in_use, kind: t("cats.kindSub"),
+      off: c.archived ? t("storeCat.archivedPill") : null, actions: ownActions(c, false),
+    }));
+    return rowsFor(key).flatMap((r) => [
+      r.kind === "line" ? {
+        key: r.line.field, name: r.name, sub: false, used: null, kind: t("cats.kindBuiltIn"),
+        off: r.line.hidden ? t("cats.hiddenPill") : null, actions: lineActions(r.line, r.name),
+      } : {
+        key: r.cat.slug, name: r.cat.name, sub: false, used: r.cat.in_use, kind: t("cats.kindOwn"),
+        off: r.cat.archived ? t("storeCat.archivedPill") : null, actions: ownActions(r.cat, true),
+      },
+      ...subs(r.subs),
+    ]);
   }
+
+  const columns: DataColumn<ShownRow>[] = [
+    {
+      key: "name", header: t("storeCat.colName"),
+      render: (r) => (
+        <>
+          <span className={`${r.sub ? styles.sub : styles.name}${r.off ? " ds-muted" : ""}`}>
+            {r.name}
+          </span>
+          {r.off && <Pill tone="neutral">{r.off}</Pill>}
+        </>
+      ),
+    },
+    { key: "kind", header: t("cats.colKind"), render: (r) => r.kind },
+    {
+      key: "used", header: t("storeCat.colUsed"), align: "right",
+      render: (r) => (r.used == null ? "—" : tn("storeCat.rows", r.used, fmtNumber)),
+    },
+    {
+      key: "actions", header: "", label: "",
+      render: (r) => <RowActions title={r.name} actions={r.actions} />,
+    },
+  ];
 
   return (
     <PageShell>
@@ -185,13 +224,13 @@ export default function Categories() {
         actions={(
           <>
             <Button tone="secondary" perm="monthly.update" onClick={() => setStarting(true)}>
-              {t("starter.storeButton")}
+              {t("starter.storeOpen")}
             </Button>
             <Button
               tone="primary" perm="monthly.update"
               onClick={() => { setErr(null); setEditing({ mode: "add", parent: null }); }}
             >
-              {t("storeCat.add")}
+              {t("storeCat.addButton")}
             </Button>
           </>
         )}
@@ -209,41 +248,10 @@ export default function Categories() {
       {!loading && !failed && SECTIONS.map((key, i) => (
         <Card key={key}>
           <SectionTitle>{t(MONTHLY_SECTION_LABELS[LINE_SECTIONS[i]])}</SectionTitle>
-          <Table>
-              <thead>
-                <tr>
-                  <th style={thStyle}>{t("storeCat.colName")}</th>
-                  <th style={thStyle}>{t("cats.colKind")}</th>
-                  <th style={thStyleRight}>{t("storeCat.colUsed")}</th>
-                  <th style={thStyle} aria-label={t("common.actions")} />
-                </tr>
-              </thead>
-              <tbody>
-                {rowsFor(key).flatMap((r) => r.kind === "line" ? [
-                  <tr key={r.line.field} className={r.line.hidden ? styles.muted : undefined}>
-                    <td style={tdStyle}>
-                      <span className={styles.name}>{r.name}</span>
-                      {r.line.hidden && <Pill tone="neutral">{t("cats.hiddenPill")}</Pill>}
-                    </td>
-                    <td style={tdStyle}>{t("cats.kindBuiltIn")}</td>
-                    <td style={tdStyleRight} />
-                    <td style={tdStyle}><RowActions actions={lineActions(r.line, r.name)} /></td>
-                  </tr>,
-                  ...r.subs.map(subRow),
-                ] : [
-                  <tr key={r.cat.slug} className={r.cat.archived ? styles.muted : undefined}>
-                    <td style={tdStyle}>
-                      <span className={styles.name}>{r.cat.name}</span>
-                      {r.cat.archived && <Pill tone="neutral">{t("storeCat.archivedPill")}</Pill>}
-                    </td>
-                    <td style={tdStyle}>{t("cats.kindOwn")}</td>
-                    <td style={tdStyleRight}>{tn("storeCat.rows", r.cat.in_use, fmtNumber)}</td>
-                    <td style={tdStyle}><RowActions actions={ownActions(r.cat, true)} /></td>
-                  </tr>,
-                  ...r.subs.map(subRow),
-                ])}
-              </tbody>
-          </Table>
+          <DataTable
+            columns={columns} rows={shownRows(key)} rowKey={(r) => r.key}
+            emptyTitle={t("cats.none")}
+          />
         </Card>
       ))}
 

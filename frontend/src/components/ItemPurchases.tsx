@@ -15,7 +15,7 @@ export function ItemPurchases({ itemId }: { itemId: number }) {
   const [page, setPage] = useState(1);
   const bought = useItemPurchases(itemId, page);
   const columns: DataColumn<ItemPurchase>[] = [
-    { key: "date", header: t("inv.colDate"), render: (p) => formatDate(p.invoice_date) },
+    { key: "date", header: t("inv.colDate"), kind: "date", render: (p) => formatDate(p.invoice_date) },
     { key: "vendor", header: t("inv.colVendor"), render: (p) => p.vendor_name },
     {
       key: "number", header: t("inv.colNumber"),

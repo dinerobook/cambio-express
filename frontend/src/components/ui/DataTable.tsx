@@ -32,6 +32,9 @@ export interface DataColumn<T> {
   header: ReactNode;
   render: (row: T) => ReactNode;
   align?: "left" | "right";
+  /** A day or a moment: one muted, one-line look in every list, so
+   *  ``render`` is only ``formatDate(...)``, never a styled span. */
+  kind?: "date";
   sortKey?: string;
   /** Direction a first click sorts this column in (dates and money
    *  read best newest / largest first). Defaults to "asc". */
@@ -350,7 +353,7 @@ export function DataTable<T, K extends string = string>({
                   <td
                     key={c.key}
                     data-label={cardLabel(c)}
-                    className={c.align === "right" ? styles.right : undefined}
+                    className={c.align === "right" ? styles.right : c.kind === "date" ? styles.date : undefined}
                     style={c.align === "right" ? { ...tdStyle, textAlign: "right" } : tdStyle}
                   >
                     {c.render(row)}

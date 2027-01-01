@@ -38,7 +38,7 @@ function returnCheckColumns(t: Translate): DataColumn<ReturnCheckRow>[] {
   return [
   {
     key: "bounced", header: t("returnCheck.bounced"), sortKey: "bounced", sortFirst: "desc",
-    render: (r) => <span className={styles.monoMuted}>{formatDate(r.bounced_on)}</span>,
+    kind: "date", render: (r) => formatDate(r.bounced_on),
     csv: (r) => csvDate(r.bounced_on),
   },
   { key: "customer", header: t("transfer.customer"), sortKey: "customer", render: (r) => r.customer_name,

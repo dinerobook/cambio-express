@@ -27,7 +27,7 @@ function batchColumns(t: Translate): DataColumn<BatchRow>[] {
   return [
   {
     key: "date", header: t("transfer.date"), sortKey: "ach_date", sortFirst: "desc",
-    render: (r) => <span className={styles.monoMuted}>{formatDate(r.ach_date)}</span>,
+    kind: "date", render: (r) => formatDate(r.ach_date),
     csv: (r) => csvDate(r.ach_date),
   },
   { key: "company", header: t("transfer.company"), sortKey: "company", render: (r) => r.company,

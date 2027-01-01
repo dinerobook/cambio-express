@@ -26,11 +26,11 @@ export function ReturnChecksHeader({ subtitle }: { subtitle?: ReactNode }) {
         subtitle={subtitle}
         actions={(
           <div className={styles.actions}>
-            <ButtonLink to="/return-checks/batches/new" tone="secondary" size="sm">
+            <ButtonLink to="/return-checks/batches/new" tone="secondary">
               {t("returnCheck.newBatchButton")}
             </ButtonLink>
             <Button
-              tone="primary" size="sm" perm="return_checks.create"
+              tone="primary" perm="return_checks.create"
               onClick={add.show}
             >
               {t("returnCheck.newButton")}

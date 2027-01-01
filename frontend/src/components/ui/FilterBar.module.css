@@ -17,22 +17,9 @@
 
 /* The search takes the spare room up to a readable width. */
 .search {
-  position: relative;
   flex: 1 1 14rem;
   min-width: 9rem;
   max-width: 26rem;
-}
-
-.search svg {
-  position: absolute;
-  left: 0.8rem;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.search input {
-  padding-left: 2.35rem;
 }
 
 .root svg {

@@ -140,7 +140,7 @@ export default function ReturnCheckBatch() {
         subtitle={tn("returnCheck.batchCheckCount", batch.check_count, fmtNumber)}
         actions={(
           <Button
-            tone="primary" size="sm" perm="return_checks.create"
+            tone="primary" perm="return_checks.create"
             onClick={addCheck.show}
           >
             {t("returnCheck.addCheck")}

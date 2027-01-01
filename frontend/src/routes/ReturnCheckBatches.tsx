@@ -10,7 +10,6 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { Card, DataTable, PageShell, Pill, type DataColumn } from "../components/ui";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ReturnChecksHeader } from "../components/ReturnChecksHeader";
-import styles from "./ReturnChecks.module.css";
 import { tn, useT, type Translate } from "../i18n";
 
 // The Batches view of Returned checks: each return notice the bank
@@ -21,7 +20,7 @@ function batchColumns(t: Translate): DataColumn<ReturnCheckBatchRow>[] {
   return [
     {
       key: "returned", header: t("returnCheck.returnedOn"), sortKey: "returned", sortFirst: "desc",
-      render: (r) => <span className={styles.monoMuted}>{formatDate(r.returned_on)}</span>,
+      kind: "date", render: (r) => formatDate(r.returned_on),
       csv: (r) => csvDate(r.returned_on),
     },
     {

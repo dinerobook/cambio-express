@@ -315,7 +315,6 @@ export default function FuelDay() {
             )}
             <PeriodStepper
               unit="day"
-              variant="chevrons"
               arrowKeys
               onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
               onNext={() => { void goToDay(addDaysIso(day, 1)); }}

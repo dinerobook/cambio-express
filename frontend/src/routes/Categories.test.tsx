@@ -160,7 +160,7 @@ describe("Categories", () => {
 
   it("adds a top-level category with its section", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Add category" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add category" }));
     await userEvent.type(screen.getByRole("textbox"), "Ice");
     await userEvent.selectOptions(screen.getByRole("combobox"), "income");
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add category" }));
@@ -213,7 +213,7 @@ describe("Categories", () => {
       }),
     );
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Add category" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add category" }));
     await userEvent.type(screen.getByRole("textbox"), "Utilities");
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add category" }));
     await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent(/already has a category/));
@@ -225,14 +225,14 @@ describe("Categories", () => {
       permissions: TEST_ADMIN.permissions.filter((p) => p !== "monthly.update"),
     });
     renderPage();
-    expect(screen.queryByRole("button", { name: "Add category" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add starting categories" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add category" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add starting categories" })).toBeNull();
     expect(within(rowOf("Utilities")).queryByRole("button")).toBeNull();
   });
 
   it("adds the starting categories of every kind of business ticked", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Add starting categories" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add starting categories" }));
     const dialog = screen.getByRole("dialog");
     const apply = within(dialog).getByRole("button", { name: "Add categories" });
     expect(apply).toBeDisabled();
@@ -248,7 +248,7 @@ describe("Categories", () => {
   it("says so when the store already has them all", async () => {
     applyStarterCategories.mockResolvedValue({ added: [], skipped: 9 });
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Add starting categories" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add starting categories" }));
     await userEvent.click(screen.getByRole("checkbox", { name: /Money services/ }));
     await userEvent.click(screen.getByRole("button", { name: "Add categories" }));
     expect(await screen.findByText("You already have all of these.")).toBeInTheDocument();

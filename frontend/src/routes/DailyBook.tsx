@@ -77,7 +77,7 @@ export default function DailyBook() {
           >
             <ButtonLink
               to={`/daily/edit?date=${today}`}
-              tone="secondary" size="sm"
+              tone="secondary"
               title={t("daily.openToday")}
             >
               {t("daily.today")}

@@ -240,7 +240,7 @@ export function ReportDrilldownFrame<Row>({
         actions={(
           <>
             {headerActions}
-            <Button tone="secondary" size="sm" onClick={() => window.print()}>
+            <Button tone="secondary" onClick={() => window.print()}>
               {t("rep.print")}
             </Button>
           </>

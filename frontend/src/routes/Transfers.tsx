@@ -118,7 +118,7 @@ export default function Transfers() {
                   : t("transfer.liveSynced", { time: formatSyncTime(dataUpdatedAt) })}
               </Pill>
             )}
-            <ButtonLink to="/transfers/new" tone="primary" size="sm">
+            <ButtonLink to="/transfers/new" tone="primary">
               {t("transfer.newButton")}
             </ButtonLink>
           </div>
@@ -182,7 +182,7 @@ export default function Transfers() {
 function transferColumns(t: Translate): DataColumn<TransferRow>[] {
   return [
   { key: "date", header: t("transfer.date"), sortKey: "date", sortFirst: "desc",
-    render: (r) => <span className={styles.monoMuted}>{formatDate(r.send_date)}</span>,
+    kind: "date", render: (r) => formatDate(r.send_date),
     csv: (r) => csvDate(r.send_date) },
   { key: "company", header: t("transfer.company"), sortKey: "company", render: (r) => r.company,
     csv: (r) => r.company },

@@ -150,7 +150,6 @@ export default function Customers() {
         mergeMode ? (
           <Button
             tone="secondary"
-            size="sm"
             onClick={exitMergeMode}
             disabled={merging}
           >
@@ -159,7 +158,6 @@ export default function Customers() {
         ) : (
           <Button
             tone="secondary"
-            size="sm"
             onClick={() => setMergeMode(true)}
           >
             {t("customer.mergeDuplicates")}
@@ -169,7 +167,6 @@ export default function Customers() {
       {canExport && (
         <Button
           tone="secondary"
-          size="sm"
           busy={exporting}
           disabled={exporting}
           onClick={onExport}

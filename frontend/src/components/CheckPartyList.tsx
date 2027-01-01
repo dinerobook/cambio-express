@@ -5,14 +5,13 @@ import type { PartyListQuery } from "../api/checkCashing";
 import { DeskNoStore, DeskPage, DeskPane } from "./DeskPage";
 import { PageCrumbs } from "./PageCrumbs";
 import {
-  ButtonLink, Card, DataTable, Field, Input, PageHeader, TabsBar, TabsButton,
+  ButtonLink, Card, DataTable, PageHeader, TabsBar, TabsButton,
   type DataColumn,
 } from "./ui";
 import { useT, type MessageKey } from "../i18n";
 import { getCurrentIdentity } from "../lib/auth";
 import type { CsvPage } from "../lib/csv";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
-import styles from "../routes/CheckCashing.module.css";
 
 // The check cashing app's two directories, Customers and Companies:
 // one list page with live search, the Normal / Trusted / Blocked tabs,
@@ -76,20 +75,9 @@ export function CheckPartyList<T>({
         title={title}
         subtitle={data ? subtitle(data.total) : "—"}
         actions={(
-          <ButtonLink to={newTo} tone="primary" size="sm">{newLabel}</ButtonLink>
+          <ButtonLink to={newTo} tone="primary">{newLabel}</ButtonLink>
         )}
       />
-
-      <Card className={styles.search}>
-        <Field label={t("checkCashing.search")}>
-          <Input
-            type="search"
-            value={filters.draft.q ?? filters.params.q}
-            onChange={(e) => filters.debounced("q", e.target.value)}
-            placeholder={searchPlaceholder}
-          />
-        </Field>
-      </Card>
 
       <TabsBar>
         {STATUS_TABS.map((s) => (
@@ -109,6 +97,7 @@ export function CheckPartyList<T>({
             columns={columns}
             rows={data?.rows}
             rowKey={rowKey}
+            controls={filters} search={searchPlaceholder}
             onRowClick={(r) => navigate(rowTo(r))}
             rowLabel={rowLabel}
             isLoading={isLoading} isError={isError} error={error}

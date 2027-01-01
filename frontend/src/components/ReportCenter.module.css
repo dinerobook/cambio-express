@@ -2,7 +2,7 @@
  * <Accordion>s, each holding its report rows. */
 
 .searchBox {
-  min-width: 220px;
+  width: min(18rem, 100%);
 }
 
 .catGrid {

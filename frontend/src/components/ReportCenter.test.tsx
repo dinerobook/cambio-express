@@ -88,7 +88,7 @@ describe("ReportCenter", () => {
     expect(screen.queryByText("Sales by company")).not.toBeInTheDocument();
     await userEvent.clear(screen.getByRole("searchbox"));
     await userEvent.type(screen.getByRole("searchbox"), "zzz");
-    expect(screen.getByText("No reports match that search.")).toBeInTheDocument();
+    expect(screen.getByText("No reports match that search")).toBeInTheDocument();
   });
 });
 
@@ -118,7 +118,7 @@ describe("ReportCenter in Spanish", () => {
     expect(screen.queryByText("Ventas por compañía")).not.toBeInTheDocument();
     await userEvent.clear(box);
     await userEvent.type(box, "zzz");
-    expect(screen.getByText("Ningún reporte coincide con esa búsqueda.")).toBeInTheDocument();
+    expect(screen.getByText("Ningún reporte coincide con esa búsqueda")).toBeInTheDocument();
   });
 });
 

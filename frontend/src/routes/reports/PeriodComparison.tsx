@@ -5,7 +5,8 @@ import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 // Period vs prior-period delta. Row shape: `label`, `current`,
 // `prior`, `delta`, `pct`, `is_money`. KPIs surface the headline
 // metrics (income / net / transfers) but the page's value is the
-// row-by-row delta table.
+// row-by-row delta table. `pct` arrives as a percent (25.0), not a
+// fraction, the same as in the CSV.
 export default function PeriodComparison() {
   return (
     <ReportDrilldown
@@ -26,7 +27,7 @@ export default function PeriodComparison() {
         { label: "rep.prior",      field: r => fmtCell(r, "prior"), align: "right", mono: true },
         { label: "rep.change",          field: r => fmtCell(r, "delta"),
           align: "right", mono: true },
-        { label: "rep.pctChange",   field: r => `${(Number(r.pct ?? 0) * 100).toFixed(1)}%`,
+        { label: "rep.pctChange",   field: r => `${Number(r.pct ?? 0).toFixed(1)}%`,
           align: "right", mono: true },
       ]}
     />

@@ -12,7 +12,6 @@ const NEXT: Record<PeriodUnit, MessageKey> = {
 };
 
 export type PeriodUnit = "day" | "week" | "month";
-export type PeriodStepperVariant = "arrows" | "labeled" | "chevrons";
 
 /** Previous / [middle] / next — the control every period page uses
  *  to walk its day, week or month.
@@ -20,15 +19,12 @@ export type PeriodStepperVariant = "arrows" | "labeled" | "chevrons";
  *  The caller owns the period (URL param, state) and supplies the
  *  middle: a label, a month <Select>, a <DateInput>, a "Today" link.
  *  The stepper owns the buttons and what assistive tech hears —
- *  "Previous month" / "Next day" come from `unit`, so an arrow glyph
- *  is never the accessible name. The date maths lives next door in
+ *  "Previous month" / "Next day" come from `unit`, never from
+ *  the icon. The date maths lives next door in
  *  lib/datetime (`shiftMonth`, `addDaysIso`, `mondayOfIso`).
  *
- *  Variants (pick the one the surrounding chrome already uses):
- *   - `arrows`   ← / → small secondary buttons, for page headers.
- *   - `labeled`  "← Previous week" / "Next week →", for a stepper
- *                that stands on its own in a card.
- *   - `chevrons` square chevron icons, for a dense sticky toolbar.
+ *  One look everywhere: two square chevron buttons. It stays on one
+ *  line, so the middle is what shrinks.
  *
  *  `arrowKeys` binds ← / → on the window. It ignores keys typed
  *  into a field (so the caret still moves inside inputs) and
@@ -36,7 +32,7 @@ export type PeriodStepperVariant = "arrows" | "labeled" | "chevrons";
  *  bounds — the same rules a button press follows. */
 export function PeriodStepper({
   unit, onPrev, onNext, children, prevDisabled, nextDisabled,
-  onToday, todayLabel, onCalendar, variant = "arrows",
+  onToday, todayLabel, onCalendar,
   arrowKeys = false, fill = false,
 }: {
   unit: PeriodUnit;
@@ -52,7 +48,6 @@ export function PeriodStepper({
   /** Renders a "Back to calendar" icon button at the end — a day
    *  page's way back up to its month. */
   onCalendar?: () => void;
-  variant?: PeriodStepperVariant;
   arrowKeys?: boolean;
   /** Stretch across the container. Give the middle `flex: 1` to
    *  push the next / today buttons to the far edge. */
@@ -92,61 +87,30 @@ export function PeriodStepper({
 
   const cls = [
     styles.stepper,
-    variant === "chevrons" ? styles.dense : "",
     fill ? styles.fill : "",
   ].filter(Boolean).join(" ");
 
   const keyHint = (k: string) => (arrowKeys ? ` (${k})` : "");
 
-  if (variant === "chevrons") {
-    return (
-      <div className={cls}>
-        <button
-          type="button" className={styles.iconBtn}
-          onClick={onPrev} disabled={prevDisabled}
-          aria-label={prevLabel} title={`${prevLabel}${keyHint("←")}`}
-        >
-          <ChevronLeftIcon />
-        </button>
-        {children}
-        <button
-          type="button" className={styles.iconBtn}
-          onClick={onNext} disabled={nextDisabled}
-          aria-label={nextLabel} title={`${nextLabel}${keyHint("→")}`}
-        >
-          <ChevronRightIcon />
-        </button>
-        {onToday && (
-          <Button tone="secondary" size="sm" onClick={onToday}>
-            {todayLabel ?? t("calendar.today")}
-          </Button>
-        )}
-        {onCalendar && <CalendarButton onClick={onCalendar} />}
-      </div>
-    );
-  }
-
-  const labeled = variant === "labeled";
-  const size = labeled ? "md" : "sm";
   return (
     <div className={cls}>
-      <Button
-        tone="secondary" size={size}
+      <button
+        type="button" className={styles.iconBtn}
         onClick={onPrev} disabled={prevDisabled}
-        aria-label={prevLabel} title={arrowKeys ? `${prevLabel} (←)` : undefined}
+        aria-label={prevLabel} title={`${prevLabel}${keyHint("←")}`}
       >
-        {labeled ? `← ${prevLabel}` : "←"}
-      </Button>
+        <ChevronLeftIcon />
+      </button>
       {children}
-      <Button
-        tone="secondary" size={size}
+      <button
+        type="button" className={styles.iconBtn}
         onClick={onNext} disabled={nextDisabled}
-        aria-label={nextLabel} title={arrowKeys ? `${nextLabel} (→)` : undefined}
+        aria-label={nextLabel} title={`${nextLabel}${keyHint("→")}`}
       >
-        {labeled ? `${nextLabel} →` : "→"}
-      </Button>
+        <ChevronRightIcon />
+      </button>
       {onToday && (
-        <Button tone="secondary" size={size} onClick={onToday}>
+        <Button tone="secondary" size="sm" onClick={onToday}>
           {todayLabel ?? t("calendar.today")}
         </Button>
       )}

@@ -34,7 +34,7 @@ const ROW = {
   match: "Zeta line", bucket: "Zeta line", cashier: "Zeta line",
   account: "1234", phone: "+15125550100", confirm: "ABC123",
   amount: 1234.5, avg: 10, count: 3, customers: 2, fee: 5, fees: 15,
-  recovered: 1, sent: 1000, signed: -20, tax: 1.5, txns: 3, pct: 0.25,
+  recovered: 1, sent: 1000, signed: -20, tax: 1.5, txns: 3, pct: 25,
   current: 10, prior: 8, delta: 2, is_money: true, is_active: true,
   date: "2026-10-09", send_date: "2026-10-09", first_logged: "2026-10-01",
   last_logged: "2026-10-09", last: "2026-10-09", note: "note",
@@ -63,6 +63,14 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe("report drill-down pages", () => {
   it("finds all 21 pages", () => {
     expect(PAGES).toHaveLength(21);
+  });
+
+  it("shows the change as the percent the server worked out", async () => {
+    // 8 to 10 is 25%; it read "2500.0%".
+    reports({ body: { rows: [ROW], totals: TOTALS } });
+    const { Page } = PAGES.find((p) => p.name === "PeriodComparison")!;
+    renderRoute(<Page />, { path: "/reports/x" });
+    expect(await screen.findByText("25.0%")).toBeInTheDocument();
   });
 
   describe.each(PAGES)("$name", ({ Page }) => {
@@ -121,7 +129,7 @@ describe("report drill-down pages", () => {
     it("shows the empty state for a period with no rows", async () => {
       reports({ body: { rows: [], totals: {} } });
       renderRoute(<Page />, { path: "/reports/x" });
-      expect(await screen.findByText("No data in this period.")).toBeInTheDocument();
+      expect(await screen.findByText("No data in this period")).toBeInTheDocument();
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
     });
 
@@ -144,7 +152,7 @@ describe("report drill-down pages", () => {
     const calls = reports({ body: { rows: [], totals: {} } });
     const Page = PAGES[0].Page;
     renderRoute(<Page />, { path: "/reports/x" });
-    expect(screen.getByText("Sign in to a store to see this report.")).toBeInTheDocument();
+    expect(screen.getByText("Sign in to a store to see this report")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 20));
     expect(calls).toHaveLength(0);
   });
