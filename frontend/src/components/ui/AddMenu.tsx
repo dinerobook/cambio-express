@@ -1,3 +1,4 @@
+import { useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link } from "react-router-dom";
 
@@ -28,14 +29,22 @@ export function AddMenu({ items, menuOnly = false }: {
   menuOnly?: boolean;
 }) {
   const t = useT();
+  const [open, setOpen] = useState(false);
   const mine = items.filter((i) => canAccess(i.to) && (!i.perm || canDo(i.perm)));
   if (mine.length === 0 || (menuOnly && mine.length === 1)) return null;
   if (mine.length === 1) {
     return <ButtonLink tone="primary" to={mine[0].to}>{`+ ${mine[0].label}`}</ButtonLink>;
   }
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger asChild>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+      {/* A finger opens it when the tap is over. Opened as the finger
+          comes down, the menu lay under it, and the tap's own click then
+          closed it again (owner's phone, 2027-01-01). */}
+      <DropdownMenu.Trigger
+        asChild
+        onPointerDown={(e) => { if (e.pointerType !== "mouse") e.preventDefault(); }}
+        onClick={() => setOpen(true)}
+      >
         <Button className={styles.trigger}><Plus />{t("common.new")}</Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
