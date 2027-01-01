@@ -770,7 +770,9 @@ def test_every_other_answer_waits_for_the_store(both, monkeypatch):
 @pytest.mark.parametrize("who", ["the rule", "a new rule", "the page", "No", "the sync"])
 def test_a_rule_goes_by_what_the_store_holds(shop, frio, monkeypatch, who):
     """A rule is put to work while a colleague joins the row. It waits for
-    them, and reads which rows are without a name after that."""
+    them, and reads which rows are without a name after that. (A new rule
+    onto one of Retail's names has the store before it is written, so
+    nobody can come between; this one is onto "Ignore".)"""
     from api.Core.Database import SessionLocal
     from api.Modules.BankSync.Models import BankTransaction
     from api.Modules.BankSync.Services import engine
@@ -779,7 +781,8 @@ def test_a_rule_goes_by_what_the_store_holds(shop, frio, monkeypatch, who):
     rent, real = shop.name("Rent"), bank_rows.lock_store
     paper, txn = shop.invoice(frio), shop.txn(desc="ONLINE PAYMENT")
     rule = {"enabled": True, "priority": 10, "desc_match_type": "contains",
-            "desc_match_value": "ONLINE", "target_kind": rent, "sign_filter": ""}
+            "desc_match_value": "ONLINE", "sign_filter": "",
+            "target_kind": "ignore" if who == "a new rule" else rent}
 
     def they_were_first(*_):
         monkeypatch.setattr(bank_rows, "lock_store", real)
