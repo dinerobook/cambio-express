@@ -1055,20 +1055,55 @@ def test_a_row_whose_invoice_was_deleted_goes_by_its_rule(shop, frio, then):
         assert _links(shop.store_id) == []
 
 
-def test_the_row_of_a_changed_invoice_keeps_it_from_the_others(shop, frio):
+@pytest.mark.parametrize("words", ["FRIO ACH", "ONLINE PAYMENT"])
+def test_the_row_of_a_changed_invoice_keeps_it_from_the_others(shop, frio, words):
     """Two rents and one invoice, and a person said which row was the
-    invoice. A figure put wrong and right again asks about that row, and
-    not about the other one too."""
+    invoice, by its words or only by its amount. A figure put wrong and
+    right again asks about that row, and not about the other one too."""
     rent = shop.name("Rent")
     _rule(shop.store_id, "FRIO", rent)
     paper = shop.invoice(frio)
-    near, far = (shop.txn(desc="FRIO ACH", on=D + timedelta(days=n)) for n in (1, 9))
+    near, far = shop.txn(desc="FRIO ACH", on=D), shop.txn(desc=words, on=D + timedelta(days=9))
     shop.yes(far, paper)
     shop.sync()
     assert (_get(near)[0], shop.has(far)) == (rent, [paper["id"]])
     for total in (51, 50):
         shop.put(paper, paper_total=total, lines=[_goods(total)])
         assert (_get(near)[0], _get(far)[0]) == (rent, "")
+
+
+@pytest.mark.parametrize("answer", ["No", "another invoice, and Undo"])
+def test_any_answer_ends_the_question(shop, frio, answer):
+    """The rule goes on with a row a person has spoken of."""
+    rent = shop.name("Rent")
+    _rule(shop.store_id, "FRIO", rent)
+    paper, txn = shop.invoice(frio, verify=True), shop.txn(desc="FRIO ACH")
+    shop.yes(txn, paper)
+    shop.put(paper, status="open")
+    assert shop.asks(txn) == [[paper["id"]]]
+    if answer == "No":
+        shop.no(txn)
+    else:
+        shop.put(paper, paper_total=51, lines=[_goods(51)], verify=True)
+        shop.yes(txn, shop.invoice(frio, verify=True))
+        shop.undo(txn)
+        shop.sync()
+    assert _get(txn)[0] == rent
+
+
+def test_an_undo_takes_back_nothing_of_an_earlier_yes(shop, frio):
+    """The yes paid the invoice. A figure put wrong and right again was
+    saved by a person, its payment with it: joined by itself then, it is
+    paid after an Undo too."""
+    paper, txn = shop.invoice(frio), shop.txn()
+    shop.yes(txn, paper)
+    shop.put(paper, paper_total=51, lines=[_goods(51)])
+    shop.put(paper, paper_total=50, lines=[_goods(50)])
+    assert shop.has(txn) == [paper["id"]]
+    before = _payment(shop.open(paper))
+    assert before == ("paid", "check", before[2], "1042")
+    shop.undo(txn)
+    assert _payment(shop.open(paper)) == before
 
 
 def test_a_changed_invoice_and_a_money_transfer_pull(client, monkeypatch):
@@ -1127,7 +1162,9 @@ def test_a_rule_took_the_row_before_its_invoice_was_entered(shop, frio, came):
 
 @pytest.mark.parametrize("taken", ["a returned check", "another category"])
 def test_a_joined_row_taken_as_something_else_asks_the_next(both, taken):
-    """The invoice is free then, and the row the rule has may be its."""
+    """The invoice is free then, and the row the rule has may be its. The
+    audit log says so: nobody touched that one."""
+    from api.Modules.Audit.Models import OperatorAuditLog
     from tests.Modules.BankSync.test_return_check_match import _check
     rent = both.name("Rent")
     _rule(both.store_id, "FRIO", rent)
@@ -1144,6 +1181,9 @@ def test_a_joined_row_taken_as_something_else_asks_the_next(both, taken):
                   check_ids=[_check(both.store_id, 50.0, D)])
     assert _get(first)[0] not in ("vendor_invoice", "")
     assert (_get(second)[0], both.asks(second)) == ("", [[paper["id"]]])
+    with db_session():
+        assert [int(x.target_id) for x in db.session.query(OperatorAuditLog).filter_by(
+            store_id=both.store_id, action="bank_row_asks_again")] == [second]
 
 
 @pytest.mark.parametrize("who", [
@@ -1156,8 +1196,9 @@ def test_a_row_an_invoice_does_not_ask_back(shop, frio, who):
     slug = "ignore" if who == "a rule that counts nowhere" else shop.name("Rent")
     words = "ONLINE PAYMENT" if who == "only the amount" else "FRIO ACH"
     txn = shop.txn(desc=words)
-    if who == "a person":
+    if who == "a person":                               # what the rule says too
         shop.pick(txn, slug)
+        _rule(shop.store_id, words[:4], slug)
     else:
         _rule(shop.store_id, words[:4], slug)
         shop.sync()
@@ -1196,12 +1237,30 @@ def test_what_a_rule_did_while_purchases_was_off_asks_again(shop, frio):
     assert shop.asks(txn) == [[paper["id"]]]
 
 
-def test_two_rows_of_one_number_stay_a_question(shop, frio):
-    """A rule on "CHECK" puts one of them on the expense. That is no
-    answer, so the other is not surely the check, at no later sync."""
-    _rule(shop.store_id, "CHECK", shop.name("Rent"))
+def test_what_money_services_took_while_purchases_was_off_stays_theirs(both):
+    """The two share the bank, not their answers: a row on a line of their
+    P&L is not taken off it by Purchases."""
+    _rule(both.store_id, "FRIO", "pl_other_expense_1")
+    paper, txn = both.invoice(both.vendor()), both.txn(desc="FRIO ACH")
+    both.yes(txn, paper)
+    both.put(paper, paper_total=51, lines=[_goods(51)])
+    both.sync()
+    assert _get(txn)[0] == ""
+    set_store_modules(both.store_id, PURCHASES, enabled=False)
+    both.sync()
+    set_store_modules(both.store_id, PURCHASES)
+    both.sync()
+    assert _get(txn)[0] == "pl_other_expense_1"
+
+
+@pytest.mark.parametrize("words, name", [("CHECK", "Rent"), ("CHECK 1042 BACK", "ignore")])
+def test_two_rows_of_one_number_stay_a_question(shop, frio, words, name):
+    """A rule puts one of them somewhere. That is no answer, so the other
+    is not surely the check, at no later sync."""
+    _rule(shop.store_id, words, name if name == "ignore" else shop.name(name))
     paper = shop.check(frio)
-    rows = [shop.txn(on=D + timedelta(days=n)) for n in (2, 9)]
+    rows = [shop.txn(desc=desc, on=D + timedelta(days=n))
+            for n, desc in ((2, "CHECK 1042"), (9, "CHECK 1042 BACK"))]
     for _ in range(3):
         shop.sync()
         assert [bool(_get(t)[0]) for t in rows] == [False, True]
@@ -1225,6 +1284,29 @@ def test_last_time_it_was_an_invoice(shop, frio):
     assert shop.row(shop.txn(-21, "FRIO ACH 002"))["suggested_slug"] != ""
     shop.yes(shop.txn(-30, "FRIO ACH 003"), shop.invoice(frio, 30))
     assert shop.row(shop.txn(-77, "FRIO ACH 004"))["suggested_slug"] == ""
+
+
+@pytest.mark.parametrize("words", ["FRIO ACH", "PC CU TRANSFER"])
+def test_last_time_is_no_answer_for_a_row_whose_invoice_was_changed(shop, frio, words):
+    paper, txn = shop.invoice(frio), shop.txn(desc=f"{words} 001")
+    shop.yes(txn, paper)
+    shop.put(paper, paper_total=51, lines=[_goods(51)])
+    later = D + timedelta(days=5)
+    shop.pick(shop.txn(-20, f"{words} 002", on=later), shop.name("Supplies"))
+    assert shop.row(shop.txn(-21, f"{words} 003", on=later))["suggested_slug"] != ""
+    assert shop.row(txn)["suggested_slug"] == ""
+
+
+def test_a_row_of_another_store_is_no_rival(shop, client, frio):
+    """Every store has a check 1042; theirs is on an expense by a rule."""
+    other = Shop(client, new_shop())
+    rent = other.name("Rent")
+    _rule(other.store_id, "CHECK", rent)
+    theirs = other.txn()
+    other.sync()
+    paper, txn = shop.check(frio), shop.txn()
+    shop.sync()
+    assert (shop.has(txn), _get(theirs)[0]) == ([paper["id"]], rent)
 
 
 def test_an_invoice_touches_no_row_it_has_nothing_to_do_with(shop, frio):

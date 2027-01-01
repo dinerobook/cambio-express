@@ -637,18 +637,18 @@ def refuse(db: Session, txn: Any) -> tuple[list[int], list[Any]]:
 
 
 def _ruled_rows(db: Session, store_id: int, *filters: Any) -> list[Any]:
-    """The rows a rule put on the Retail P&L by itself: no person said
-    what they are."""
-    from api.Modules.RetailPL.Services.expense_categories import PREFIX
-    return [
-        t for t in db.query(BankTransaction).filter(
-            BankTransaction.store_id == store_id,
-            BankTransaction.matched_rule_id.isnot(None),
-            BankTransaction.category_slug.startswith(PREFIX, autoescape=True),
-            *filters,
-        ).order_by(BankTransaction.posted_at, BankTransaction.id)
-        if _is_open(t)
-    ]
+    """The rows a rule gave a name by itself: no person said what they
+    are."""
+    return (
+        db.query(BankTransaction)
+          .filter(
+              BankTransaction.store_id == store_id,
+              BankTransaction.matched_rule_id.isnot(None),
+              *filters,
+          )
+          .order_by(BankTransaction.posted_at, BankTransaction.id)
+          .all()
+    )
 
 
 def ask_again(db: Session, store_id: int, *filters: Any) -> list[Any]:
@@ -661,11 +661,12 @@ def ask_again(db: Session, store_id: int, *filters: Any) -> list[Any]:
     put it back). ``filters``: only these invoices. Caller commits."""
     from api.Modules.BankSync.Services import engine, reconcile
     from api.Modules.BankSync.Services.categorize import uncategorize_transaction
+    from api.Modules.RetailPL.Services.expense_categories import PREFIX
 
-    if not on(db, store_id):
-        return []
     amounts = {-p.cents for p in _payments(_waiting(db, store_id, *filters))}
-    ruled = _ruled_rows(db, store_id, or_(
+    ruled = _ruled_rows(db, store_id, BankTransaction.category_slug.startswith(
+        PREFIX, autoescape=True,
+    ), or_(
         BankTransaction.amount_cents.in_(amounts),
         BankTransaction.id.in_(
             db.query(InvoiceBankLink.bank_transaction_id).filter(
