@@ -91,7 +91,7 @@ export default function SuperadminDiscounts() {
 
   return (
     <PageShell gap="1.25rem">
-      <PageCrumbs under="/superadmin/billing" current={t("saTabs.discounts")} />
+      <PageCrumbs tab under="/superadmin/billing" current={t("saTabs.discounts")} />
       <PageHeader
         title={navWord("Billing")}
         tip={t("saDisc.subtitle")}

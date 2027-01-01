@@ -7,8 +7,8 @@ import {
 import { downloadCsv, apiErrorMessage } from "../lib/api";
 import { useReportPeriod, type ReportPeriod } from "../lib/useReportPeriod";
 import {
-  Button, DataTable, DateInput, Field, KpiCard, KpiGrid, PageHeader,
-  PageShell, useToast, type DataColumn, type KpiTone,
+  Button, Card, DataTable, DateRangePicker, FilterBar, KpiCard, KpiGrid,
+  PageHeader, PageShell, useToast, type DataColumn, type KpiTone,
 } from "./ui";
 import { PageCrumbs } from "./PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
@@ -19,7 +19,7 @@ import {
 // Every report drilldown — a store's and the platform's BI
 // reports — is ONE screen (UI-STANDARDS §7 "Report drilldowns"): the
 // title and trail, Print in the header, the KPI tiles, then the kit
-// <DataTable> whose tool row holds From / To, the row count and the
+// <DataTable> whose top row holds the dates, the row count and the
 // server's CSV. `ReportDrilldown` is that screen for the store
 // report pages, which hand it keys (`rep.*`, `reportName.*`);
 // `ReportDrilldownFrame` is the screen itself, which the platform BI
@@ -63,13 +63,15 @@ interface ReportDrilldownProps {
   // Extra query params for the API (e.g. `{sort_by: "count"}`).
   // The CSV link receives them too so the export matches the view.
   extraParams?: Record<string, string>;
+  /** The report's own control beside its dates (High-value's amount). */
+  tools?: ReactNode;
   /** Rows that open to what they add up (a day's deposits). */
   rowDetails?: ReportRowDetails<AggregatedRow>;
 }
 
 export function ReportDrilldown({
   apiSlug, title, resultUnit, kpis, columns, csvUrl, backTo,
-  extraParams, rowDetails,
+  extraParams, tools, rowDetails,
 }: ReportDrilldownProps) {
   useT(); // re-render on a language switch
   const period = useReportPeriod();
@@ -114,6 +116,7 @@ export function ReportDrilldown({
       emptyTitle={storeIds.length === 0 ? t("rep.signIn") : undefined}
       csvUrl={csvUrl}
       csvParams={csvParams}
+      tools={tools}
       rowDetails={rowDetails}
     />
   );
@@ -167,6 +170,8 @@ interface ReportDrilldownFrameProps<Row> {
   csvParams?: Record<string, string>;
   /** Right a person needs to see Export CSV (any, when unset). */
   csvPerm?: string;
+  /** The report's own control beside its dates (High-value's amount). */
+  tools?: ReactNode;
   /** Header controls beside Print (the BI page's view switch). */
   headerActions?: ReactNode;
   /** Shown between the KPI tiles and the table (a chart). */
@@ -181,12 +186,12 @@ interface ReportDrilldownFrameProps<Row> {
 export function ReportDrilldownFrame<Row>({
   title, crumbsUnder, period, resultUnit, kpis, columns, rows,
   isLoading, isError, error, onRetry, emptyTitle, csvUrl, csvParams,
-  csvPerm, headerActions, aboveTable, showTable = true, rowDetails,
+  csvPerm, tools, headerActions, aboveTable, showTable = true, rowDetails,
 }: ReportDrilldownFrameProps<Row>) {
   useT(); // re-render on a language switch
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
-  const { from, to, setFrom, setTo } = period;
+  const { from, to, setRange } = period;
 
   // The report CSV is the server's file (its own columns and
   // formatting), so it downloads from the endpoint rather than through
@@ -203,29 +208,29 @@ export function ReportDrilldownFrame<Row>({
     }
   }
 
-  const tools = (
-    <>
-      <Field label={t("rep.from")}>
-        <DateInput value={from} onChange={(e) => setFrom(e.target.value)} />
-      </Field>
-      <Field label={t("rep.to")}>
-        <DateInput value={to} onChange={(e) => setTo(e.target.value)} />
-      </Field>
-      {rows && (
-        <span className="ds-filter-bar__note">
-          {tn(resultUnit, rows.length, fmtNumber)}
-        </span>
-      )}
-      <div className="ds-filter-bar__end">
+  const bar = {
+    tools: (
+      <>
+        <DateRangePicker
+          value={{ from, to }} onChange={setRange} aria-label={t("posTx.dates")}
+        />
+        {tools}
+      </>
+    ),
+    actions: (
+      <>
+        {rows && (
+          <span className="ds-muted">{tn(resultUnit, rows.length, fmtNumber)}</span>
+        )}
         <Button
-          tone="secondary" perm={csvPerm} busy={exporting}
+          tone="secondary" size="sm" perm={csvPerm} busy={exporting}
           onClick={() => { void exportCsv(); }}
         >
           {t("rep.exportCsv")}
         </Button>
-      </div>
-    </>
-  );
+      </>
+    ),
+  };
 
   return (
     <PageShell gap="1.25rem">
@@ -253,25 +258,27 @@ export function ReportDrilldownFrame<Row>({
       {aboveTable}
 
       {showTable ? (
-        <DataTable<Row>
-          toolbar={tools}
-          columns={columns.map(({ mono, ...c }) => (mono
-            ? { ...c, render: (r: Row) => <span className="ds-mono">{c.render(r)}</span> }
-            : c))}
-          rows={rows}
-          rowKey={(r, i) => (rowDetails ? rowDetails.key(r) : i)}
-          expandable={rowDetails && { render: rowDetails.render, label: rowDetails.label }}
-          isLoading={isLoading}
-          isError={isError}
-          error={error}
-          onRetry={onRetry}
-          errorMessage={t("rep.loadFailed", {
-            error: apiErrorMessage(error, t("rep.unknownError")),
-          })}
-          emptyTitle={emptyTitle ?? t("rep.noData")}
-        />
+        <Card>
+          <DataTable<Row>
+            {...bar}
+            columns={columns.map(({ mono, ...c }) => (mono
+              ? { ...c, render: (r: Row) => <span className="ds-mono">{c.render(r)}</span> }
+              : c))}
+            rows={rows}
+            rowKey={(r, i) => (rowDetails ? rowDetails.key(r) : i)}
+            expandable={rowDetails && { render: rowDetails.render, label: rowDetails.label }}
+            isLoading={isLoading}
+            isError={isError}
+            error={error}
+            onRetry={onRetry}
+            errorMessage={t("rep.loadFailed", {
+              error: apiErrorMessage(error, t("rep.unknownError")),
+            })}
+            emptyTitle={emptyTitle ?? t("rep.noData")}
+          />
+        </Card>
       ) : (
-        <div className="ds-filter-bar">{tools}</div>
+        <Card><FilterBar {...bar} /></Card>
       )}
     </PageShell>
   );

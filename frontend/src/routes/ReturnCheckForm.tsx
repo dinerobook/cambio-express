@@ -38,6 +38,7 @@ import {
 } from "../lib/returnCheckDraft";
 import styles from "./ReturnCheckForm.module.css";
 import { formatDate, todayIso } from "../lib/datetime";
+import { leftAt } from "../lib/places";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { tNodes, useT, type MessageKey } from "../i18n";
 
@@ -124,7 +125,7 @@ export default function ReturnCheckForm() {
 
   const backTo = "/return-checks";
   function leave() {
-    navigate(backTo, { replace: true });
+    navigate(leftAt(backTo), { replace: true });
   }
   function onCancel() {
     guard.confirmLeave(leave);
@@ -146,7 +147,7 @@ export default function ReturnCheckForm() {
       // the list shows the old row until the cache goes stale.
       void refresh();
       toast({ message: t("returnCheck.updated"), tone: "success" });
-      guard.proceed(() => navigate(backTo, { replace: true }));
+      guard.proceed(() => navigate(leftAt(backTo), { replace: true }));
     } catch (err) {
       setError(
         err instanceof ApiError

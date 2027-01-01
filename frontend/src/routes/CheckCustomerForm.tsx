@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { leftAt } from "../lib/places";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -112,7 +113,7 @@ export default function CheckCustomerForm() {
   }
 
   function backToList() {
-    navigate("/check-cashing/customers", { replace: true });
+    navigate(leftAt("/check-cashing/customers"), { replace: true });
   }
 
   async function onSubmit(e: FormEvent) {
@@ -334,7 +335,7 @@ export default function CheckCustomerForm() {
         done={(c) => t("checkCashing.partyDeleted", { name: c.full_name })}
         failed={t("checkCashing.deleteFailed")}
         onDone={() => guard.proceed(() => {
-          navigate("/check-cashing/customers", { replace: true });
+          navigate(leftAt("/check-cashing/customers"), { replace: true });
           void queryClient.invalidateQueries({ queryKey: ["check-cashing"] });
         })}
         onClose={() => setDeleting(false)}

@@ -2,7 +2,7 @@ import { DateRangePicker, Field } from "./ui";
 import type { IsoRange, RangePreset } from "../lib/dateRanges";
 import { useT } from "../i18n";
 
-/** The Dates field of the register's lists (Transactions, its Items
+/** The dates of the register's lists (Transactions, its Items
  *  view, Item movement): the kit `<DateRangePicker>` with the periods
  *  that fit the server's cap, in a `<Field>` that says what is wrong
  *  with a range the page will not ask for (the page works out
@@ -21,7 +21,7 @@ export function RegisterRangeField({
 }) {
   const t = useT();
   return (
-    <Field label={t("posTx.dates")} error={error || undefined}>
+    <Field label="" error={error || undefined}>
       <DateRangePicker
         value={{ from: start, to: end }}
         onChange={(r: IsoRange) => onChange(r.from, r.to)}

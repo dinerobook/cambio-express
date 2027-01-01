@@ -13,6 +13,7 @@ import { setDisplayTimezone } from "../lib/datetime";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { openFilters } from "../test/filters";
 
 // Payroll history shows and edits punches on the STORE's clock. The
 // server stores naive UTC: a 10:00 clock-in in Chicago is
@@ -169,12 +170,13 @@ describe("Who a new entry can be for", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("the filter by person still lists somebody whose payroll is off", () => {
+  it("the filter by person still lists somebody whose payroll is off", async () => {
     roster.mockReturnValue({ data: { employees: [
       { id: 9, name: "Boss", payroll_enabled: false },
       { id: 3, name: "Ana", payroll_enabled: true },
     ] } });
     renderPage();
+    await openFilters();
     expect(screen.getByRole("option", { name: "Boss" })).toBeInTheDocument();
   });
 

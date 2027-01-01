@@ -11,6 +11,7 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
+import { openFilters } from "../test/filters";
 
 // "Sync transactions" result reporting. A failed sync used to land
 // in the same green success banner as a good one, so an operator
@@ -395,20 +396,21 @@ describe("BankTransactions as Reconcile", () => {
     expect(screen.getAllByText("No rule or match recognised it.").length).toBeGreaterThan(1);
   });
 
-  it("keeps search and the account on top, the rest under More filters", async () => {
+  it("has one search box and every filter behind Filters", async () => {
     renderPage();
     expect(screen.getByLabelText("Search")).toBeVisible();
-    expect(screen.getByLabelText("Account")).toBeVisible();
-    expect(screen.getByText("More filters")).toBeInTheDocument();
-    expect(screen.getByLabelText("Sign")).not.toBeVisible();
-    await userEvent.click(screen.getByText("More filters"));
-    expect(screen.getByLabelText("Sign")).toBeVisible();
+    expect(screen.queryByLabelText("Sign")).toBeNull();
+    const panel = await openFilters();
+    for (const name of ["Account", "Category", "Sign", "From", "To"]) {
+      expect(within(panel).getByLabelText(name)).toBeInTheDocument();
+    }
   });
 
-  it("opens More filters by itself when one is on", () => {
+  it("says which filter is on, and takes it off", async () => {
     renderPage("/?sign=debit");
-    expect(screen.getByText("More filters (1 on)")).toBeInTheDocument();
-    expect(screen.getByLabelText("Sign")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Remove filter: Sign/ }));
+    expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
   });
 
   it("the Waiting tab swaps the list for what the bank has not taken yet", async () => {

@@ -16,6 +16,7 @@ import {
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
+import { leftAt } from "../lib/places";
 import {
   Alert, Button, Card, Checkbox, DateInput, ErrorState,
   Field, FormActions, Input, KpiCard, KpiGrid, Loading, MoneyInput,
@@ -142,7 +143,7 @@ export default function BatchForm() {
         message: isEdit ? t("batch.updated") : t("batch.created"),
         tone: "success",
       });
-      guard.proceed(() => navigate(`/batches`, { replace: true }));
+      guard.proceed(() => navigate(leftAt("/batches"), { replace: true }));
       void result;
     } catch (err) {
       const existing = err instanceof ApiError ? pullHasBatch(err.body) : null;
@@ -314,7 +315,7 @@ export default function BatchForm() {
           <Button
             type="button"
             tone="secondary"
-            onClick={() => guard.confirmLeave(() => navigate("/batches"))}
+            onClick={() => guard.confirmLeave(() => navigate(leftAt("/batches")))}
             disabled={busy}
           >
             {t("common.cancel")}

@@ -8,10 +8,12 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   listOf, listPrice, type ItemListKind, type ItemListRow,
 } from "../lib/itemLists";
+import { idOptions } from "../lib/filterOptions";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
+import { useLocalFilters } from "../lib/useLocalFilters";
 import {
-  Alert, Button, Checkbox, Field, Input, Modal, ModalActions, MoneyInput,
-  Pager, Select, TableStates, useToast,
+  Alert, Button, Checkbox, FilterBar, Modal, ModalActions, MoneyInput, Pager,
+  TableStates, useToast,
 } from "./ui";
 import styles from "./ItemPicker.module.css";
 import { t, tn, useT } from "../i18n";
@@ -38,8 +40,8 @@ export function ItemPicker({
   const toast = useToast();
   const qc = useQueryClient();
   const departments = useDepartments();
-  const [typed, setTyped] = useState("");
-  const [departmentId, setDepartment] = useState("");
+  const filters = useLocalFilters({ q: "", department: "" });
+  const { q: typed, department: departmentId } = filters.params;
   const [page, setPage] = useState(1);
   // One letter would match half the book (the app's search rule).
   const settled = useDebouncedValue(typed.trim());
@@ -130,24 +132,19 @@ export function ItemPicker({
       )}
     >
       <div className={styles.stack}>
-        <div className={`ds-filter-bar ${styles.top}`}>
-          <Field label={t("posTx.search")}>
-            <Input
-              type="search" value={typed} placeholder={t("pb.searchPlaceholder")}
-              onChange={(e) => { setTyped(e.target.value); setPage(1); }}
-            />
-          </Field>
-          <Field label={t("dept.colDepartment")}>
-            <Select
-              value={departmentId}
-              onChange={(e) => { setDepartment(e.target.value); setPage(1); }}
-            >
-              <option value="">{t("pb.all")}</option>
-              {(departments.data?.departments ?? []).map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </Select>
-          </Field>
+        <div className={styles.top}>
+          <FilterBar
+            controls={{
+              ...filters,
+              setParams: (patch) => { filters.setParams(patch); setPage(1); },
+              debounced: (key, value) => { filters.debounced(key, value); setPage(1); },
+            }}
+            search={t("pb.searchPlaceholder")}
+            filters={[{
+              key: "department", label: t("dept.colDepartment"), any: t("pb.all"),
+              options: idOptions(departments.data?.departments),
+            }]}
+          />
           {asksPrice && (
             <MoneyInput
               label={t("itemList.groupPrice")} required fullWidth

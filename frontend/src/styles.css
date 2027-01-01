@@ -18,6 +18,13 @@
   color-scheme: light;
 }
 
+/* A box is as wide as it says, its padding and border included:
+   without this, "width: 100%" plus a padding is wider than its
+   parent (the profile menu's hover shade ran out of the menu). */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -196,6 +203,7 @@ body {
      which gives way (ellipsis) so the bar fits a 360px phone. */
   .app-topbar > * { flex-shrink: 0; }
   .app-topbar > .app-store-chip { flex-shrink: 1; }
+  .app-topbar > .app-trial-chip { flex-shrink: 1; min-width: 0; }
 }
 
 /* "Back office | Check cashing" — the app switch (navConfig
@@ -314,8 +322,15 @@ body {
   opacity: 0.9;
 }
 
+.app-trial-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* On a narrow topbar the day count is the part worth keeping. */
 @media (max-width: 40rem) {
+  .app-trial-chip > svg,
   .app-trial-chip-cta {
     display: none;
   }

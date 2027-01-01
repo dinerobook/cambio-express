@@ -101,7 +101,7 @@
 /* Pinned header: the table scrolls inside a box no taller than
  * ~70% of the screen, so the sticky <th> (thStyle) has a scroll
  * container to stick to. The kit <Table>'s own wrapper is that box. */
-.root > div:not(.toolbar) {
+.root > div:first-child {
   max-height: 70vh;
   overflow-y: auto;
 }
@@ -117,7 +117,7 @@
 }
 
 @media (max-width: 36rem) {
-  .root > div:not(.toolbar) {
+  .root > div:first-child {
     max-height: none;
     overflow: visible !important;
   }
@@ -210,9 +210,22 @@
   }
 }
 
-/* The row of list tools above the table: the page's search and
- * filters (``toolbar``) and Export CSV (``exportCsv``), laid out by
- * the kit's ``ds-filter-bar``; this only spaces it from the table. */
+/* The search, the filters and Export CSV are the table's own top (the
+ * kit <FilterBar>): the same surface as the column headings under
+ * them, touching them, so the two read as one piece. */
 .toolbar {
-  margin-bottom: 0.75rem;
+  padding: 0.75rem;
+  background: var(--db-surface);
+  border-radius: 0.6rem 0.6rem 0 0;
+  border-bottom: 1px solid var(--db-border);
+}
+
+/* The row the person came back from: marked, then fades. */
+.leftHere > td {
+  animation: db-left-here 2.6s ease-out;
+}
+
+@keyframes db-left-here {
+  0%, 45% { background: var(--db-neon-glow-15); }
+  100% { background: transparent; }
 }

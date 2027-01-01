@@ -9,9 +9,9 @@ import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import type { ItemArrival } from "../lib/itemForm";
 import { hasPermission } from "../lib/permissions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
+import { idOptions } from "../lib/filterOptions";
 import {
-  Card, Checkbox, DataTable, EmptyState, Field, Input, KpiCard, KpiGrid, Pill,
-  Select, type DataColumn,
+  Card, DataTable, EmptyState, KpiCard, KpiGrid, Pill, type DataColumn,
 } from "./ui";
 import { t, useT } from "../i18n";
 
@@ -104,34 +104,15 @@ export function StockTab({ add }: {
       )}
       <Card>
         <DataTable
-          toolbar={(
-            <>
-              <Field label={t("posTx.search")}>
-                <Input
-                  type="search" placeholder={t("pb.searchPlaceholder")}
-                  value={filters.draft.q ?? q}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                />
-              </Field>
-              <Field label={t("dept.colDepartment")}>
-                <Select
-                  value={departmentId}
-                  onChange={(e) => filters.setParam("department_id", e.target.value)}
-                >
-                  <option value="">{t("pb.all")}</option>
-                  {(departments.data?.departments ?? []).map((d) => (
-                    <option key={d.id} value={d.id}>{d.name}</option>
-                  ))}
-                </Select>
-              </Field>
-              <Checkbox
-                checked={low === "1"}
-                onChange={(on) => filters.setParam("low", on ? "1" : "")}
-              >
-                {t("stock.onlyLow")}
-              </Checkbox>
-            </>
-          )}
+          controls={filters}
+          search={t("pb.searchPlaceholder")}
+          filters={[
+            {
+              key: "department_id", label: t("dept.colDepartment"), any: t("pb.all"),
+              options: idOptions(departments.data?.departments),
+            },
+            { type: "tick", key: "low", label: t("stock.onlyLow") },
+          ]}
           columns={columns}
           rows={data?.rows}
           rowKey={(s) => s.item_id}

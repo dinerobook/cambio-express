@@ -464,7 +464,7 @@ export default function EditDailyBook() {
           see `.toolbar` / `.colHeader` in DayBookChrome.module.css, the
           frame this page shares with the store daily book. */}
       <DayToolbar
-        lead={<PageCrumbs current={formatDayLabel(date)} />}
+        lead={<PageCrumbs back={false} current={formatDayLabel(date)} />}
         trail={
           <>
             <OverShortReadout

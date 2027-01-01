@@ -6,9 +6,9 @@ import { canDo } from "../lib/access";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import type { components } from "../api/openapi";
 import {
-  Alert, Button, Card, Checkbox, ConfirmDelete, DataTable, Field, Input,
-  Modal, ModalActions, PageHeader, PageShell, Pill, RowActions, Select,
-  useToast, type DataColumn,
+  Alert, Button, Card, Checkbox, ConfirmDelete, DataTable, Field, Input, Modal,
+  ModalActions, PageHeader, PageShell, Pill, RowActions, useToast,
+  type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
@@ -97,27 +97,15 @@ export default function SuperadminProducts() {
       />
       <Card>
         <DataTable
-          toolbar={!nothingYet && (
-            <>
-              <Field label={t("posTx.search")}>
-                <Input
-                  type="search" placeholder={t("prod.searchPlaceholder")}
-                  value={filters.draft.q ?? filters.params.q}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                />
-              </Field>
-              <Field label={t("prod.checked")}>
-                <Select
-                  value={filters.params.checked}
-                  onChange={(e) => filters.setParam("checked", e.target.value)}
-                >
-                  <option value="">{t("pb.all")}</option>
-                  <option value="1">{t("prod.checked")}</option>
-                  <option value="0">{t("prod.notChecked")}</option>
-                </Select>
-              </Field>
-            </>
-          )}
+          controls={nothingYet ? undefined : filters}
+          search={t("prod.searchPlaceholder")}
+          filters={[{
+            key: "checked", label: t("prod.checked"), any: t("pb.all"),
+            options: [
+              { value: "1", label: t("prod.checked") },
+              { value: "0", label: t("prod.notChecked") },
+            ],
+          }]}
           columns={columns}
           rows={list.data?.rows}
           rowKey={(p) => p.id}

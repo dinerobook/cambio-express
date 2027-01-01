@@ -36,6 +36,7 @@ import {
 } from "../lib/employeeDraft";
 import type { AddressKey } from "../lib/address";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { leftAt } from "../lib/places";
 import {
   resolveEmployeeTab, visibleEmployeeTabs, type EmployeeTabKey,
 } from "./employeeFormTabs";
@@ -240,7 +241,7 @@ export default function EmployeeForm() {
       }
       toast({ message: t("employee.updated"), tone: "success" });
       refreshPeople(qc);
-      guard.proceed(() => navigate("/employees"));
+      guard.proceed(() => navigate(leftAt("/employees")));
     } catch (err) {
       const reason = apiErrorMessage(err, t("employee.saveFailed"));
       const badMail = serverFieldErrors(err)?.email;
@@ -586,7 +587,7 @@ export default function EmployeeForm() {
         >
           <Button
             type="button" tone="secondary"
-            onClick={() => guard.confirmLeave(() => navigate("/employees"))}
+            onClick={() => guard.confirmLeave(() => navigate(leftAt("/employees")))}
             disabled={busy}
           >
             {above ? t("common.back") : t("common.cancel")}
@@ -612,7 +613,7 @@ export default function EmployeeForm() {
         job={memberJob}
         onClose={() => setMemberJob(null)}
         onDone={(job) => {
-          if (job.kind === "remove") guard.proceed(() => navigate("/employees"));
+          if (job.kind === "remove") guard.proceed(() => navigate(leftAt("/employees")));
         }}
       />
       <ConfirmDialog

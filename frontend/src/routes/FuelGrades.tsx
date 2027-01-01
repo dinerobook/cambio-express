@@ -58,7 +58,7 @@ export default function FuelGrades() {
   );
   const head = (
     <>
-      <PageCrumbs under="/fuel" current={t("fuel.tab.grades")} />
+      <PageCrumbs tab under="/fuel" current={t("fuel.tab.grades")} />
       <PageHeader
         title={navWord("Fuel")} tip={t("fuel.grades.tip")} actions={add}
       />

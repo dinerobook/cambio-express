@@ -6,6 +6,7 @@ import AccountActivity from "./AccountActivity";
 import { renderRoute } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { openFilters, pickFilter } from "../test/filters";
 
 // "My activity": one person's feed across stores. Store column in
 // place of the actor; filters, page and rows-per-page in the query.
@@ -52,7 +53,7 @@ describe("My activity", () => {
     const user = userEvent.setup();
     renderRoute(<AccountActivity />, { at: "/?page=2" });
     expect(args()).toEqual({ target: "", action: "", page: 2, perPage: 50 });
-    await user.selectOptions(screen.getByLabelText("Target"), "batch");
+    await pickFilter("Target", "batch");
     await waitFor(() => expect(args()).toEqual({ target: "batch", action: "", page: 1, perPage: 50 }));
     await user.selectOptions(screen.getByLabelText("Rows per page"), "25");
     await waitFor(() => expect(args().perPage).toBe(25));
@@ -72,16 +73,17 @@ describe("My activity in Spanish", () => {
     useMyActivity.mockReturnValue(ok({ rows: [{ ...ok().data.rows[0], target_label: "Envío #7" }] }));
   });
 
-  it("shows the filters, count and table in Spanish", () => {
+  it("shows the filters, count and table in Spanish", async () => {
     setLanguage("es");
     renderRoute(<AccountActivity />);
     expect(screen.getByRole("heading", { name: /Mi actividad/ })).toBeInTheDocument();
     expect(screen.getByText("60 eventos")).toBeInTheDocument();
+    await openFilters();
     expect(screen.getByLabelText("Objeto")).toHaveDisplayValue("Todos");
     expect(screen.getByRole("option", { name: "Libro diario" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Cambio de estado" })).toBeInTheDocument();
-    expect(within(screen.getByRole("table")).getByText("Crear")).toBeInTheDocument();
-    expect(within(screen.getByRole("table")).getByText("Envío")).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { hidden: true })).getByText("Crear")).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { hidden: true })).getByText("Envío")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["audit."])).toEqual([]);
   });
 

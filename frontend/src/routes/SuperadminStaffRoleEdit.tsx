@@ -16,6 +16,7 @@ import { apiErrorMessage } from "../lib/api";
 import { toggleMatrixCell } from "../lib/permissions";
 import { fmtNumber } from "../lib/formatters";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { leftAt } from "../lib/places";
 import { tn, useT } from "../i18n";
 import styles from "./RoleEdit.module.css";
 
@@ -103,7 +104,7 @@ export default function SuperadminStaffRoleEdit() {
   const guard = useUnsavedGuard(isDirty && !busy);
 
   function backToList() {
-    navigate("/superadmin/staff/roles");
+    navigate(leftAt("/superadmin/staff/roles"));
   }
 
   function toggle(area: string, action: string) {

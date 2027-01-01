@@ -62,6 +62,9 @@ export { Field } from "./Field";
 export { Input } from "./Input";
 export { PasswordInput, PasswordRules } from "./PasswordInput";
 export { CopyButton, CopyField } from "./CopyField";
+export {
+  FilterBar, type FilterControls, type FilterOption, type FilterOptionGroup, type ListFilter,
+} from "./FilterBar";
 export { DateInput } from "./DateInput";
 export { DateRangePicker } from "./DateRangePicker";
 export { MoneyInput } from "./MoneyInput";

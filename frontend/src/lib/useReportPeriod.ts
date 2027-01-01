@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-import { monthStartIso, todayIso } from "./datetime";
+import type { IsoRange } from "./dateRanges";
+import { isIsoDay, monthStartIso, todayIso } from "./datetime";
 
 /** A report's From / To period. */
 export interface ReportPeriod {
   from: string;
   to: string;
-  setFrom: (next: string) => void;
-  setTo: (next: string) => void;
+  setRange: (next: IsoRange) => void;
 }
 
 /** The period every report drilldown shows (store and platform
@@ -17,8 +17,13 @@ export interface ReportPeriod {
  *  link opens on the same period. */
 export function useReportPeriod(): ReportPeriod {
   const [params, setParams] = useSearchParams();
-  const [from, setFrom] = useState(() => params.get("from") || monthStartIso());
-  const [to, setTo] = useState(() => params.get("to") || todayIso());
+  const [{ from, to }, setRange] = useState<IsoRange>(() => {
+    const day = (key: string, fallback: string) => {
+      const asked = params.get(key) ?? "";
+      return isIsoDay(asked) ? asked : fallback;
+    };
+    return { from: day("from", monthStartIso()), to: day("to", todayIso()) };
+  });
 
   useEffect(() => {
     const next = new URLSearchParams(params);
@@ -27,5 +32,5 @@ export function useReportPeriod(): ReportPeriod {
     setParams(next, { replace: true });
   }, [from, to]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { from, to, setFrom, setTo };
+  return { from, to, setRange };
 }

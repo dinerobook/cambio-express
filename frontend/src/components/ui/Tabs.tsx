@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 
 import { canAccess } from "../../lib/access";
 import { fmtNumber } from "../../lib/formatters";
+import { SAME_PAGE } from "../../lib/places";
 import { InfoTip } from "./InfoTip";
 import styles from "./Tabs.module.css";
 
@@ -73,12 +74,15 @@ export function TabsBar({
     return () => watch.disconnect();
   }, [wrap]);
   const bar = (
-    <nav ref={ref} className={wrap ? `${styles.bar} ${styles.barWrap}` : styles.bar} role="tablist">
+    <nav
+      ref={ref} role="tablist"
+      className={[styles.bar, wrap && styles.barWrap, tip == null && "ds-tabs"].filter(Boolean).join(" ")}
+    >
       {children}
     </nav>
   );
   return tip != null ? (
-    <div className={styles.tipRow}>
+    <div className={`${styles.tipRow} ds-tabs`}>
       {bar}
       {tip !== "" && <InfoTip text={tip} label={tipLabel} />}
     </div>
@@ -108,6 +112,7 @@ export function TabsLink({
     <NavLink
       to={to}
       end={end}
+      state={SAME_PAGE}
       role="tab"
       className={({ isActive }) =>
         `${styles.tab}${isActive ? " " + styles.isActive : ""}`

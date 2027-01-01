@@ -7,9 +7,7 @@ import {
 } from "../api/superadmin";
 import { canDo } from "../lib/access";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
-import {
-  Card, Empty, Input, PageHeader, PageShell,
-} from "../components/ui";
+import { Card, Empty, PageHeader, PageShell } from "../components/ui";
 import { AuditTable, type AuditTableRow } from "../components/AuditTable";
 import { auditActionsMatching } from "../components/auditFilters";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -69,15 +67,7 @@ export default function SuperadminAuditLog() {
 
       <Card>
         <AuditTable
-          toolbar={(
-            <Input
-              type="search"
-              value={filters.draft.q ?? filters.params.q}
-              placeholder={t("saAudit.filter")}
-              aria-label={t("saAudit.filter")}
-              onChange={(e) => filters.debounced("q", e.target.value)}
-            />
-          )}
+          controls={filters} search={t("saAudit.filter")} searchLabel={t("saAudit.filter")}
           rows={data?.rows.map(toAuditTableRow)}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}

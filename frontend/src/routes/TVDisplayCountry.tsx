@@ -14,6 +14,7 @@ import {
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
+import { leftAt } from "../lib/places";
 import styles from "./TVDisplayCountry.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { tn, useT } from "../i18n";
@@ -138,7 +139,7 @@ export default function TVDisplayCountry() {
       return;
     }
     toast({ message: t("tvCountry.saved"), tone: "success" });
-    guard.proceed(() => navigate("/tv-display"));
+    guard.proceed(() => navigate(leftAt("/tv-display")));
   }
 
   function setRate(bankId: number, idx: number, value: string) {

@@ -4,6 +4,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { CountBadge } from "./ui";
 import { sectionSlug } from "./navConfig";
 import { canAccess } from "../lib/access";
+import { START_HERE } from "../lib/places";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import { inDesktopApp } from "../lib/scanner";
@@ -172,6 +173,7 @@ export function SlimSidebar({
           if (group.to) {
             return (
               <NavLink
+                state={START_HERE}
                 key={group.title}
                 to={group.to}
                 end={group.end}
@@ -208,6 +210,7 @@ export function SlimSidebar({
         })}
         {supportLink && (
           <NavLink
+            state={START_HERE}
             to={supportLink.to}
             className={({ isActive }) => railClass(styles.supportBtn, isActive)}
             title={navWord(supportLink.label)}
@@ -248,6 +251,7 @@ export function SlimSidebar({
                 may not): otherwise it is the plain heading. */}
             {canAccess(`/hub/${sectionSlug(activeGroup.title)}`) ? (
             <NavLink
+              state={START_HERE}
               to={`/hub/${sectionSlug(activeGroup.title)}`}
               className={styles.flyoutHeader}
               role="menuitem"
@@ -279,6 +283,7 @@ export function SlimSidebar({
             <div className={styles.itemList}>
               {activeGroup.items.map((item) => (
                 <NavLink
+                  state={START_HERE}
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
@@ -314,6 +319,7 @@ export function SlimSidebar({
               <span className={styles.drawerGroupTitle}>{navWord(group.title)}</span>
             ) : (
             <NavLink
+              state={START_HERE}
               to={group.to ?? `/hub/${sectionSlug(group.title)}`}
               end={group.end}
               className={group.to
@@ -329,6 +335,7 @@ export function SlimSidebar({
             <div className={styles.itemList}>
               {group.items.map((item) => (
                 <NavLink
+                  state={START_HERE}
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
@@ -346,6 +353,7 @@ export function SlimSidebar({
         {supportLink && (
           <div className={styles.drawerGroup}>
             <NavLink
+              state={START_HERE}
               to={supportLink.to}
               className={({ isActive }) =>
                 `${styles.itemRow}${isActive ? " " + styles.isActive : ""}`

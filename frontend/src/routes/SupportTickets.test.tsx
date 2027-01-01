@@ -7,6 +7,7 @@ import { ApiError } from "../lib/api";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { pickFilter } from "../test/filters";
 
 // The store's own support tickets: a paged list on the shared table,
 // a row opens its conversation underneath (mouse or keyboard), the
@@ -116,7 +117,7 @@ describe("SupportTickets", () => {
     await waitFor(() => expect(useMyTickets).toHaveBeenLastCalledWith(
       { page: 1, perPage: 50, q: "printer", status: "" },
     ), { timeout: 1500 });
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "closed");
+    await pickFilter("Status", "closed");
     await waitFor(() => expect(useMyTickets).toHaveBeenLastCalledWith(
       { page: 1, perPage: 50, q: "printer", status: "closed" },
     ));

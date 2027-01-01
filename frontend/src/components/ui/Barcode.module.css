@@ -2,9 +2,8 @@
 .barcode {
   display: block;
   max-width: 100%;
-  height: 72px;
+  height: 88px;
   padding: 8px 0;
-  box-sizing: content-box;
   background: var(--db-paper);
   fill: var(--db-paper-ink);
   border-radius: var(--db-radius-sm);

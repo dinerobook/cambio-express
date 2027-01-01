@@ -13,6 +13,7 @@ import { setCurrentIdentity } from "../lib/auth";
 import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import { seedTypesQuery } from "../test/departmentTypes";
+import { pickFilter } from "../test/filters";
 
 // The chart of accounts: which daily book line each register
 // department's sales go to.
@@ -443,12 +444,12 @@ describe("Chart of accounts", () => {
     expect(screen.queryByText("Lottery Paid Out")).not.toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText("Search"));
 
-    await userEvent.selectOptions(screen.getByLabelText("Show"), "waiting");
+    await pickFilter("Show", "waiting");
     expect(screen.getByText("Phone cards")).toBeInTheDocument();
     expect(screen.queryByText("Grocery")).not.toBeInTheDocument();
 
     // It waits for an answer: not one somebody said not to show.
-    await userEvent.selectOptions(screen.getByLabelText("Show"), "none");
+    await pickFilter("Show", "none");
     expect(screen.queryByText("Phone cards")).not.toBeInTheDocument();
     // Goods have no line of their own.
     expect(screen.getByText("Grocery")).toBeInTheDocument();
@@ -511,7 +512,7 @@ describe("Chart of accounts", () => {
     expect(steps.getByRole("button", { name: "Set up payment types" }).className)
       .not.toMatch(/primary/);
     await userEvent.click(steps.getByRole("button", { name: "Show them" }));
-    expect(screen.getByLabelText("Show")).toHaveValue("waiting");
+    expect(screen.getByRole("button", { name: /^Remove filter: Show/ })).toBeInTheDocument();
     expect(screen.queryByText("Grocery")).not.toBeInTheDocument();
     await userEvent.click(steps.getByRole("button", { name: "Set up payment types" }));
     expect(await screen.findByRole("tab", { name: "Payment types", selected: true }))

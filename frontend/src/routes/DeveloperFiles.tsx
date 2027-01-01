@@ -10,8 +10,8 @@ import { DeveloperTabs } from "../components/DeveloperTabs";
 import { DevImportPill } from "../components/DevImportPill";
 import { DevRepeatPill } from "../components/DevRepeatPill";
 import {
-  AppLink, Button, Card, DataTable, DateInput, InfoTip, Input, KpiCard, KpiGrid,
-  PageHeader, PageShell, Section, Select, tokens, type DataColumn,
+  AppLink, Button, Card, DataTable, InfoTip, KpiCard, KpiGrid, PageHeader,
+  PageShell, Section, tokens, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { homePathFor } from "../lib/home";
@@ -36,9 +36,7 @@ import styles from "./DeveloperFiles.module.css";
 // files": a superadmin deletes the files of a range of booked days
 // (DeleteFilesDialog; the server refuses a day not booked yet).
 
-// "all" is no filter; it stays a word because older links carry it.
 const STATUSES: { value: string; label: MessageKey }[] = [
-  { value: "all", label: "dev.statusAll" },
   { value: "not_imported", label: "dev.notImported" },
   { value: "imported", label: "dev.imported" },
   // P11: a transaction that arrived again in another file, changed.
@@ -46,7 +44,6 @@ const STATUSES: { value: string; label: MessageKey }[] = [
 ];
 
 const KINDS: { value: string; label: MessageKey }[] = [
-  { value: "", label: "dev.kindAll" },
   { value: "journal", label: "dev.kindJournal" },
   { value: "movement", label: "dev.kindMovement" },
   { value: "pdf", label: "dev.kindPdf" },
@@ -103,15 +100,14 @@ export default function DeveloperFiles() {
   const session = useSessionStatus();
   const impersonating = !!session.data?.impersonation;
   const filters = useUrlFilterState({
-    q: "", status: "all", kind: "", start: "", end: "",
+    q: "", status: "", kind: "", start: "", end: "",
   }, {
     pageSizeKey: "developer-files",
     defaultSort: { key: "received", direction: "desc" },
   });
   const sort = filters.sort!;
-  const status = filters.params.status === "all" ? "" : filters.params.status;
   const list = useDevFiles({
-    q: filters.params.q, status, kind: filters.params.kind,
+    q: filters.params.q, status: filters.params.status, kind: filters.params.kind,
     start: filters.params.start, end: filters.params.end,
     sort: sort.key, direction: sort.direction,
     page: filters.page, perPage: filters.perPage,
@@ -178,45 +174,19 @@ export default function DeveloperFiles() {
       <Section title={t("dev.files")}>
         <Card>
           <DataTable
-            toolbar={(
-              <>
-                <Input
-                  type="search"
-                  value={filters.draft.q ?? filters.params.q}
-                  placeholder={t("dev.searchPlaceholder")}
-                  aria-label={t("dev.searchLabel")}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                />
-                <Select
-                  value={filters.params.status}
-                  aria-label={t("dev.statusLabel")}
-                  onChange={(e) => filters.setParam("status", e.target.value)}
-                >
-                  {STATUSES.map((s) => (
-                    <option key={s.value} value={s.value}>{t(s.label)}</option>
-                  ))}
-                </Select>
-                <Select
-                  value={filters.params.kind}
-                  aria-label={t("dev.kindLabel")}
-                  onChange={(e) => filters.setParam("kind", e.target.value)}
-                >
-                  {KINDS.map((k) => (
-                    <option key={k.value} value={k.value}>{t(k.label)}</option>
-                  ))}
-                </Select>
-                <DateInput
-                  value={filters.params.start}
-                  aria-label={t("dev.from")}
-                  onChange={(e) => filters.setParam("start", e.target.value)}
-                />
-                <DateInput
-                  value={filters.params.end}
-                  aria-label={t("dev.to")}
-                  onChange={(e) => filters.setParam("end", e.target.value)}
-                />
-              </>
-            )}
+            controls={filters}
+            search={t("dev.searchPlaceholder")} searchLabel={t("dev.searchLabel")}
+            filters={[
+              {
+                key: "status", label: t("dev.statusLabel"), any: t("dev.statusAll"),
+                options: STATUSES.map((s) => ({ value: s.value, label: t(s.label) })),
+              },
+              {
+                key: "kind", label: t("dev.kindLabel"), any: t("dev.kindAll"),
+                options: KINDS.map((k) => ({ value: k.value, label: t(k.label) })),
+              },
+              { type: "dates", from: "start", to: "end", label: t("dev.days") },
+            ]}
             columns={columns()}
             rows={data?.rows}
             rowKey={(r) => r.id}

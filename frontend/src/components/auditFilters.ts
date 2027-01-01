@@ -1,15 +1,14 @@
-import { t, type MessageKey } from "../i18n";
+import { t, useT, type MessageKey } from "../i18n";
+import { useSessionStatus } from "../api/account";
 import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
 
-/** The target / action filter options the store audit feed supports,
- *  one list so the admin Audit log page and the superadmin store
- *  page's Activity section offer the same vocabulary. Labels are
- *  message keys: read them through `t()` during render. `module`: only
- *  a store with that business is offered it. */
-export const AUDIT_TARGET_OPTIONS: ReadonlyArray<{
-  value: string; label: MessageKey; module?: string;
-}> = [
-  { value: "", label: "audit.all" },
+type Option = {
+  value: string; label: MessageKey;
+  /** Only a store with this business is offered it. */
+  module?: string;
+};
+
+const TARGET_OPTIONS: readonly Option[] = [
   { value: "transfer", label: "audit.targetTransfer", module: MONEY_SERVICES_MODULE },
   { value: "daily_report", label: "audit.targetDailyReport", module: MONEY_SERVICES_MODULE },
   { value: "batch", label: "audit.targetBatch", module: MONEY_SERVICES_MODULE },
@@ -17,8 +16,7 @@ export const AUDIT_TARGET_OPTIONS: ReadonlyArray<{
   { value: "expense_category", label: "audit.targetExpenseCategory", module: "module_day_close" },
 ];
 
-export const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "", label: "audit.all" },
+const ACTION_OPTIONS: readonly Option[] = [
   { value: "create", label: "audit.actCreate" },
   { value: "update", label: "audit.actUpdate" },
   { value: "delete", label: "audit.actDelete" },
@@ -26,6 +24,24 @@ export const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ value: string; label: Message
   { value: "unlock", label: "audit.actUnlock" },
   { value: "status_changed", label: "audit.actStatusChanged" },
 ];
+
+/** The Target and Action filters over an audit feed: the store's
+ *  Audit log and a person's own Activity offer the same two, each
+ *  business its own targets. What is picked (`target`) stays offered,
+ *  or a link's filter would show as "All". */
+export function useAuditFilters(target: string) {
+  useT(); // follow the language
+  const features = useSessionStatus().data?.features;
+  const targets = TARGET_OPTIONS.filter((o) => (
+    !o.module || !features || features.includes(o.module) || o.value === target
+  ));
+  const words = (options: readonly Option[]) =>
+    options.map((o) => ({ value: o.value, label: t(o.label) }));
+  return [
+    { key: "target", label: t("audit.target"), any: t("audit.all"), options: words(targets) },
+    { key: "action", label: t("audit.action"), any: t("audit.all"), options: words(ACTION_OPTIONS) },
+  ] as const;
+}
 
 const ACTION_KEYS: Record<string, MessageKey> = {
   create: "audit.actCreate",

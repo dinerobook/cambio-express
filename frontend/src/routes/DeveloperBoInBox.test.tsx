@@ -1,5 +1,4 @@
 import { screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import DeveloperBoInBox from "./DeveloperBoInBox";
@@ -9,6 +8,7 @@ import { setLanguage } from "../i18n";
 import { mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
 import { renderRoute } from "../test/renderRoute";
+import { pickFilter } from "../test/filters";
 
 // The BOInBox tab: what a back office wrote for the store's register.
 // Same gate as the BOOutBox tab; nothing here is imported or booked.
@@ -54,7 +54,7 @@ describe("Developer tab — BOInBox", () => {
     expect(row).toHaveTextContent("2,048 bytes (2.0 KB)");
     expect(screen.queryByText("Not imported")).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete files" })).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText("Type"), "fuel_price");
+    await pickFilter("Type", "fuel_price");
     await waitFor(() => {
       const last = calls.filter((c) => c.url.pathname.endsWith("/boinbox-files")).at(-1)!;
       expect(last.url.searchParams.get("kind")).toBe("fuel_price");

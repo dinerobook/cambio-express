@@ -17,6 +17,7 @@ import {
 import { PageCrumbs } from "../components/PageCrumbs";
 import { ReturnCheckFormModal } from "../components/ReturnCheckFormModal";
 import { useAddPopup } from "../lib/useAddPopup";
+import { leftAt } from "../lib/places";
 import { ReturnCheckStatusPill } from "../components/ReturnCheckStatusPill";
 import formStyles from "../components/ReturnCheckFields.module.css";
 import { tn, useT, type Translate } from "../i18n";
@@ -123,7 +124,7 @@ export default function ReturnCheckBatch() {
       await deleteReturnCheckBatch(batchId);
       void refresh();
       toast({ message: t("returnCheck.batchDeleted"), tone: "success" });
-      guard.proceed(() => navigate("/return-checks/batches", { replace: true }));
+      guard.proceed(() => navigate(leftAt("/return-checks/batches"), { replace: true }));
     } catch (err) {
       setDeleteError(apiErrorMessage(err, t("returnCheck.batchDeleteFailed")));
     } finally {

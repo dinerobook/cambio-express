@@ -7,11 +7,6 @@
   flex-wrap: wrap;
 }
 
-.count {
-  font-family: var(--db-font-display);
-  font-weight: 600;
-}
-
 .ruleDisabled {
   opacity: 0.55;
 }

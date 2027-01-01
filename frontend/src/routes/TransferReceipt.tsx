@@ -9,6 +9,7 @@ import styles from "./TransferReceipt.module.css";
 import {
   isDebitCard, isPayout, serviceLabel, statusLabel, transferWording,
 } from "../lib/transferKinds";
+import { leftAt } from "../lib/places";
 import { useT } from "../i18n";
 
 // /app/transfers/{id}/receipt — printable transfer receipt.
@@ -62,7 +63,7 @@ export default function TransferReceipt() {
     return (
       <div className={styles.page}>
         <div className={styles.shellChrome}>
-          <AppLink to="/transfers" className={styles.backLink}>
+          <AppLink to={leftAt("/transfers")} className={styles.backLink}>
             {t("transfer.backToList")}
           </AppLink>
         </div>
@@ -74,7 +75,7 @@ export default function TransferReceipt() {
     return (
       <div className={styles.page}>
         <div className={styles.shellChrome}>
-          <AppLink to="/transfers" className={styles.backLink}>
+          <AppLink to={leftAt("/transfers")} className={styles.backLink}>
             {t("transfer.backToList")}
           </AppLink>
         </div>
@@ -86,7 +87,7 @@ export default function TransferReceipt() {
     return (
       <div className={styles.page}>
         <div className={styles.shellChrome}>
-          <AppLink to="/transfers" className={styles.backLink}>
+          <AppLink to={leftAt("/transfers")} className={styles.backLink}>
             {t("transfer.backToList")}
           </AppLink>
         </div>
@@ -109,7 +110,7 @@ export default function TransferReceipt() {
     <div className={styles.page}>
       {/* Chrome — hidden in print so only the receipt card prints. */}
       <div className={styles.shellChrome}>
-        <AppLink to={`/transfers/${transfer.id}/edit`} className={styles.backLink}>
+        <AppLink to={`/transfers/${transfer.id}`} className={styles.backLink}>
           {t("transfer.backToTransfer")}
         </AppLink>
         <Button

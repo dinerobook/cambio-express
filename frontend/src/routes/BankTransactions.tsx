@@ -17,12 +17,11 @@ import {
   type BankTransactionRow,
 } from "../api/bankSync";
 import { BankCategoryCell } from "../components/BankCategoryCell";
-import { BankCategoryOptions } from "../components/BankCategoryOptions";
 import { BankRuleFromRow } from "../components/BankRuleFromRow";
 import {
-  ButtonLink, Card, Checkbox, DataTable, DateInput, Disclosure, Empty, Field, Input,
-  monoStyle, PageHeader, PageShell, RowActions, Select, TabsBar, TabsButton, useToast,
-  type DataColumn, type DataTableProps,
+  ButtonLink, Card, Checkbox, DataTable, Empty, monoStyle, PageHeader,
+  PageShell, RowActions, TabsBar, TabsButton, useToast, type DataColumn,
+  type DataTableProps,
 } from "../components/ui";
 import { useHasMsb } from "../lib/useHasMsb";
 import { useAchSetup } from "../api/batches";
@@ -60,8 +59,7 @@ import { navWord } from "../i18n/navWords";
 //   * ACH batches: the record of every batch (owner, 2026-12-23), for
 //     someone who may read them, in a store with money services.
 //
-// Search and the account stay on top; the other filters sit under
-// "More filters". Sync leads the header; the rest (Check again,
+// Sync leads the header; the rest (Check again,
 // possibly counted twice, dismiss before a date, bank rules,
 // accounts) sits in its menu.
 
@@ -105,7 +103,7 @@ export default function BankTransactions() {
     pageSizeKey: "bank-transactions",
     defaultSort: { key: "posted", direction: "desc" },
   });
-  const { params, setParam, setParams } = url;
+  const { params, setParams } = url;
   const msb = useHasMsb();
   const withBatches = msb && hasPermission("batches", "read");
   const tabs = TABS.filter((x) => x.slug !== "batches" || withBatches);
@@ -135,9 +133,6 @@ export default function BankTransactions() {
   const showExpected = tab === "expected";
   const needsYou = tab === "";
   const [ticked, setTicked] = useState<number[]>([]);
-  const moreFilters = [
-    params.category_slug, params.sign, params.posted_from, params.posted_to,
-  ].filter(Boolean).length;
 
   if (identity?.store_id == null) {
     return (
@@ -251,74 +246,38 @@ export default function BankTransactions() {
         {needsYou && matching && (
           <div className={styles.notice}><PossibleDoublesNotice /></div>
         )}
-        <div className="ds-filter-bar">
-          <Field label={t("bankTxn.search")}>
-            <Input
-              type="search"
-              value={url.draft.q ?? params.q}
-              placeholder={t("bankTxn.searchPh")}
-              onChange={(e) => url.debounced("q", e.target.value)}
-            />
-          </Field>
-          <Field label={t("bankTxn.account")}>
-            <Select
-              value={filters.account_id ?? ""}
-              onChange={(e) => setParam("account_id", e.target.value)}
-            >
-              <option value="">{t("bankTxn.allAccounts")}</option>
-              {accounts.data?.rows.map((a) => (
-                <option key={a.id} value={a.id}>{a.label}</option>
-              ))}
-            </Select>
-          </Field>
-          {needsYou && <LastTimeForAll rows={txns.data?.rows} />}
-          <DismissTicked ticked={ticked} onClearTicked={() => setTicked([])} />
-        </div>
-        <Disclosure
-          defaultOpen={moreFilters > 0}
-          summary={moreFilters > 0
-            ? t("reconcile.moreFiltersOn", { count: fmtNumber(moreFilters) })
-            : t("reconcile.moreFilters")}
-        >
-          <div className="ds-filter-bar">
-            <Field label={t("bankTxn.category")}>
-              <Select
-                value={filters.category_slug ?? ""}
-                onChange={(e) => setParam("category_slug", e.target.value)}
-              >
-                <option value="">{t("bankTxn.anyCategory")}</option>
-                <BankCategoryOptions
-                  groups={groups} current={filters.category_slug}
-                  labels={categoryLabels(categories.data)}
-                />
-              </Select>
-            </Field>
-            <Field label={t("bankTxn.sign")}>
-              <Select
-                value={filters.sign ?? ""}
-                onChange={(e) => setParam("sign", e.target.value as "credit" | "debit" | "")}
-              >
-                <option value="">{t("bankTxn.any")}</option>
-                <option value="credit">{t("bankTxn.credit")}</option>
-                <option value="debit">{t("bankTxn.debit")}</option>
-              </Select>
-            </Field>
-            <Field label={t("bankTxn.from")}>
-              <DateInput
-                value={filters.posted_from ?? ""}
-                onChange={(e) => setParam("posted_from", e.target.value)}
-              />
-            </Field>
-            <Field label={t("bankTxn.to")}>
-              <DateInput
-                value={filters.posted_to ?? ""}
-                onChange={(e) => setParam("posted_to", e.target.value)}
-              />
-            </Field>
-          </div>
-        </Disclosure>
-
         <TxnTable
+          controls={url}
+          search={t("bankTxn.searchPh")}
+          filters={[
+            {
+              key: "account_id", label: t("bankTxn.account"), any: t("bankTxn.allAccounts"),
+              options: (accounts.data?.rows ?? []).map((a) => ({
+                value: String(a.id), label: a.label,
+              })),
+            },
+            {
+              key: "category_slug", label: t("bankTxn.category"), any: t("bankTxn.anyCategory"),
+              options: (groups ?? []).map((g) => ({
+                group: g.label,
+                options: g.options.map((o) => ({ value: o.slug, label: o.label })),
+              })),
+            },
+            {
+              key: "sign", label: t("bankTxn.sign"),
+              options: [
+                { value: "credit", label: t("bankTxn.credit") },
+                { value: "debit", label: t("bankTxn.debit") },
+              ],
+            },
+            { type: "dates", from: "posted_from", to: "posted_to", label: t("bankTxn.posted") },
+          ]}
+          tools={(
+            <>
+              {needsYou && <LastTimeForAll rows={txns.data?.rows} />}
+              <DismissTicked ticked={ticked} onClearTicked={() => setTicked([])} />
+            </>
+          )}
           rows={txns.data?.rows}
           categories={categories.data}
           matching={matching}
@@ -380,7 +339,8 @@ function TxnTable({
   onMakeRule: (row: BankTransactionRow) => void;
 } & Pick<
   DataTableProps<BankTransactionRow>,
-  "isLoading" | "isError" | "error" | "onRetry" | "sort" | "page" | "exportCsv"
+  | "isLoading" | "isError" | "error" | "onRetry" | "sort" | "page" | "exportCsv"
+  | "controls" | "search" | "filters" | "tools"
 >) {
   const refresh = useRefreshBank();
   const t = useT();

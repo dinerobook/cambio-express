@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { useSessionStatus } from "../api/account";
 import {
@@ -12,7 +12,8 @@ import { Receipt } from "../components/Receipt";
 import { TicketNotes } from "../components/ReceiptPanel";
 import { apiErrorMessage } from "../lib/api";
 import { REGISTER_CLOCK, formatDate, formatTimestamp } from "../lib/datetime";
-import { isGone, useBackToTransactions } from "../lib/useOpenReceipt";
+import { isGone } from "../lib/useOpenReceipt";
+import { cameFrom } from "../lib/places";
 import styles from "./TransactionDetail.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT } from "../i18n";
@@ -34,7 +35,8 @@ import { useT } from "../i18n";
 export default function TransactionDetail() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
-  const back = useBackToTransactions();
+  const navigate = useNavigate();
+  const back = () => { void navigate(cameFrom("/transactions")); };
   const numericId = Number(id);
   const query = useTransaction(Number.isFinite(numericId) ? numericId : null);
   const storeName = useSessionStatus().data?.store_name;
