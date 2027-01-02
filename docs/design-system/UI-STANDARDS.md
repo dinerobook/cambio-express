@@ -558,8 +558,8 @@ names without amounts.
 Two components draw every chart (owner, 2027-01-01):
 
 - **Over time:** `<MoneyChart>`. A line over a fill that fades out, or
-  `bars` for months, a loss in the loss colour. It follows the theme, and
-  the speed is the kit's. Never a chart.js chart of a page's own.
+  `bars` for months, a loss in the loss colour. It follows the theme. Never
+  a chart.js chart of a page's own.
 - **What a total is made of:** `<RingChart>`, the raised 3D ring. 3D
   only, no flat version and no switch. The tilt makes the front slices
   look bigger, so the list under it with every amount and share is part
@@ -570,6 +570,12 @@ Two components draw every chart (owner, 2027-01-01):
 
 Money is written out beside a chart, never only in it, and a total never
 counts up.
+
+A chart draws itself once it is scrolled into view, and slides to its new
+shape when the period changes (owner, 2027-01-01). Both components get it
+from `lib/chartMotion.ts`, at the kit's `--ds-dur-draw` (700 ms, for charts
+only). The amounts around it are there from the start, and with less
+motion asked for it is simply there.
 
 ### A button that opens a panel
 

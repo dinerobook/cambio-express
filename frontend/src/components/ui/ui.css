@@ -19,6 +19,9 @@
  *                     moves and settles (switch, tabs).
  *                     The click counts at once; only the picture is
  *                     still moving.
+ *   --ds-dur-draw: 700ms — a chart drawing itself, only that. It
+ *                     covers nothing and holds up no click
+ *                     (lib/chartMotion.ts reads it).
  *
  * Easing:
  *   --ds-ease:        off at once, then a soft stop
@@ -30,6 +33,7 @@
   --ds-dur-base:   150ms;
   --ds-dur-slow:   220ms;
   --ds-dur-spring: 320ms;
+  --ds-dur-draw:   700ms;
   --ds-ease:        cubic-bezier(0.25, 0.7, 0.2, 1);
   --ds-spring:      linear(0, .36 13%, .78 27%, 1.02 40%, 1.09 50%, 1.06 62%, 1 78%, .99 88%, 1);
 }

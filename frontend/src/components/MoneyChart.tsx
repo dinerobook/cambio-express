@@ -5,6 +5,7 @@ import {
 import { Bar, Line } from "react-chartjs-2";
 
 import { chartSeries, fadeFill, moneyChartOptions } from "../lib/chartOptions";
+import { useSeen } from "../lib/chartMotion";
 import { useTheme } from "../lib/theme";
 
 ChartJS.register(
@@ -32,9 +33,10 @@ export function MoneyChart({
   // again with the other theme's colours.
   useTheme();
   const colors = chartSeries();
+  const [box, seen] = useSeen<HTMLDivElement>();
   return (
-    <div role="img" aria-label={label} style={{ position: "relative", height, minWidth: 0 }}>
-      {bars ? (
+    <div ref={box} role="img" aria-label={label} style={{ position: "relative", height, minWidth: 0 }}>
+      {!seen ? null : bars ? (
         <Bar
           data={{
             labels,
