@@ -22,7 +22,7 @@ row. Rules: ``INVARIANTS.md`` ("One computer").
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Request, Response
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator, audit_superadmin
@@ -36,12 +36,15 @@ from api.Modules.CheckCashing.Requests import (
     CheckDeviceBody, CheckDeviceChallengeResponse, CheckDeviceProofBody,
     CheckDeviceResponse, CheckStoreDeviceResponse,
 )
-from api.Modules.CheckCashing.Services import CheckCashingConflictError
+from api.Modules.CheckCashing.Services import (
+    CheckCashingConflictError, get_settings,
+)
 from api.Modules.CheckCashing.Services.device import (
     COOKIE_PATH, PROOF_TTL, activate, active_device, allow_move, cookie_name,
     device_state, move_blocked_until, new_challenge, new_proof, signed_here,
     switch_off, touch,
 )
+from api.Modules.CheckCashing.Services.ofac_list import refresh_if_due
 from api.Modules.Staff.Services import require_platform
 from api.Modules.Tenancy.Models import Store, User
 
@@ -107,6 +110,7 @@ def challenge_route(
 @router.post("/device/prove", response_model=CheckDeviceResponse)
 def prove_route(
     body: CheckDeviceProofBody,
+    background: BackgroundTasks,
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
@@ -121,6 +125,9 @@ def prove_route(
     if device is not None and device.public_key == body.public_key:
         if touch(db, device):
             db.commit()
+        # The app opened: a fresh OFAC list before the first check.
+        if get_settings(db, sid)["ofac_enabled"]:
+            refresh_if_due(db, background)
         _set_proof(response, device)
         return _response(db, "this", device)
     found = device_state(db, sid, request.cookies.get(cookie_name(sid)))

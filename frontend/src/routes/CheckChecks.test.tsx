@@ -44,7 +44,7 @@ const row: CashedCheckRow = {
   company_name: "Acme Payroll", check_number: "1001", check_date: null, amount: 500,
   fee: 10, cash: 490, status: "cashed", reason: "", void_reason: "",
   cashier_name: "Maria", warnings: [], approved: false, can_void: false,
-  can_edit: false, can_delete: false, can_report_bad: false, bad_check: { id: 5, status: "open", reason: "nsf", balance: 525 },
+  can_edit: false, can_delete: false, ofac_list_at: "", can_report_bad: false, bad_check: { id: 5, status: "open", reason: "nsf", balance: 525 },
 };
 
 const totals = { cashed: 3, amount: 1000, fees: 20, cash: 980, average: 333.33, declined: 1, voided: 1 };

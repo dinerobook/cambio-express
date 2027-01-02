@@ -86,6 +86,8 @@ class CheckSettingsBody(BaseModel):
     msb_registration:  str = Field("", max_length=30)
     # FinCEN's Southwest Border order: report cash from $1,000.
     gto_enabled:       bool = False
+    # Compare names with the OFAC list; missing (an older page) = keep.
+    ofac_enabled:      bool | None = None
 
     @model_validator(mode="after")
     def _rules(self) -> "CheckSettingsBody":
@@ -117,6 +119,7 @@ class CheckSettingsResponse(BaseModel):
     contact_phone:     str
     msb_registration:  str
     gto_enabled:       bool
+    ofac_enabled:      bool
 
 
 # ── Customers ──────────────────────────────────────────────
@@ -334,6 +337,21 @@ class CheckFeeOut(BaseModel):
     base_applied: bool
 
 
+class OfacHitOut(BaseModel):
+    """An entry of the OFAC list a name brings up, as published."""
+    model_config = ConfigDict(extra="forbid")
+
+    uid: int
+    kind: Literal["individual", "entity"]
+    name: str
+    aliases: list[str]
+    programs: str
+    # Dates and places of birth, nationality, documents.
+    remarks: str
+    # The whole name, not just part of it.
+    same_name: bool
+
+
 class CheckReviewItemOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -344,6 +362,8 @@ class CheckReviewItemOut(BaseModel):
     day: date | None
     # ``ctr_details``: the profile fields the CTR still needs.
     fields: list[str] = []
+    # ``customer_ofac_*`` / ``company_ofac_*``: the entries to compare.
+    hits: list[OfacHitOut] = []
 
 
 class CheckReviewResponse(BaseModel):
@@ -423,6 +443,9 @@ class CashedCheckRow(BaseModel):
     # check_cashing_checks.update / .delete, at the store that took it.
     can_edit: bool = False
     can_delete: bool = False
+    # When the OFAC list the names were compared with was current;
+    # empty = not compared.
+    ofac_list_at: str = ""
 
 
 class CashedCheckResponse(BaseModel):
@@ -918,3 +941,66 @@ class CheckCtrFileBody(BaseModel):
 
     bsa_id:   str = Field(..., pattern=r"^\d{14}$")
     filed_on: date
+
+
+# ── OFAC ───────────────────────────────────────────────────
+
+OfacAnswer = Literal["not_same", "same"]
+OfacParty = Literal["customer", "company"]
+
+
+class OfacDecisionBody(BaseModel):
+    """A manager compared a customer or a company with one entry."""
+    model_config = ConfigDict(extra="forbid")
+
+    party:     OfacParty
+    party_id:  int = Field(..., ge=1)
+    entry_uid: int = Field(..., ge=1)
+    decision:  OfacAnswer
+    note:      str = Field(..., min_length=1, max_length=255)
+
+
+class OfacDecisionRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    party: OfacParty
+    party_id: int
+    party_name: str
+    party_dob: date | None
+    entry_uid: int
+    entry_name: str
+    decision: OfacAnswer
+    # The latest answer about this party and entry.
+    counts: bool
+    note: str
+    decided_by: str
+    decided_at: str
+    store_name: str
+
+
+class OfacDecisionResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row: OfacDecisionRow
+
+
+class OfacListStatus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    # False until the first copy of the list is in.
+    ready: bool
+    stale: bool
+    entry_count: int
+    checked_at: str
+
+
+class OfacDecisionListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: OfacListStatus
+    rows: list[OfacDecisionRow]
+    total: int
+    page: int
+    total_pages: int

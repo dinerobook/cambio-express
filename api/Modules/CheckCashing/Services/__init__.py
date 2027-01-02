@@ -47,6 +47,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "contact_phone": "",
     "msb_registration": "",
     "gto_enabled": False,
+    "ofac_enabled": False,
 }
 
 # The settings that are plain text, saved trimmed.
@@ -121,6 +122,7 @@ def get_settings(db: Session, store_id: int) -> dict[str, Any]:
         "daily_limit_cents": row.daily_limit_cents,
         **{f: getattr(row, f) or "" for f in CTR_SETTING_FIELDS},
         "gto_enabled": bool(row.gto_enabled),
+        "ofac_enabled": bool(row.ofac_enabled),
     }
 
 
@@ -140,6 +142,9 @@ def save_settings(
     for f in CTR_SETTING_FIELDS:
         setattr(row, f, (data.get(f) or "").strip())
     row.gto_enabled = bool(data.get("gto_enabled"))
+    # A page opened before the switch existed does not send it: kept.
+    if data.get("ofac_enabled") is not None:
+        row.ofac_enabled = bool(data["ofac_enabled"])
     row.updated_by = user_id
     row.updated_at = utc_now()
     db.flush()

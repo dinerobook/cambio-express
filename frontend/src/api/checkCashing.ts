@@ -195,6 +195,15 @@ export function updateCheckCustomer(
   return api<CustomerResponse>(`${BASE}/customers/${id}`, { method: "PUT", json: body });
 }
 
+/** Only the date of birth, the rest of the profile as it is. */
+export function saveCustomerDob(c: CheckCustomerDetail, dob: string): Promise<CustomerResponse> {
+  return updateCheckCustomer(c.id, {
+    full_name: c.full_name, dob, phone_country: c.phone_country, phone_number: c.phone_number,
+    address: c.address, notes: c.notes, status: c.status, status_reason: c.status_reason,
+    fee_kind: c.fee_kind, fee_value: c.fee_value,
+  } as CheckCustomerUpdateBody);
+}
+
 export function addCheckCustomerId(
   id: number, body: CheckCustomerIdBody,
 ): Promise<CustomerResponse> {
@@ -738,4 +747,51 @@ export function useCheckPictureBlob(id: number | null | undefined) {
     staleTime: Infinity,
     gcTime: 5 * 60_000,
   });
+}
+
+// ── OFAC ─────────────────────────────────────────────────────
+
+export type OfacHit = components["schemas"]["OfacHitOut"];
+export type OfacDecisionBody = components["schemas"]["OfacDecisionBody"];
+export type OfacDecisionRow = components["schemas"]["OfacDecisionRow"];
+type OfacDecisionList = components["schemas"]["OfacDecisionListResponse"];
+type OfacDecisionResponse = components["schemas"]["OfacDecisionResponse"];
+
+export type OfacParty = OfacDecisionBody["party"];
+
+/** Whose name a review row is about: `customer_ofac_review`, ... */
+export function ofacParty(code: string): OfacParty | null {
+  const party = /^(customer|company)_ofac_(review|match)$/.exec(code)?.[1];
+  return (party as OfacParty | undefined) ?? null;
+}
+
+/** OFAC's own page on whom to call about a name that matches. */
+export const OFAC_HOTLINE_PAGE = "https://ofac.treasury.gov/ofac-compliance-hotline";
+
+export interface OfacListQuery { q?: string; page?: number; perPage?: number }
+
+function ofacQs({ q = "", page = 1, perPage = 50 }: OfacListQuery): string {
+  const qs = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+  if (q) qs.set("q", q);
+  return qs.toString();
+}
+
+/** One page of the managers' answers, with how fresh the list is. */
+export function fetchOfacPage(query: OfacListQuery = {}): Promise<OfacDecisionList> {
+  return api<OfacDecisionList>(`${BASE}/ofac?${ofacQs(query)}`);
+}
+
+export function useOfac(query: OfacListQuery = {}) {
+  const identity = getCurrentIdentity();
+  return useQuery<OfacDecisionList>({
+    enabled: identity?.store_id != null,
+    queryKey: ["check-cashing", "ofac", identity?.store_id, ofacQs(query)],
+    queryFn: () => fetchOfacPage(query),
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** A manager compared a customer or a company with a list entry. */
+export function decideOfac(body: OfacDecisionBody): Promise<OfacDecisionResponse> {
+  return api<OfacDecisionResponse>(`${BASE}/ofac/decisions`, { method: "POST", json: body });
 }

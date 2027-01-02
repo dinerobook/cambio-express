@@ -73,7 +73,7 @@ beforeEach(() => {
     default_fee_kind: "percent", default_fee_value: 1, base_charge: null,
     base_charge_under: null, expired_id_mode: "warn", daily_limit: null,
     legal_name: "", ein: "", street: "", city: "", state: "", zip_code: "",
-    contact_name: "", contact_phone: "", msb_registration: "", gto_enabled: false,
+    contact_name: "", contact_phone: "", msb_registration: "", gto_enabled: false, ofac_enabled: false,
   }));
 });
 

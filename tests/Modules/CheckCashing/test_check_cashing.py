@@ -30,7 +30,7 @@ BASE = "/api/v2/check-cashing"
 NO_CTR_SETTINGS = {
     "legal_name": "", "ein": "", "street": "", "city": "", "state": "",
     "zip_code": "", "contact_name": "", "contact_phone": "",
-    "msb_registration": "", "gto_enabled": False,
+    "msb_registration": "", "gto_enabled": False, "ofac_enabled": False,
 }
 # Valid ABA routing numbers (check digit holds).
 ROUTING = "111000025"

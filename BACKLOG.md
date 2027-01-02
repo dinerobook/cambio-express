@@ -865,16 +865,11 @@ Not built yet:
       TRUE, flipped off on Resend complaint webhook).
 
 ## Compliance (gated on check-cashing feature)
-- [ ] **OFAC SDN screening** — once we expand from remittance
-      bookkeeping into check cashing (or any role where DineroBook
-      acts as the regulated party rather than a pure ledger of what
-      Intermex/Maxi/Barri already screened), implement weekly SDN
-      list ingest + nightly customer-name match + flagged-customer
-      review queue. Today this isn't required because the money-
-      transfer companies do the screening upstream and DineroBook
-      is downstream bookkeeping; if/when check cashing lands, this
-      becomes a regulatory must-have and should ship in the same
-      release.
+- [x] **OFAC SDN screening** (owner, 2027-01-02) — in check cashing:
+      our own copy of the list, names compared at Cash a check, a
+      manager's answer on record (CheckCashing INVARIANTS "OFAC"). Off
+      until the store's Admin turns it on. Not for money transfers:
+      the transfer companies screen those.
 - [ ] **One-click CTR filing for check cashing** (owner, 2026-11-09:
       Lytcheck's main selling point, "definitely on our list"). PR 6a
       built detection, the CTR details at the counter, the Compliance

@@ -8,6 +8,7 @@ import {
 } from "../api/checkCashing";
 import { TinValue } from "../components/CtrDetails";
 import { DeskNoStore, DeskPage, DeskPane } from "../components/DeskPage";
+import { OfacAnswers } from "../components/OfacCheck";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
   Alert, Button, Card, DataTable, DateInput, ErrorState, Field, Input,
@@ -29,8 +30,9 @@ import styles from "./CheckCashing.module.css";
 // business day (from $1,000 under the Southwest Border order), soonest
 // deadline first. A row opens the report with every field FinCEN's
 // BSA E-Filing form asks for; once filed there, the manager saves the
-// BSA ID FinCEN gives back and the report locks. Managers only.
-// Rules: api/Modules/CheckCashing/INVARIANTS.md ("CTR").
+// BSA ID FinCEN gives back and the report locks. The OFAC tab keeps
+// the managers' answers about names on the sanctions list. Managers
+// only. Rules: api/Modules/CheckCashing/INVARIANTS.md ("CTR", "OFAC").
 
 /** The tabs: "" (the default) is To file. */
 const VIEWS: Array<{ slug: string; status: string; label: MessageKey }> = [
@@ -38,6 +40,7 @@ const VIEWS: Array<{ slug: string; status: string; label: MessageKey }> = [
   { slug: "filed", status: "filed",   label: "checkCashing.ctrFiled" },
   { slug: "all",   status: "",        label: "checkCashing.all" },
 ];
+const OFAC_VIEW = "ofac";
 
 function DueCell({ row }: { row: CtrRow }) {
   const t = useT();
@@ -101,6 +104,7 @@ export default function CheckCompliance() {
   const identity = getCurrentIdentity();
   const filters = useUrlFilterState({ q: "", view: "" }, { pageSizeKey: "check-ctrs" });
   const view = VIEWS.find((v) => v.slug === filters.params.view) ?? VIEWS[0];
+  const ofac = filters.params.view === OFAC_VIEW;
   const listQuery: CtrListQuery = { q: filters.params.q, status: view.status };
   const { data, isLoading, isError, error, refetch } = useCtrs({
     ...listQuery, page: filters.page, perPage: filters.perPage,
@@ -140,38 +144,43 @@ export default function CheckCompliance() {
         {VIEWS.map((v) => (
           <TabsButton
             key={v.slug}
-            active={view.slug === v.slug}
+            active={!ofac && view.slug === v.slug}
             onClick={() => filters.setParam("view", v.slug)}
           >
             {t(v.label)}
           </TabsButton>
         ))}
+        <TabsButton active={ofac} onClick={() => filters.setParam("view", OFAC_VIEW)}>
+          {t("checkCashing.ofacTab")}
+        </TabsButton>
       </TabsBar>
 
       <DeskPane>
-        <Card>
-          <DataTable
-            columns={columns(t)}
-            rows={data?.rows}
-            rowKey={(r) => r.id}
-            controls={filters} search={t("checkCashing.ctrSearchPlaceholder")}
-            onRowClick={(r) => setOpen(r.id)}
-            rowLabel={(r) => t("checkCashing.ctrOpen", { name: r.customer_name })}
-            isLoading={isLoading} isError={isError} error={error}
-            onRetry={() => { void refetch(); }}
-            emptyTitle={t("checkCashing.ctrNone")}
-            emptyBody={t("checkCashing.ctrNoneHint")}
-            page={data && {
-              page: data.page, totalPages: data.total_pages, total: data.total,
-              onPage: filters.setPage,
-              perPage: filters.perPage, onPerPage: filters.setPerPage,
-            }}
-            exportCsv={{
-              filename: "ctrs",
-              fetchPage: (page, perPage) => fetchCtrsPage({ ...listQuery, page, perPage }),
-            }}
-          />
-        </Card>
+        {ofac ? <OfacAnswers filters={filters} /> : (
+          <Card>
+            <DataTable
+              columns={columns(t)}
+              rows={data?.rows}
+              rowKey={(r) => r.id}
+              controls={filters} search={t("checkCashing.ctrSearchPlaceholder")}
+              onRowClick={(r) => setOpen(r.id)}
+              rowLabel={(r) => t("checkCashing.ctrOpen", { name: r.customer_name })}
+              isLoading={isLoading} isError={isError} error={error}
+              onRetry={() => { void refetch(); }}
+              emptyTitle={t("checkCashing.ctrNone")}
+              emptyBody={t("checkCashing.ctrNoneHint")}
+              page={data && {
+                page: data.page, totalPages: data.total_pages, total: data.total,
+                onPage: filters.setPage,
+                perPage: filters.perPage, onPerPage: filters.setPerPage,
+              }}
+              exportCsv={{
+                filename: "ctrs",
+                fetchPage: (page, perPage) => fetchCtrsPage({ ...listQuery, page, perPage }),
+              }}
+            />
+          </Card>
+        )}
       </DeskPane>
 
       <CtrModal id={open} onClose={() => setOpen(null)} />

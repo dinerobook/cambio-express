@@ -8,7 +8,8 @@ and indexes, import no application code, and run up and down twice
   * a3d9f2c6e8b1 (PR 3): pictures;
   * b7e4d2a9c3f1 (PR 5): bad checks and their paybacks;
   * d4f8b2c6e1a3 (PR 6a): CTR fields on customers and settings, CTRs;
-  * f1b7c5d2a9e4: the activated computer's own key.
+  * f1b7c5d2a9e4: the activated computer's own key;
+  * b9d3f6a1c8e2: the OFAC list, the answers about it, the switch.
 """
 import importlib.util
 from pathlib import Path
@@ -18,7 +19,7 @@ import pytest
 from api.Modules.CheckCashing.Models import (
     CashedCheck, CheckCashingSettings, CheckCompany, CheckCustomer,
     CheckCustomerId, CheckDevice, CheckPicture, BadCheck, BadCheckPayment,
-    CtrReport,
+    CtrReport, OfacDecision, OfacEntry, OfacList,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -29,11 +30,12 @@ PR3 = VERSIONS / "a3d9f2c6e8b1_add_check_pictures.py"
 PR5 = VERSIONS / "b7e4d2a9c3f1_add_bad_checks.py"
 PR6 = VERSIONS / "d4f8b2c6e1a3_add_check_ctr.py"
 DEVICE_KEY = VERSIONS / "f1b7c5d2a9e4_check_device_key.py"
+OFAC = VERSIONS / "b9d3f6a1c8e2_add_check_ofac.py"
 MIGRATIONS = (PR1, PR2, PR3, PR5, PR6)
 MODELS = (
     CheckCashingSettings, CheckCustomer, CheckCustomerId, CheckCompany,
     CashedCheck, CheckDevice, CheckPicture, BadCheck, BadCheckPayment,
-    CtrReport,
+    CtrReport, OfacList, OfacEntry, OfacDecision,
 )
 BEFORE = "c9d4e7a2f1b6"
 
@@ -51,12 +53,13 @@ def test_migrations_match_the_models():
     table list plus the columns later migrations add, then PR 2's
     new tables."""
     pr1, pr2, pr3, pr5, pr6 = (_load(p) for p in MIGRATIONS)
+    ofac = _load(OFAC)
     columns: dict[str, list[str]] = {}
-    for m in (pr1, pr2, pr3, pr5, pr6):
+    for m in (pr1, pr2, pr3, pr5, pr6, ofac):
         for table, cols in m.TABLES.items():
             assert table not in columns, table
             columns[table] = list(cols)
-    for m in (pr2, pr6, _load(DEVICE_KEY)):
+    for m in (pr2, pr6, _load(DEVICE_KEY), ofac):
         for table, cols in m.ADDED_COLUMNS.items():
             columns[table] += list(cols)
     assert set(columns) == {model.__tablename__ for model in MODELS}
@@ -69,13 +72,13 @@ def test_migrations_match_the_models():
         for model in MODELS for i in model.__table__.indexes
     }
     migration_indexes = {
-        k: (t, list(c)) for m in (pr1, pr2, pr3, pr5, pr6)
+        k: (t, list(c)) for m in (pr1, pr2, pr3, pr5, pr6, ofac)
         for k, (t, c) in {**m.INDEXES, **getattr(m, "UNIQUE_INDEXES", {})}.items()
     }
     assert migration_indexes == model_indexes
 
 
-@pytest.mark.parametrize("path", (*MIGRATIONS, DEVICE_KEY), ids=lambda p: p.stem)
+@pytest.mark.parametrize("path", (*MIGRATIONS, DEVICE_KEY, OFAC), ids=lambda p: p.stem)
 def test_migration_does_not_import_application_code(path):
     for line in path.read_text().splitlines():
         stripped = line.strip()
@@ -173,3 +176,30 @@ def test_the_device_key_columns_go_up_and_down_twice(tmp_path, monkeypatch):
         assert (added <= columns()) == (step == migration.upgrade)
     with engine.begin() as conn:
         assert conn.execute(text("SELECT name FROM msb_check_device")).scalar() == "Front"
+
+
+def test_the_ofac_tables_and_columns_go_up_and_down_twice(tmp_path):
+    """Existing settings and checks keep their rows, the switch off."""
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import create_engine, inspect, text
+
+    migration = _load(OFAC)
+    engine = create_engine(f"sqlite:///{tmp_path / 'ofac.db'}")
+    with engine.begin() as conn:
+        for table in migration.ADDED_COLUMNS:
+            conn.execute(text(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, name TEXT)"))
+            conn.execute(text(f"INSERT INTO {table} (name) VALUES ('kept')"))
+    for step in (migration.upgrade, migration.upgrade, migration.downgrade,
+                 migration.downgrade, migration.upgrade):
+        with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
+            step()
+        up = step == migration.upgrade
+        insp = inspect(engine)
+        assert (set(migration.TABLES) <= set(insp.get_table_names())) == up
+        for table, cols in migration.ADDED_COLUMNS.items():
+            have = {c["name"] for c in insp.get_columns(table)}
+            assert (set(cols) <= have) == up
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT name FROM msb_cashed_check")).scalar() == "kept"
+        assert not conn.execute(text("SELECT ofac_enabled FROM msb_check_settings")).scalar()

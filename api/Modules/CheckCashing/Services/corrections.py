@@ -29,7 +29,7 @@ from api.Modules.CheckCashing.Models import (
 from api.Modules.CheckCashing.Services import (
     CheckCashingConflictError, get_company, get_customer,
 )
-from api.Modules.CheckCashing.Services import bad_checks, ctr
+from api.Modules.CheckCashing.Services import bad_checks, ctr, ofac
 from api.Modules.CheckCashing.Services.cashing import get_check
 
 
@@ -101,6 +101,9 @@ def update_check(
     bad = bad_checks.bad_checks_for(db, [int(row.id)]).get(int(row.id))
     if bad is not None:
         bad_checks.set_owed(bad, edit.amount_cents, int(bad.fee_cents or 0))
+    if old_customer != customer.id or row.company_id != company.id:
+        # These names were not the ones compared with the OFAC list.
+        row.ofac_list_at = None
     row.customer, row.company = customer, company
     row.check_number, row.check_date = number, edit.check_date
     row.amount_cents, row.fee_cents, row.cash_cents = edit.amount_cents, fee, cash
@@ -151,6 +154,7 @@ def delete_customer(
             "This customer is on a CTR filed with FinCEN, which the law "
             f"wants kept for {ctr.FILED_KEEP_YEARS} years.",
         )
+    ofac.drop_decisions(db, row)
     for model in (CtrReport, CheckPicture):
         db.query(model).filter_by(customer_id=row.id).delete(
             synchronize_session=False,
@@ -167,6 +171,7 @@ def delete_company(
     _refuse_with_checks(
         db.query(CashedCheck).filter_by(company_id=row.id).count(), "company",
     )
+    ofac.drop_decisions(db, row)
     db.delete(row)
     db.flush()
     return row

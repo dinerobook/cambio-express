@@ -27,7 +27,7 @@ settings. Every change writes an operator-audit row.
 """
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, Request
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator
@@ -84,6 +84,7 @@ from api.Modules.CheckCashing.Services import (
     update_customer_id,
 )
 from api.Modules.CheckCashing.Services.ctr import details_missing
+from api.Modules.CheckCashing.Services.ofac_list import refresh_if_due
 from api.Modules.CheckCashing.Services.pii import mask_tin
 from api.Modules.CheckCashing.Services.device import (
     cookie_name, device_state, touch,
@@ -187,6 +188,7 @@ def _settings_response(data: dict[str, Any]) -> CheckSettingsResponse:
         daily_limit=from_hundredths(data["daily_limit_cents"]),
         **{f: data[f] for f in CTR_SETTING_FIELDS},
         gto_enabled=data["gto_enabled"],
+        ofac_enabled=data["ofac_enabled"],
     )
 
 
@@ -270,6 +272,7 @@ def get_settings_route(
 @router.put("/settings", response_model=CheckSettingsResponse)
 def save_settings_route(
     body: CheckSettingsBody,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> CheckSettingsResponse:
@@ -281,10 +284,13 @@ def save_settings_route(
         target_type="check_cashing_settings", target_id=str(sid),
         summary=(
             f"default fee {body.default_fee_kind} {body.default_fee_value:g}, "
-            f"expired ID {body.expired_id_mode}"
+            f"expired ID {body.expired_id_mode}, "
+            f"OFAC check {'on' if data['ofac_enabled'] else 'off'}"
         ),
     )
     db.commit()
+    if data["ofac_enabled"]:
+        refresh_if_due(db, background)
     return _settings_response(data)
 
 

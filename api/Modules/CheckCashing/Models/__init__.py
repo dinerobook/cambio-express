@@ -37,6 +37,10 @@ switched on). See this module's ``INVARIANTS.md``.
 * ``CtrReport``            — a Currency Transaction Report: one
   customer's cash on one business day over the line, until a manager
   saves FinCEN's BSA ID for it.
+* ``OfacList`` / ``OfacEntry`` — the Treasury's sanctions list (SDN), one
+  copy for the whole platform, refreshed by itself.
+* ``OfacDecision``         — a manager's answer to "is this customer or
+  company the one on the list?", kept as the store's record.
 
 Money is integer cents. A percent fee is stored in basis points
 (1% = 100), so ``fee_value`` is cents for a ``flat`` fee and basis
@@ -73,6 +77,8 @@ BAD_CHECK_STATUSES = ("open", "paid", "written_off")
 # not needed any more (a same-day void took the day under the line).
 CTR_KINDS = ("ctr", "gto")
 CTR_STATUSES = ("to_file", "filed", "not_needed")
+# A manager's answer to a name on the OFAC list.
+OFAC_DECISIONS = ("not_same", "same")
 TIN_TYPES = ("ssn", "itin", "foreign")
 GENDERS = ("male", "female", "unknown")
 ID_TYPES = (
@@ -118,6 +124,9 @@ class CheckCashingSettings(Base):
     # Southwest Border Geographic Targeting Order: cash from $1,000 is
     # reported too (FinCEN, MSBs in named counties). Off by default.
     gto_enabled           = Column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Compare customers and companies with the OFAC list at Cash a
+    # check. Off until an Admin turns it on.
+    ofac_enabled          = Column(Boolean, nullable=False, default=False, server_default=sa_false())
 
 
 class CheckCustomer(Base):
@@ -235,6 +244,9 @@ class CashedCheck(Base):
     voided_by          = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
     voided_at          = Column(DateTime, nullable=True)
     void_reason        = Column(String(255), nullable=False, default="")
+    # How fresh our OFAC list was when the names were compared with it;
+    # NULL = not compared (the check was off, or no list yet).
+    ofac_list_at       = Column(DateTime, nullable=True)
 
     customer = relationship("CheckCustomer")
     company = relationship("CheckCompany")
@@ -375,3 +387,63 @@ class CtrReport(Base):
     updated_at    = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     customer = relationship("CheckCustomer")
+
+
+class OfacList(Base):
+    """The one row (id 1) that says which copy of the sanctions list we
+    hold. ``Services/ofac_list.py`` is the only writer."""
+
+    __tablename__ = "msb_ofac_list"
+    id          = Column(Integer, primary_key=True)
+    # sha256 of the files; "" until the first copy is in.
+    digest      = Column(String(64), nullable=False, default="", server_default="")
+    entry_count = Column(Integer, nullable=False, default=0, server_default="0")
+    # When this copy came in, and when the Treasury last confirmed it.
+    loaded_at   = Column(DateTime, nullable=True)
+    checked_at  = Column(DateTime, nullable=True)
+    # When a refresh last started: one at a time, and no hurry after a
+    # failure. ``last_error`` is empty after a good one.
+    started_at  = Column(DateTime, nullable=True)
+    last_error  = Column(String(255), nullable=False, default="", server_default="")
+
+
+class OfacEntry(Base):
+    """A person or organization on the list. Public data, the same for
+    every store; replaced as a whole when the Treasury publishes."""
+
+    __tablename__ = "msb_ofac_entry"
+    # The Treasury's own number (``ent_num``).
+    uid      = Column(Integer, primary_key=True, autoincrement=False)
+    kind     = Column(String(12), nullable=False)
+    name     = Column(String(400), nullable=False)
+    # Other names, one a line.
+    aliases  = Column(Text, nullable=False, default="", server_default="")
+    programs = Column(String(255), nullable=False, default="", server_default="")
+    # Dates and places of birth, nationality, documents, as published.
+    remarks  = Column(Text, nullable=False, default="", server_default="")
+
+
+class OfacDecision(Base):
+    """A manager compared a customer or a company with a list entry.
+    Never changed, only added to: the latest answer counts, the older
+    ones are the store's record. ``store_id`` is the party's home
+    store, so the answer goes where the party goes."""
+
+    __tablename__ = "msb_ofac_decision"
+    id          = Column(Integer, primary_key=True)
+    store_id    = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    # Exactly one of the two.
+    customer_id = Column(Integer, ForeignKey("msb_check_customer.id"), nullable=True, index=True)
+    company_id  = Column(Integer, ForeignKey("msb_check_company.id"), nullable=True, index=True)
+    # No foreign key: an entry can leave the list, the record stays.
+    entry_uid   = Column(Integer, nullable=False)
+    entry_name  = Column(String(400), nullable=False)
+    # What the entry and the party said on the day: either one
+    # changing asks again.
+    entry_hash  = Column(String(64), nullable=False)
+    party_name  = Column(String(160), nullable=False)
+    party_dob   = Column(Date, nullable=True)
+    decision    = Column(String(10), nullable=False)
+    note        = Column(String(255), nullable=False, default="")
+    decided_by  = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+    decided_at  = Column(DateTime, nullable=False, default=utc_now)

@@ -188,7 +188,7 @@ class TestReview:
         assert items["duplicate"]["day"] == store_today().isoformat()
         assert items["daily_limit"] == {"code": "daily_limit", "level": "approve",
                                         "count": None, "amount": 800.0, "day": None,
-                                        "fields": []}
+                                        "fields": [], "hits": []}
         assert (r["today_count"], r["today_total"]) == (1, 500.0)
         # A different check number is no duplicate.
         other = _review(client, admin, customer_id=cust["id"],

@@ -59,7 +59,7 @@ const cashedRow: CashedCheckRow = {
   customer_id: 7, customer_name: "Persona Prueba", company_id: 3,
   company_name: "Acme Payroll", check_number: "1001", check_date: null, amount: 500,
   fee: 10, cash: 490, status: "cashed", reason: "", void_reason: "",
-  cashier_name: "Admin", warnings: [], approved: false, can_void: false, can_edit: false, can_delete: false,
+  cashier_name: "Admin", warnings: [], approved: false, can_void: false, can_edit: false, can_delete: false, ofac_list_at: "",
   can_report_bad: false, bad_check: { id: 5, status: "open", reason: "nsf", balance: 325 },
 };
 

@@ -10,7 +10,7 @@ Money is integer cents throughout. Rules live in this module's
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_
@@ -24,7 +24,7 @@ from api.Modules.CheckCashing.Services import (
     CheckCashingConflictError, CheckCashingNotFoundError, get_settings,
     id_expired,
 )
-from api.Modules.CheckCashing.Services import ctr
+from api.Modules.CheckCashing.Services import ctr, ofac, ofac_list
 from api.Modules.CheckCashing.Services.bad_checks import (
     bad_checks_for, open_bad_checks,
 )
@@ -59,6 +59,8 @@ class ReviewItem:
     day: date | None = None
     # ``ctr_details``: the profile fields the CTR still needs.
     fields: list[str] = field(default_factory=list)
+    # ``*_ofac_*``: the list entries the name brings up.
+    hits: list[ofac.Hit] = field(default_factory=list)
 
 
 @dataclass
@@ -67,6 +69,8 @@ class Review:
     items: list[ReviewItem] = field(default_factory=list)
     today_count: int = 0
     today_cents: int = 0
+    # How fresh the OFAC list was, when the names were compared with it.
+    ofac_list_at: datetime | None = None
 
     def codes(self, *levels: str) -> set[str]:
         return {i.code for i in self.items if i.level in levels}
@@ -137,6 +141,37 @@ def _today_for_customer(
         .one()
     )
     return int(count), int(total)
+
+
+def _ofac_items(
+    db: Session, result: Review, customer: CheckCustomer | None,
+    company: CheckCompany | None,
+) -> None:
+    """The names against the sanctions list. A name that fits blocks
+    until a manager compared them; a list that is missing or old is
+    said, never taken for a clean answer."""
+    held = ofac_list.current(db)
+    if held is not None:
+        result.ofac_list_at = held.checked_at
+        for who, party in (("customer", customer), ("company", company)):
+            if party is None:
+                continue
+            found = ofac.screen(db, party)
+            if found.confirmed:
+                result.items.append(ReviewItem(
+                    f"{who}_ofac_match", "block", hits=found.confirmed,
+                ))
+            if found.open:
+                result.items.append(ReviewItem(
+                    f"{who}_ofac_review", "block", count=len(found.open),
+                    hits=found.open,
+                ))
+    if held is None:
+        result.items.append(ReviewItem("ofac_unchecked", "warn"))
+    elif ofac_list.is_stale(held, utc_now()):
+        result.items.append(ReviewItem(
+            "ofac_old_list", "warn", day=held.checked_at.date(),
+        ))
 
 
 def review(
@@ -217,6 +252,9 @@ def review(
         if cashed.first() is None:
             items.append(ReviewItem("first_check", "info"))
 
+    if settings["ofac_enabled"] and (customer is not None or company is not None):
+        _ofac_items(db, result, customer, company)
+
     if check_date is not None:
         if check_date > today:
             items.append(ReviewItem("future_dated", "warn", day=check_date))
@@ -258,6 +296,7 @@ def record(
         check_number=req.check_number.strip(), check_date=req.check_date,
         amount_cents=req.amount_cents, micr=req.micr.strip(),
         created_by=user_id, created_at=utc_now(),
+        ofac_list_at=result.ofac_list_at,
     )
     if req.decision == "decline":
         row.status = "declined"
@@ -442,4 +481,5 @@ def rehome_shared_parties(db: Session, store_id: int) -> None:
                 {col: None}, synchronize_session=False,
             )
         ctr.clear_logins(db, store_id, user_ids)
+    ofac.rehome_decisions(db, store_id, user_ids)
     db.flush()

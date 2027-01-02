@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useQuery } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +7,7 @@ import CashCheck from "./CashCheck";
 import type {
   CheckCompanyDetail, CheckCustomerDetail, CheckReview,
 } from "../api/checkCashing";
+import { OfacCheckDialog } from "../components/OfacCheck";
 import { setLanguage } from "../i18n";
 import { ApiError } from "../lib/api";
 import { englishLeftovers } from "../test/i18n";
@@ -34,6 +36,8 @@ const api = vi.hoisted(() => ({
   useCheckActivity: vi.fn(),
   cashCheck: vi.fn(),
   saveCtrDetails: vi.fn(),
+  decideOfac: vi.fn(),
+  saveCustomerDob: vi.fn(),
   createCheckCompany: vi.fn(),
   createCheckCustomer: vi.fn(),
   uploadCheckPicture: vi.fn(),
@@ -82,6 +86,7 @@ function review(items: CheckReview["items"] = []): CheckReview {
 
 const item = (code: string, level: CheckReview["items"][number]["level"]) => ({
   code, level, count: null, amount: null, day: null, fields: [] as string[],
+  hits: [] as CheckReview["items"][number]["hits"],
 });
 
 let reviewData: CheckReview;
@@ -377,6 +382,155 @@ describe("cash a check", () => {
     await pickRegular();
     expect(screen.getByText("The CTR needs: SSN or ITIN.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add CTR details" })).not.toBeInTheDocument();
+  });
+
+  const hit = {
+    uid: 101, kind: "individual" as const, name: "RUIZ FICTICIA, Ana", aliases: ["LA PRUEBA, Ana"],
+    programs: "SDNTK", remarks: "DOB 10 Dec 1970; POB Testville.", same_name: true,
+  };
+
+  /** The review as the page reads it: asked again after an answer. */
+  function liveReview() {
+    api.useCheckReview.mockImplementation((_body: unknown, enabled: boolean) => (
+      useQuery({ queryKey: ["check-cashing", "review"], queryFn: () => reviewData, enabled })
+    ));
+  }
+
+  it("has a manager compare a name on the OFAC list, one entry at a time", async () => {
+    liveReview();
+    const second = { ...hit, uid: 102, name: "RUIZ INVENTADA, Ana", aliases: [] };
+    reviewData = review([{ ...item("customer_ofac_review", "block"), count: 2, hits: [hit, second] }]);
+    api.decideOfac.mockImplementation(async () => {
+      const left = reviewData.items[0]?.hits.slice(1) ?? [];
+      reviewData = review(left.length
+        ? [{ ...item("customer_ofac_review", "block"), count: 1, hits: left }] : []);
+      return { row: {} };
+    });
+    renderRoute(<CashCheck />);
+    await fillCheck();
+    await pickRegular();
+    await new Promise((r) => setTimeout(r, 350));
+    expect(cashButton()).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const dialog = await screen.findByRole("dialog", { name: "OFAC check: Ana Ruiz" });
+    for (const text of [hit.name, "LA PRUEBA, Ana", hit.remarks, "SDNTK", "Names left to compare: 2."]) {
+      expect(within(dialog).getByText(text, { exact: false })).toBeInTheDocument();
+    }
+    const notSame = within(dialog).getByRole("button", { name: "Not the same" });
+    expect(notSame).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText(/^What you compared/), " Younger ");
+    await userEvent.click(notSame);
+    await waitFor(() => expect(api.decideOfac).toHaveBeenCalledWith({
+      party: "customer", party_id: 7, entry_uid: 101, decision: "not_same", note: "Younger",
+    }));
+    expect(await within(dialog).findByText(second.name)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/^What you compared/), "Younger");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Not the same" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(cashButton()).toBeEnabled());
+  });
+
+  it("clears a name by itself once the customer's date of birth is on file", async () => {
+    signIn(CASHIER);
+    liveReview();
+    reviewData = review([{ ...item("customer_ofac_review", "block"), count: 1, hits: [hit] }]);
+    api.saveCustomerDob.mockImplementation(async () => { reviewData = review(); return {}; });
+    renderRoute(<CashCheck />);
+    await fillCheck();
+    await pickRegular();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Compare" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/^Add the date of birth/), { target: { value: "1985-04-12" } });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(api.saveCustomerDob).toHaveBeenCalledWith(customer, "1985-04-12");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(cashButton()).toBeEnabled());
+  });
+
+  it("says what to do when a manager answers it is the same one", async () => {
+    liveReview();
+    reviewData = review([{ ...item("company_ofac_review", "block"), count: 1, hits: [hit] }]);
+    api.decideOfac.mockImplementation(async () => {
+      reviewData = review([{ ...item("company_ofac_match", "block"), hits: [hit] }]);
+      return { row: {} };
+    });
+    renderRoute(<CashCheck />);
+    await fillCheck();
+    await pickRegular();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Compare" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const dialog = await screen.findByRole("dialog", { name: "OFAC check: Acme Payroll" });
+    await userEvent.type(within(dialog).getByLabelText(/^What you compared/), "Same address");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Same one" }));
+    expect(api.decideOfac).toHaveBeenCalledWith(expect.objectContaining({
+      party: "company", party_id: 3, decision: "same",
+    }));
+    const stop = await screen.findByText(/Do not cash this check/);
+    expect(within(stop.closest('[role="dialog"]') as HTMLElement)
+      .getByRole("link", { name: "How to reach OFAC" }))
+      .toHaveAttribute("href", "https://ofac.treasury.gov/ofac-compliance-hotline");
+    expect(screen.queryByRole("button", { name: "Same one" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(cashButton()).toBeDisabled();
+  });
+
+  it("keeps the OFAC popup open with the server's refusal", async () => {
+    reviewData = review([{ ...item("customer_ofac_review", "block"), count: 1, hits: [hit] }]);
+    api.decideOfac.mockRejectedValue(new ApiError(404, "This name is not on the list any more.", {}));
+    renderRoute(<CashCheck />);
+    await fillCheck();
+    await pickRegular();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Compare" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    await userEvent.type(await screen.findByLabelText(/^What you compared/), "Younger");
+    await userEvent.click(screen.getByRole("button", { name: "Not the same" }));
+    expect(await screen.findByText("This name is not on the list any more.")).toBeInTheDocument();
+  });
+
+  it("lets a cashier look at the OFAC entry but not answer, in Spanish too", async () => {
+    signIn(CASHIER);
+    reviewData = review([{ ...item("customer_ofac_review", "block"), count: 1, hits: [hit] }]);
+    const { unmount } = renderRoute(<CashCheck />);
+    await fillCheck();
+    await pickRegular();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Compare" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(hit.name)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Only a manager can answer/)).toBeInTheDocument();
+    for (const name of ["Same one", "Not the same"]) {
+      expect(within(dialog).queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    unmount();
+    setLanguage("es");
+    for (const code of ["customer_ofac_review", "customer_ofac_match"]) {
+      const view = renderRoute(
+        <OfacCheckDialog
+          item={{ ...item(code, "block"), hits: [hit, hit] }} customerId={7} companyId={3}
+          canDecide={code.endsWith("match")} canEdit onClose={() => {}} onSame={() => {}}
+        />,
+      );
+      expect(englishLeftovers(document.body, ["checkCashing."])).toEqual([]);
+      view.unmount();
+    }
+  });
+
+  it("says when the OFAC list is missing or old, to be ticked", async () => {
+    reviewData = review([
+      item("ofac_unchecked", "warn"), { ...item("ofac_old_list", "warn"), day: "2026-12-20" },
+    ]);
+    renderRoute(<CashCheck />);
+    await fillCheck();
+    await pickRegular();
+    expect(screen.getByText(/names were not checked/)).toBeInTheDocument();
+    expect(screen.getByText(/last updated on Dec 20, 2026/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Compare" })).not.toBeInTheDocument();
+    for (const box of screen.getAllByRole("checkbox", { name: "I checked this" })) {
+      await userEvent.click(box);
+    }
+    await waitFor(() => expect(cashButton()).toBeEnabled());
   });
 
   it("needs a manager for an approval", async () => {

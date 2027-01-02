@@ -40,6 +40,7 @@ interface Form {
   // The business as FinCEN knows it (CTR, PR 6a).
   ctr: CtrFiler;
   gto_enabled: boolean;
+  ofac_enabled: boolean;
 }
 
 const CTR_FIELDS = [
@@ -60,6 +61,7 @@ function fromSettings(s: CheckSettings): Form {
     limit: s.daily_limit ?? 0,
     ctr: Object.fromEntries(CTR_FIELDS.map((f) => [f, s[f]])) as CtrFiler,
     gto_enabled: s.gto_enabled,
+    ofac_enabled: s.ofac_enabled,
   };
 }
 
@@ -101,6 +103,7 @@ export default function CheckCashingSettings() {
         daily_limit: form.limit_on ? form.limit : null,
         ...Object.fromEntries(CTR_FIELDS.map((f) => [f, form.ctr[f].trim()])) as CtrFiler,
         gto_enabled: form.gto_enabled,
+        ofac_enabled: form.ofac_enabled,
       });
       const next = fromSettings(saved);
       setForm(next);
@@ -224,6 +227,16 @@ export default function CheckCashingSettings() {
                 />
               </div>
             )}
+          </Card>
+
+          <Card>
+            <SectionTitle tip={t("checkCashing.ofacSettingsTip")}>{t("checkCashing.ofacSettings")}</SectionTitle>
+            <Switch
+              checked={form.ofac_enabled}
+              onChange={(on) => setForm({ ...form, ofac_enabled: on })}
+            >
+              {t("checkCashing.ofacOn")}
+            </Switch>
           </Card>
 
           <Card>

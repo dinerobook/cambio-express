@@ -63,7 +63,7 @@ const SAME_IN_BOTH: MessageKey[] = [
   "saUsers.col2fa", "checkCashing.statusNormal", "checkCashing.idMatricula",
   // FinCEN's own abbreviations, the same on the Spanish screen.
   "checkCashing.ctrKindCtr", "checkCashing.ctrKindGto", "checkCashing.ctrTitleShort",
-  "checkCashing.bsaId", "checkCashing.ein", "checkCashing.tinSsn", "checkCashing.tinItin",
+  "checkCashing.bsaId", "checkCashing.ofacTab", "checkCashing.ein", "checkCashing.tinSsn", "checkCashing.tinItin",
   // One-letter chips: C, V and E start the same word in both.
   "perm.actCreateShort", "perm.actReadShort", "perm.actUpdateShort",
   // Passport's own folder names.

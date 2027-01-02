@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
   correctCtrFiling: vi.fn(),
   saveCtrDetails: vi.fn(),
   revealTin: vi.fn(),
+  useOfac: vi.fn(),
 }));
 
 vi.mock("../api/checkCashing", async (importOriginal) => ({
@@ -343,5 +344,56 @@ describe("a customer's CTR details", () => {
     await userEvent.click(screen.getByRole("button", { name: "Editar" }));
     await screen.findByRole("dialog", { name: /CTR/ });
     expect(englishLeftovers(document.body, ["checkCashing."])).toEqual([]);
+  });
+});
+
+describe("the OFAC tab", () => {
+  const status = {
+    enabled: true, ready: true, stale: false, entry_count: 18_000,
+    checked_at: "2026-11-12T15:00:00Z",
+  };
+  const answer = {
+    id: 2, party: "customer" as const, party_id: 7, party_name: "Persona Prueba",
+    party_dob: "1990-04-01", entry_uid: 101, entry_name: "PRUEBA FICTICIA, Persona",
+    decision: "not_same" as const, counts: true, note: "Otra edad", decided_by: "Gerente Prueba",
+    decided_at: "2026-11-12T16:00:00Z", store_name: "Main St",
+  };
+  const show = (over = {}, rows = [answer]) => {
+    api.useOfac.mockReturnValue(ok({
+      status: { ...status, ...over }, rows, total: rows.length, page: 1, total_pages: 1,
+    }));
+    return renderRoute(<CheckCompliance />, { at: "/?view=ofac" });
+  };
+
+  it("keeps the managers' answers and says how fresh the list is", async () => {
+    show();
+    expect(screen.getByText("PRUEBA FICTICIA, Persona")).toBeInTheDocument();
+    expect(screen.getByText("Not the same")).toBeInTheDocument();
+    expect(screen.getByText("Otra edad")).toBeInTheDocument();
+    expect(screen.getByText(/18,000 names on the OFAC list/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "To file" }));
+    expect(screen.queryByText("PRUEBA FICTICIA, Persona")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "OFAC" }));
+    expect(screen.getByText("PRUEBA FICTICIA, Persona")).toBeInTheDocument();
+  });
+
+  it("says when it is off, waiting for the list, or old", () => {
+    const off = show({ enabled: false }, []);
+    expect(screen.getByRole("link", { name: "Turn it on in Settings" })).toBeInTheDocument();
+    off.unmount();
+    const waiting = show({ ready: false, checked_at: "", entry_count: 0 }, []);
+    expect(screen.getByText(/has not arrived yet/)).toBeInTheDocument();
+    waiting.unmount();
+    show({ stale: true });
+    expect(screen.getByText(/may be out of date/)).toBeInTheDocument();
+  });
+
+  it("is in Spanish", () => {
+    setLanguage("es");
+    for (const over of [{}, { enabled: false }, { ready: false }, { stale: true }]) {
+      const view = show(over);
+      expect(englishLeftovers(document.body, ["checkCashing."])).toEqual([]);
+      view.unmount();
+    }
   });
 });

@@ -5336,6 +5336,11 @@
             "title": "Id",
             "type": "integer"
           },
+          "ofac_list_at": {
+            "default": "",
+            "title": "Ofac List At",
+            "type": "string"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -7725,6 +7730,14 @@
             "title": "Fields",
             "type": "array"
           },
+          "hits": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OfacHitOut"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
           "level": {
             "enum": [
               "info",
@@ -7889,6 +7902,17 @@
             "title": "Msb Registration",
             "type": "string"
           },
+          "ofac_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ofac Enabled"
+          },
           "state": {
             "default": "",
             "pattern": "^([A-Z]{2})?$",
@@ -7999,6 +8023,10 @@
             "title": "Msb Registration",
             "type": "string"
           },
+          "ofac_enabled": {
+            "title": "Ofac Enabled",
+            "type": "boolean"
+          },
           "state": {
             "title": "State",
             "type": "string"
@@ -8028,7 +8056,8 @@
           "contact_name",
           "contact_phone",
           "msb_registration",
-          "gto_enabled"
+          "gto_enabled",
+          "ofac_enabled"
         ],
         "title": "CheckSettingsResponse",
         "type": "object"
@@ -21436,6 +21465,278 @@
           }
         },
         "title": "NotificationsUpdateRequest",
+        "type": "object"
+      },
+      "OfacDecisionBody": {
+        "additionalProperties": false,
+        "description": "A manager compared a customer or a company with one entry.",
+        "properties": {
+          "decision": {
+            "enum": [
+              "not_same",
+              "same"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "entry_uid": {
+            "minimum": 1.0,
+            "title": "Entry Uid",
+            "type": "integer"
+          },
+          "note": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "party": {
+            "enum": [
+              "customer",
+              "company"
+            ],
+            "title": "Party",
+            "type": "string"
+          },
+          "party_id": {
+            "minimum": 1.0,
+            "title": "Party Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "party",
+          "party_id",
+          "entry_uid",
+          "decision",
+          "note"
+        ],
+        "title": "OfacDecisionBody",
+        "type": "object"
+      },
+      "OfacDecisionListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OfacDecisionRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OfacListStatus"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "rows",
+          "total",
+          "page",
+          "total_pages"
+        ],
+        "title": "OfacDecisionListResponse",
+        "type": "object"
+      },
+      "OfacDecisionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "row": {
+            "$ref": "#/components/schemas/OfacDecisionRow"
+          }
+        },
+        "required": [
+          "row"
+        ],
+        "title": "OfacDecisionResponse",
+        "type": "object"
+      },
+      "OfacDecisionRow": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "title": "Counts",
+            "type": "boolean"
+          },
+          "decided_at": {
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decided_by": {
+            "title": "Decided By",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "not_same",
+              "same"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "entry_name": {
+            "title": "Entry Name",
+            "type": "string"
+          },
+          "entry_uid": {
+            "title": "Entry Uid",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "party": {
+            "enum": [
+              "customer",
+              "company"
+            ],
+            "title": "Party",
+            "type": "string"
+          },
+          "party_dob": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party Dob"
+          },
+          "party_id": {
+            "title": "Party Id",
+            "type": "integer"
+          },
+          "party_name": {
+            "title": "Party Name",
+            "type": "string"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "party",
+          "party_id",
+          "party_name",
+          "party_dob",
+          "entry_uid",
+          "entry_name",
+          "decision",
+          "counts",
+          "note",
+          "decided_by",
+          "decided_at",
+          "store_name"
+        ],
+        "title": "OfacDecisionRow",
+        "type": "object"
+      },
+      "OfacHitOut": {
+        "additionalProperties": false,
+        "description": "An entry of the OFAC list a name brings up, as published.",
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "individual",
+              "entity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "programs": {
+            "title": "Programs",
+            "type": "string"
+          },
+          "remarks": {
+            "title": "Remarks",
+            "type": "string"
+          },
+          "same_name": {
+            "title": "Same Name",
+            "type": "boolean"
+          },
+          "uid": {
+            "title": "Uid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uid",
+          "kind",
+          "name",
+          "aliases",
+          "programs",
+          "remarks",
+          "same_name"
+        ],
+        "title": "OfacHitOut",
+        "type": "object"
+      },
+      "OfacListStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "entry_count": {
+            "title": "Entry Count",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "ready",
+          "stale",
+          "entry_count",
+          "checked_at"
+        ],
+        "title": "OfacListStatus",
         "type": "object"
       },
       "OkResponse": {
@@ -51892,7 +52193,7 @@
     },
     "/check-cashing/checks/review": {
       "post": {
-        "description": "POST only because the body is a form; nothing is saved.",
+        "description": "POST only because the body is a form; nothing of the store's is\nsaved. Keeps the OFAC list fresh for a store that checks it.",
         "operationId": "review_check_route_check_cashing_checks_review_post",
         "parameters": [
           {
@@ -54613,6 +54914,184 @@
           }
         },
         "summary": "Switch Off Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
+    "/check-cashing/ofac": {
+      "get": {
+        "operationId": "list_ofac_route_check_cashing_ofac_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-based page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 200)",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfacDecisionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Ofac Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
+    "/check-cashing/ofac/decisions": {
+      "post": {
+        "operationId": "decide_ofac_route_check_cashing_ofac_decisions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfacDecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfacDecisionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Ofac Route",
         "tags": [
           "check-cashing"
         ]

@@ -157,6 +157,7 @@ function CheckFacts({ row }: { row: CashedCheckRow }) {
       row.created_at ? formatDateTime(row.created_at) : formatDate(row.store_day),
       row.store_name, row.cashier_name,
     ].filter(Boolean).join(" · ")],
+    [t("checkCashing.ofacListOf"), row.ofac_list_at && formatDateTime(row.ofac_list_at)],
   );
   return (
     <div className={styles.reviewStack}>
