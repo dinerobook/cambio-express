@@ -85,6 +85,7 @@ def get_profile_payload(user: User) -> dict[str, Any]:
         "language":         normalize_language(
             str(user.language) if user.language else None,
         ),
+        "whats_new_seen":   user.whats_new_seen or 0,
         "created_at":       user.created_at.isoformat() if user.created_at else "",
         "last_login_at":    user.last_login_at.isoformat() if user.last_login_at else "",
         "timezone_choices": TIMEZONE_CHOICES,
@@ -99,6 +100,7 @@ def update_profile(
     timezone:         Optional[str] = None,
     theme_preference: Optional[str] = None,
     language:         Optional[str] = None,
+    whats_new_seen:   Optional[int] = None,
 ) -> None:
     """Validate + apply changes to `user`. Raises
     ProfileValidationError on bad input. Caller commits.
@@ -161,4 +163,9 @@ def update_profile(
         setattr(user, "theme_preference", theme_preference)
     if language is not None:
         setattr(user, "language", language)
+    if whats_new_seen is not None:
+        # Only forward: a tab left open on an older list never makes
+        # what was read look new again.
+        setattr(user, "whats_new_seen",
+                max(whats_new_seen, int(user.whats_new_seen or 0)))
     db.flush()

@@ -2276,3 +2276,31 @@ is on for every store (owner, 2026-11-04; permanent, no switch, since
 - Tests: `NotificationBell.test.tsx` (size at 0 / 3 / 12, labels,
   links, access, dismiss, Undo, refused dismiss, Sign in as) and
   `lib/bellItems.test.ts` (every row's words and link).
+
+## 12. What's new — one list of what changed
+
+The list of what changed in the app (owner, 2027-01-02), opened from the
+person's menu (the avatar in the top bar). It is news, never work: what
+needs doing is the bell's (§11), and a message from the platform is an
+announcement.
+
+- **It never opens by itself** and is never a banner. A small neon dot
+  sits on the avatar (drawn on top, the bar never moves), and the menu
+  row says "New", until the person opens the list. The avatar's label
+  says it in words.
+- **The entries are code**, `WHATS_NEW` in `lib/whatsNew.ts`, newest
+  first, so a feature and its news go live together. Every PR that
+  changes something a store notices adds one: a title, one or two
+  sentences in the words of the screen, English AND Spanish (§10), its
+  day and its page. Fixes nobody saw and platform-only work get none.
+  Keep the newest 20.
+- **No access, no news** (§8): an entry names its module, its page or a
+  permission box, and only people who may use it read it. The Check Desk
+  app shows check cashing's only. A platform login with no store reads
+  them all, without links.
+- **Read is per person**, on their login (`whats_new_seen`, the number of
+  the newest entry), so it follows them to another computer; it only
+  goes up. Nothing from before the login was made is new. "Sign in as"
+  shows no dot and marks nothing.
+- Tests: `lib/whatsNew.test.ts`, `components/UserMenu.test.tsx`,
+  `tests/Modules/Auth/test_whats_new_seen.py`.

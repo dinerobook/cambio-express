@@ -8,6 +8,7 @@
  */
 
 .avatarBtn {
+  position: relative;
   box-sizing: border-box;
   width: 2.25rem;
   height: 2.25rem;
@@ -33,6 +34,24 @@
 
 .avatarBtn:active {
   transform: scale(0.96);
+}
+
+/* Something in What's new is not read yet. Drawn on top of the
+ * button, so the bar never moves. */
+.newsDot {
+  position: absolute;
+  top: -0.1rem;
+  right: -0.1rem;
+  box-sizing: border-box;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--db-accent);
+  border: 2px solid var(--db-bg);
+}
+
+.itemEnd {
+  margin-left: auto;
 }
 
 .avatar {

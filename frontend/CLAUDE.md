@@ -334,6 +334,12 @@ report page hands `ReportDrilldown` keys, not words (`title`,
 the helpers during render, never in a
 module-level constant. Full rules and the glossary: UI-STANDARDS §10.
 
+## What's new — an entry with every release
+A PR that changes something a store notices adds one entry at the top of
+`WHATS_NEW` (`src/lib/whatsNew.ts`, steps at the top of the file) with its
+English and Spanish words: what the person can do now and where, never a
+fix nobody saw. Rules: UI-STANDARDS §12.
+
 ## OpenAPI → TypeScript types
 The SPA reads request / response shapes from `src/api/openapi.d.ts`,
 generated from the FastAPI app's OpenAPI spec. **Never edit it by

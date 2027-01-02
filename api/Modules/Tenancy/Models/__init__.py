@@ -327,6 +327,9 @@ class User(Base):
     # from the standard Dashboard ("bank,-profit"). NULL = standard.
     # Read through ``Dashboard.Services.cards``.
     dashboard_cards = Column(String(400), nullable=True)
+    # The number of the newest "What's new" entry this person has read
+    # (frontend/src/lib/whatsNew.ts). NULL = never opened the list.
+    whats_new_seen = Column(Integer, nullable=True)
     # Named access role (R-3). NULL = no role: the user runs on
     # their own overlay (or pure role defaults). Set means the
     # StoreRole owns this user's overlay and rewrites it whenever

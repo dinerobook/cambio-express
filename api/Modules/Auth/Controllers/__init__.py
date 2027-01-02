@@ -1155,6 +1155,10 @@ def update_profile_route(
             timezone=body.timezone,
             theme_preference=body.theme_preference,
             language=body.language,
+            # Somebody signed in AS this person read it, not the person.
+            whats_new_seen=(
+                None if claims.get("impersonated_by") else body.whats_new_seen
+            ),
         )
     except ProfileValidationError as exc:
         raise HTTPException(
@@ -1253,6 +1257,7 @@ def export_my_data_route(
         "theme_preference": getattr(user, "theme_preference", "") or "",
         "language": getattr(user, "language", "") or "",
         "dashboard_cards": getattr(user, "dashboard_cards", "") or "",
+        "whats_new_seen": user.whats_new_seen or 0,
         "is_active": bool(user.is_active),
         "created_at": _iso(getattr(user, "created_at", None)),
         "last_login_at": _iso(getattr(user, "last_login_at", None)),

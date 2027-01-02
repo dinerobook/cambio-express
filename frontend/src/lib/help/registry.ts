@@ -363,6 +363,14 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     deepLink: { label: "Open subscription", to: "/settings/billing" },
   },
   {
+    title: "See what changed in DineroBook",
+    keywords: "what's new news release update updates changes version feature novedades",
+    body:
+      "<p>Click the circle with your letter at the top right → "
+      + "<strong>What's new</strong>. A green dot on the circle means "
+      + "there is something you have not read yet.</p>",
+  },
+  {
     title: "What happens when my trial ends?",
     keywords: "trial expire end grace period data retention plan",
     body:

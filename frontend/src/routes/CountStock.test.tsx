@@ -63,8 +63,13 @@ const FORM = {
   [`POST ${API}/items`]: { status: 201, body: { item: { ...ITEM, id: 20, name: "Fanta" } } },
 };
 const SCAN = "Scan an item, or type its UPC or name";
-const scan = (code: string) =>
-  userEvent.type(screen.getByLabelText(/^(Scan an item|Escanee un artículo)/), `${code}{Enter}`);
+const scan = async (code: string) => {
+  const box = screen.getByLabelText<HTMLInputElement>(/^(Scan an item|Escanee un artículo)/);
+  // useScanner empties the box past user-event, which on a slow computer
+  // still holds the last code and would type this one behind it.
+  if (box.value === "") await userEvent.clear(box);
+  await userEvent.type(box, `${code}{Enter}`);
+};
 const counted = (calls: ReturnType<typeof open>) =>
   callsTo(calls, `POST ${API}/items/9/count`).map((c) => c.body);
 
