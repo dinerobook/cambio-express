@@ -38,6 +38,7 @@ export const COVERED_FILES = [
   "components/AppShell.tsx",
   "components/SlimSidebar.tsx",
   "components/UserMenu.tsx",
+  "components/WhatsNewModal.tsx",
   "components/ThemeToggle.tsx",
   "components/NotificationBell.tsx",
   "components/UnsavedChangesHost.tsx",

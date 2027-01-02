@@ -39,6 +39,8 @@ class ProfileResponse(BaseModel):
     theme_preference:  ThemePreference
     # None = never chosen: the SPA keeps the device's language.
     language:          Optional[LanguagePreference] = None
+    # Newest "What's new" entry read; 0 = never opened the list.
+    whats_new_seen:    int
     created_at:        str
     last_login_at:     str
     timezone_choices:  list[str]
@@ -57,3 +59,4 @@ class ProfileUpdateRequest(BaseModel):
     timezone:         Optional[str] = Field(default=None, max_length=64)
     theme_preference: Optional[ThemePreference] = None
     language:         Optional[LanguagePreference] = None
+    whats_new_seen:   Optional[int] = Field(default=None, ge=0, le=100_000)

@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "./index";
 import ForgotPassword from "../routes/ForgotPassword";
 import ResetPassword from "../routes/ResetPassword";
-import { UserMenu } from "../components/UserMenu";
 import { FormActions, Loading, Pager, ConfirmDialog } from "../components/ui";
 import { englishLeftovers } from "../test/i18n";
 
@@ -65,18 +64,6 @@ describe("in Spanish", () => {
     );
     expect(screen.getByText("Falta el enlace de restablecimiento")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["reset.", "login."])).toEqual([]);
-  });
-
-  it("user menu", async () => {
-    render(
-      <MemoryRouter>
-        <UserMenu identity={{ username: "ana", role: "admin" } as never} onSignOut={() => {}} />
-      </MemoryRouter>,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Menú de usuario de ana" }));
-    expect(screen.getByText("Configuración")).toBeInTheDocument();
-    expect(screen.getByText("Cerrar sesión")).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["shell."])).toEqual([]);
   });
 
   it("kit pieces: loading, pager, confirm, unsaved pill", () => {

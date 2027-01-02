@@ -168,6 +168,8 @@ export interface ProfileUpdateBody {
   theme_preference?: ThemePreference;
   /** "en" | "es" — the person's app language (UI-STANDARDS §10). */
   language?:         ProfileResponse["language"];
+  /** The newest "What's new" entry read (lib/whatsNew.ts). */
+  whats_new_seen?:   number;
 }
 
 export function useProfile() {

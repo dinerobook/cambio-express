@@ -24061,6 +24061,10 @@
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "whats_new_seen": {
+            "title": "Whats New Seen",
+            "type": "integer"
           }
         },
         "required": [
@@ -24072,6 +24076,7 @@
           "phone",
           "timezone",
           "theme_preference",
+          "whats_new_seen",
           "created_at",
           "last_login_at",
           "timezone_choices"
@@ -24160,6 +24165,19 @@
               }
             ],
             "title": "Timezone"
+          },
+          "whats_new_seen": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whats New Seen"
           }
         },
         "title": "ProfileUpdateRequest",

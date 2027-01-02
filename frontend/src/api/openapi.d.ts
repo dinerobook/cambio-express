@@ -18985,6 +18985,8 @@ export interface components {
             user_id: number;
             /** Username */
             username: string;
+            /** Whats New Seen */
+            whats_new_seen: number;
         };
         /**
          * ProfileUpdateRequest
@@ -19005,6 +19007,8 @@ export interface components {
             theme_preference?: ("dark" | "light") | null;
             /** Timezone */
             timezone?: string | null;
+            /** Whats New Seen */
+            whats_new_seen?: number | null;
         };
         /** ProfitMonth */
         ProfitMonth: {

@@ -85,8 +85,9 @@ To rerun one red API share: `pytest --ignore=tests/smoke --shard=2/6`.
 - Develop on the branch the session names; never push to `main`.
   Sync from `main` first. One squashed PR per theme; ask the owner
   before merging ("merge when green" / "Yes" is the approval).
-- Commit messages explain *why*; PR descriptions carry a test plan.
-  Auth changes get an explicit review header in the PR description.
+- Commit messages explain *why*; PR descriptions carry a test plan;
+  auth changes get a review header there. A change a store notices
+  adds its What's new entry (`frontend/src/lib/whatsNew.ts`).
 - Never bypass hooks (`--no-verify`, `--no-gpg-sign`) unless asked.
 - DB changes are additive and backwards compatible; new behaviour is
   opt-in. Say so in the PR when something can't meet that.
