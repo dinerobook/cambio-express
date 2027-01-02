@@ -135,6 +135,10 @@ def _register_routers(app: FastAPI) -> None:
         router as check_cashing_ctr_router,
     )
     app.include_router(check_cashing_ctr_router)
+    from api.Modules.CheckCashing.Controllers.ofac import (
+        router as check_cashing_ofac_router,
+    )
+    app.include_router(check_cashing_ofac_router)
     from api.Modules.CheckCashing.Controllers.reports import (
         router as check_cashing_reports_router,
     )

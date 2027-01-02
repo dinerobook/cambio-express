@@ -69,7 +69,7 @@ const ok = <T,>(data: T) => ({
 
 const NO_CTR = {
   legal_name: "", ein: "", street: "", city: "", state: "", zip_code: "",
-  contact_name: "", contact_phone: "", msb_registration: "", gto_enabled: false,
+  contact_name: "", contact_phone: "", msb_registration: "", gto_enabled: false, ofac_enabled: false,
 };
 
 const settings: CheckSettings = {
@@ -574,6 +574,18 @@ describe("settings", () => {
       legal_name: "Cambios Prueba LLC", ein: "123456789", street: "1 Test Ave",
       city: "Laredo", state: "TX", zip_code: "78040", gto_enabled: true,
     })));
+  });
+
+  it("turns the OFAC name check on", async () => {
+    api.saveCheckSettings.mockResolvedValue({ ...settings, ofac_enabled: true });
+    renderRoute(<CheckCashingSettings />);
+    const check = screen.getByRole("switch", { name: "Check names at Cash a check" });
+    expect(check).not.toBeChecked();
+    await userEvent.click(check);
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.saveCheckSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ ofac_enabled: true }),
+    ));
   });
 
   it("a tap on the border order's (i) explains it and never flips the switch", () => {

@@ -3569,7 +3569,8 @@ export interface paths {
         put?: never;
         /**
          * Review Check Route
-         * @description POST only because the body is a form; nothing is saved.
+         * @description POST only because the body is a form; nothing of the store's is
+         *     saved. Keeps the OFAC list fresh for a store that checks it.
          */
         post: operations["review_check_route_check_cashing_checks_review_post"];
         delete?: never;
@@ -3999,6 +4000,40 @@ export interface paths {
         put?: never;
         /** Switch Off Route */
         post: operations["switch_off_route_check_cashing_device_switch_off_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/check-cashing/ofac": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ofac Route */
+        get: operations["list_ofac_route_check_cashing_ofac_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/check-cashing/ofac/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Ofac Route */
+        post: operations["decide_ofac_route_check_cashing_ofac_decisions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11639,6 +11674,11 @@ export interface components {
             front_picture_id?: number | null;
             /** Id */
             id: number;
+            /**
+             * Ofac List At
+             * @default
+             */
+            ofac_list_at: string;
             /** Reason */
             reason: string;
             /**
@@ -12598,6 +12638,11 @@ export interface components {
              */
             fields: string[];
             /**
+             * Hits
+             * @default []
+             */
+            hits: components["schemas"]["OfacHitOut"][];
+            /**
              * Level
              * @enum {string}
              */
@@ -12669,6 +12714,8 @@ export interface components {
              * @default
              */
             msb_registration: string;
+            /** Ofac Enabled */
+            ofac_enabled?: boolean | null;
             /**
              * State
              * @default
@@ -12719,6 +12766,8 @@ export interface components {
             legal_name: string;
             /** Msb Registration */
             msb_registration: string;
+            /** Ofac Enabled */
+            ofac_enabled: boolean;
             /** State */
             state: string;
             /** Street */
@@ -17940,6 +17989,115 @@ export interface components {
             notify_trial_reminders?: boolean | null;
             /** Notify Trial Reminders Push */
             notify_trial_reminders_push?: boolean | null;
+        };
+        /**
+         * OfacDecisionBody
+         * @description A manager compared a customer or a company with one entry.
+         */
+        OfacDecisionBody: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "not_same" | "same";
+            /** Entry Uid */
+            entry_uid: number;
+            /** Note */
+            note: string;
+            /**
+             * Party
+             * @enum {string}
+             */
+            party: "customer" | "company";
+            /** Party Id */
+            party_id: number;
+        };
+        /** OfacDecisionListResponse */
+        OfacDecisionListResponse: {
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["OfacDecisionRow"][];
+            status: components["schemas"]["OfacListStatus"];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** OfacDecisionResponse */
+        OfacDecisionResponse: {
+            row: components["schemas"]["OfacDecisionRow"];
+        };
+        /** OfacDecisionRow */
+        OfacDecisionRow: {
+            /** Counts */
+            counts: boolean;
+            /** Decided At */
+            decided_at: string;
+            /** Decided By */
+            decided_by: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "not_same" | "same";
+            /** Entry Name */
+            entry_name: string;
+            /** Entry Uid */
+            entry_uid: number;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string;
+            /**
+             * Party
+             * @enum {string}
+             */
+            party: "customer" | "company";
+            /** Party Dob */
+            party_dob: string | null;
+            /** Party Id */
+            party_id: number;
+            /** Party Name */
+            party_name: string;
+            /** Store Name */
+            store_name: string;
+        };
+        /**
+         * OfacHitOut
+         * @description An entry of the OFAC list a name brings up, as published.
+         */
+        OfacHitOut: {
+            /** Aliases */
+            aliases: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "individual" | "entity";
+            /** Name */
+            name: string;
+            /** Programs */
+            programs: string;
+            /** Remarks */
+            remarks: string;
+            /** Same Name */
+            same_name: boolean;
+            /** Uid */
+            uid: number;
+        };
+        /** OfacListStatus */
+        OfacListStatus: {
+            /** Checked At */
+            checked_at: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Entry Count */
+            entry_count: number;
+            /** Ready */
+            ready: boolean;
+            /** Stale */
+            stale: boolean;
         };
         /** OkResponse */
         OkResponse: {
@@ -32765,6 +32923,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckDeviceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ofac_route_check_cashing_ofac_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                /** @description 1-based page number */
+                page?: number;
+                /** @description Rows per page (1 to 200) */
+                per_page?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfacDecisionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_ofac_route_check_cashing_ofac_decisions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfacDecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfacDecisionResponse"];
                 };
             };
             /** @description Validation Error */

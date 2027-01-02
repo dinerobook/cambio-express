@@ -23,6 +23,7 @@ SPA files that count as CheckCashing files:
 `frontend/src/routes/CheckChecks.tsx`, `frontend/src/routes/CashedChecksReport.tsx`,
 `frontend/src/components/CheckTotals.tsx`,
 `frontend/src/routes/CheckCompliance.tsx`, `frontend/src/components/CtrDetails.tsx`,
+`frontend/src/components/OfacCheck.tsx`,
 `frontend/src/lib/micr.ts`, and the Windows app `desktop/windows/`,
 `frontend/src/lib/useDeskScreen.ts`.
 

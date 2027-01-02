@@ -53,7 +53,7 @@ STORE_OWNED_MODELS: list[str] = [
     "DailyLineItem", "MoneyTransferSummary", "MoneyServiceSummary",
     # Returned checks FK their batch — checks first.
     "ReturnCheck", "ReturnCheckBatch",
-    "CheckPicture", "BadCheckPayment", "BadCheck", "CtrReport", "CashedCheck", "CheckDevice", "CheckCustomerId", "CheckCustomer", "CheckCompany", "CheckCashingSettings",
+    "CheckPicture", "BadCheckPayment", "BadCheck", "CtrReport", "OfacDecision", "CashedCheck", "CheckDevice", "CheckCustomerId", "CheckCustomer", "CheckCompany", "CheckCashingSettings",
     "MonthlyFinancial", "MonthlyLineLabel", "MonthlyPLCategory",
     "MonthlyOwnFigure", "MonthClose", "ProfitOwner", "BankRule", "BankTransaction",
     "StripeBankAccount", "StoreOwnerLink",
@@ -165,7 +165,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
     from api.Modules.CheckCashing.Models import (
         BadCheck, BadCheckPayment, CashedCheck, CheckCashingSettings,
         CheckCompany, CheckCustomer, CheckCustomerId, CheckDevice,
-        CheckPicture, CtrReport,
+        CheckPicture, CtrReport, OfacDecision,
     )
     from api.Modules.Tenancy.Models import (
         StoreEmployee, StoreInvite, StoreMember, StoreOwnerLink, StoreRole,
@@ -243,6 +243,9 @@ def _store_owned_models() -> list[tuple[type, str]]:
         # CTRs FK customers; a sibling's report keeps its customer
         # (moved above) and loses the pointer at a deleted login.
         (CtrReport, "store_id"),
+        # A manager's answers about the OFAC list FK the customer or
+        # company; those of a party that moved went with it.
+        (OfacDecision, "store_id"),
         (CashedCheck, "store_id"),
         (CheckDevice, "store_id"),
         (CheckCustomerId, "store_id"),

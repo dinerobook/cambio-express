@@ -35,7 +35,7 @@ const row: CashedCheckRow = {
   customer_id: 7, customer_name: "Persona Prueba", company_id: 3, company_name: "Acme Payroll",
   check_number: "1001", check_date: null, amount: 500, fee: 10, cash: 490, status: "cashed",
   reason: "", void_reason: "", cashier_name: "Maria", warnings: [], approved: false,
-  can_void: false, can_report_bad: false, bad_check: null, can_edit: true, can_delete: true,
+  can_void: false, can_report_bad: false, bad_check: null, can_edit: true, can_delete: true, ofac_list_at: "",
 };
 
 beforeEach(() => {

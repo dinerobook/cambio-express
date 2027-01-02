@@ -23,7 +23,7 @@
 | `check_cashing_checks.read` | Admin, employee | The lists of every check and bad check, and the report |
 | `check_cashing_checks.update` | Admin | Correct a check or a bad check; undo a write-off |
 | `check_cashing_checks.delete` | Admin | Delete a check, a bad check or one of its payments for good |
-| `check_cashing_manage.update` | Admin | Settings; CTRs and the whole SSN; block or trust; an own fee on a customer or company; approve a check that needs a manager; void a check; mark a bad check; write one off |
+| `check_cashing_manage.update` | Admin | Settings; CTRs and the whole SSN; block or trust; an own fee on a customer or company; approve a check that needs a manager; answer a name on the OFAC list; void a check; mark a bad check; write one off |
 
 - **The Admin may correct or delete anything, and a delete is
   permanent; everyone else gets only the boxes the Admin ticks**
@@ -85,9 +85,9 @@ One `msb_cashed_check` row per check brought to the counter, status
 
   | Level | Meaning | Codes |
   |---|---|---|
-  | `block` | cannot be cashed until fixed | `customer_blocked`, `company_blocked`, `no_id`, `id_expired` when `expired_id_mode = "block"`, `ctr_details` (a CTR is due and the customer's CTR details are missing; `fields` names them) |
+  | `block` | cannot be cashed until fixed | `customer_blocked`, `company_blocked`, `no_id`, `id_expired` when `expired_id_mode = "block"`, `ctr_details` (a CTR is due and the customer's CTR details are missing; `fields` names them), `customer_ofac_review` / `company_ofac_review` (a name like one on the OFAC list nobody has answered; `hits` are the entries), `customer_ofac_match` / `company_ofac_match` (a manager said it is the one on the list); see "OFAC" |
   | `approve` | a manager (`check_cashing_manage.update`) ticks it | `duplicate` (same company + check number already cashed in the umbrella), `daily_limit` (today's cashed total + this check over the store's `daily_limit_cents`), `customer_bad_check` / `company_bad_check` (an open bad check of this customer / company in the umbrella; count and amount still owed) |
-  | `warn` | the cashier ticks that they checked it | `cashed_today`, `id_expired` (default mode, every ID expired), `future_dated`, `stale_dated` (over 180 days) |
+  | `warn` | the cashier ticks that they checked it | `cashed_today`, `id_expired` (default mode, every ID expired), `future_dated`, `stale_dated` (over 180 days), `ofac_unchecked` (no list yet), `ofac_old_list` |
   | `info` | shown only | `customer_trusted`, `company_trusted`, `first_check`, `ctr_due` (the day's cash with this check over $10,000), `gto_due` (from $1,000 with the border order on); see "CTR" |
 
   The SPA lists them worst first. "Today" is the store's day
@@ -139,6 +139,8 @@ One `msb_cashed_check` row per check brought to the counter, status
   and company are still corrected. A report not filed yet just follows
   (`ctr.sync`). This has no override: the store would be breaking the
   law, not fixing a mistake.
+- **A customer or company a manager said IS on the OFAC list stays**
+  (409): that record is kept. Other answers go with the party.
 - **Every one is audited with what it was** (old → new, or the facts of
   what was deleted): the audit row is all that is left.
 - The SPA shows Edit and Delete from `can_edit` / `can_delete` on the
@@ -227,6 +229,52 @@ saves the BSA ID back; direct filing later).
   days, overdue after. The one place outside this module that reads
   its tables (read only, owner's plan approval 2026-11-15).
 - **Purge**: CTR reports with the store, before cashed checks.
+
+## OFAC
+
+The Treasury's list of sanctioned people and organizations (SDN). Off
+until the Admin turns it on (`ofac_enabled` on the settings; a page
+that does not send it keeps it). Off changes nothing at all.
+
+- **One copy of the list for every store** (`msb_ofac_list`,
+  `msb_ofac_entry`; about 18,000 names, 7 MB; ships and planes left
+  out), written only by `Services/ofac_list.py`. It refreshes itself:
+  a review, opening the Windows app or switching the check on starts a
+  download behind the answer when the last one is over 6 hours old, one
+  at a time, 15 minutes apart after a failure. Nobody waits for it and
+  no scheduled job is needed.
+- **Whole or not at all**: a file with too few names, or without the
+  other names, is refused and the copy we have stays. No list yet, or
+  one older than 3 days, is a `warn`, never a clean answer.
+- **Names** (`Services/ofac.py`) are compared as words: accents, case,
+  order, one-letter words and particles do not count, and one wrong
+  letter in a word of five or more still fits. A person fits with a
+  family name and a given name when the shorter name is all in the
+  longer one, or when a part of it and the exact date of birth fit. A
+  date of birth over 2 years off (5 for "circa") lets a partly matching
+  name go, never the same full name. A company fits on all its words,
+  or three or more; people on the list count for a personal check on
+  the whole name only. OFAC's "weak" other names (in the remarks, in
+  quotes) are not searched: OFAC itself does not expect it.
+- **A fit blocks for everyone, and only a manager
+  (`check_cashing_manage.update`) answers**, with a note, one entry at a
+  time: `not_same` or `same`. Nothing ever decides by itself that
+  someone is the person on the list, and no tick goes around it. "Not
+  accepted" is still saved.
+- **Answers are only added** (`msb_ofac_decision`), with the name, date
+  of birth and entry as they were; the latest counts. `not_same` is
+  asked again when any of the three changes. `same` holds, whatever the
+  profile says later, until a manager answers again or the entry leaves
+  the list. They belong to the party's home store and are shared across
+  the umbrella.
+- **Each check keeps `ofac_list_at`**, how fresh the list was when its
+  names were compared; empty = not compared. Correcting the check's
+  customer or company empties it.
+- The reports to OFAC themselves (10 business days) are the store's;
+  the popup says so and links OFAC's hotline page. No phone number is
+  written here: it can change.
+- **Purge**: answers go with the store; those of a customer or company
+  that moves to a sibling move with it.
 
 ## Checks and reports
 
@@ -423,7 +471,7 @@ Every change writes an operator-audit row: `create_check_customer`,
 `delete_bad_check_payment`, `undo_bad_check_write_off`,
 `correct_check_ctr`, `delete_check_customer`, `delete_check_company`,
 `update_check_customer_ctr` (summary: type and masked number when a
-new one was typed), `reveal_check_customer_tin`, `file_check_ctr`, `activate_check_device` (summary names the computer it
+new one was typed), `reveal_check_customer_tin`, `file_check_ctr`, `decide_check_ofac`, `activate_check_device` (summary names the computer it
 replaces), `switch_off_check_device`; the platform's
 `allow_check_device_move` is in the superadmin log. ID numbers in summaries are masked. Check pictures show as "N pictures" in the
 `cash_check` / `decline_check` summary.

@@ -21,7 +21,7 @@ check").
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator
@@ -50,6 +50,7 @@ from api.Modules.CheckCashing.Requests import (
     CompanyCustomerRow,
     CompanyCustomersResponse,
     CompanyLookupResponse,
+    OfacHitOut,
     VoidCheckBody,
 )
 from api.Modules.CheckCashing.Services import (
@@ -58,6 +59,7 @@ from api.Modules.CheckCashing.Services import (
     from_hundredths,
     get_company,
     get_customer,
+    get_settings,
     umbrella,
 )
 from api.Modules.CheckCashing.Services.bad_checks import bad_checks_for, balance
@@ -74,6 +76,7 @@ from api.Modules.CheckCashing.Services.cashing import (
     stats,
     void,
 )
+from api.Modules.CheckCashing.Services.ofac_list import refresh_if_due
 from api.Modules.CheckCashing.Services.pictures import (
     attach_check_pictures, current_pictures, picture_ids_by,
 )
@@ -109,6 +112,15 @@ def _review_response(result: Review) -> CheckReviewResponse:
                 count=i.count,
                 amount=None if i.amount_cents is None else _dollars(i.amount_cents),
                 day=i.day, fields=list(i.fields),
+                hits=[
+                    OfacHitOut(
+                        uid=h.entry.uid, kind=h.entry.kind, name=h.entry.name,
+                        aliases=[a for a in h.entry.aliases.split("\n") if a],
+                        programs=h.entry.programs, remarks=h.entry.remarks,
+                        same_name=h.same_name,
+                    )
+                    for h in i.hits
+                ],
             )
             for i in result.items
         ],
@@ -164,6 +176,7 @@ def _rows(
             ),
             can_edit=edits and int(r.store_id) == sid,
             can_delete=deletes and int(r.store_id) == sid,
+            ofac_list_at=iso(r.ofac_list_at) if r.ofac_list_at else "",
         )
         for r in rows
     ]
@@ -202,11 +215,15 @@ def _activity(
 @router.post("/checks/review", response_model=CheckReviewResponse)
 def review_check_route(
     body: CheckReviewBody,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> CheckReviewResponse:
-    """POST only because the body is a form; nothing is saved."""
+    """POST only because the body is a form; nothing of the store's is
+    saved. Keeps the OFAC list fresh for a store that checks it."""
     sid = _scope(db, claims, "read")
+    if get_settings(db, sid)["ofac_enabled"]:
+        refresh_if_due(db, background)
     stores = umbrella(db, sid)
     try:
         customer = (
@@ -267,6 +284,8 @@ def cash_check_route(
             summary += f", checked {row.warnings}"
         if row.approved_by:
             summary += ", manager approved"
+        if row.ofac_list_at:
+            summary += f", OFAC list of {row.ofac_list_at:%Y-%m-%d}"
     if pictures:
         summary += f", {len(pictures)} picture" + ("s" if len(pictures) > 1 else "")
     audit_operator(

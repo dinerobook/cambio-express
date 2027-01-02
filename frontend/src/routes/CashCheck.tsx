@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  cashCheck, createCheckCompany, createCheckCustomer, ctrFieldLabel, EMPTY_ID, idTypeLabel,
+  cashCheck, createCheckCompany, createCheckCustomer, ctrFieldLabel, EMPTY_ID, idTypeLabel, ofacParty,
   REVIEW_LEVEL_TONES,
   sortReviewItems, uploadCheckPicture, useCheckCompany, useCheckCustomer,
   useCheckReview, useCompanyCustomers, useCompanyLookup,
@@ -11,6 +11,7 @@ import {
 import { CheckActivity } from "../components/CheckActivity";
 import { CheckPartyPicker, PickRow } from "../components/CheckPartyPicker";
 import { CtrDetailsDialog } from "../components/CtrDetails";
+import { OfacCheckDialog } from "../components/OfacCheck";
 import { PictureSlot, PictureView } from "../components/CheckPictures";
 import { CheckScanBar, type ReadCheck } from "../components/CheckScanBar";
 import pictureStyles from "../components/CheckPictures.module.css";
@@ -63,6 +64,12 @@ const REVIEW_WORDS: Record<string, MessageKey> = {
   ctr_due: "checkCashing.rvCtrDue",
   gto_due: "checkCashing.rvGtoDue",
   ctr_details: "checkCashing.rvCtrDetails",
+  customer_ofac_review: "checkCashing.rvCustomerOfac",
+  company_ofac_review: "checkCashing.rvCompanyOfac",
+  customer_ofac_match: "checkCashing.rvCustomerOfacMatch",
+  company_ofac_match: "checkCashing.rvCompanyOfacMatch",
+  ofac_unchecked: "checkCashing.rvOfacUnchecked",
+  ofac_old_list: "checkCashing.rvOfacOldList",
   company_blocked: "checkCashing.rvCompanyBlocked",
   company_trusted: "checkCashing.rvCompanyTrusted",
   duplicate: "checkCashing.rvDuplicate",
@@ -123,6 +130,8 @@ export default function CashCheck() {
   const [declining, setDeclining] = useState(false);
   const [declineReason, setDeclineReason] = useState("");
   const [ctrOpen, setCtrOpen] = useState(false);
+  // The review row whose OFAC popup is open.
+  const [ofacCode, setOfacCode] = useState<string | null>(null);
   const canEditCustomer = hasPermission("check_cashing", "update");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -386,6 +395,7 @@ export default function CashCheck() {
                     item={item}
                     canApprove={canApprove}
                     onCtrDetails={canEditCustomer ? () => setCtrOpen(true) : undefined}
+                    onOfac={reviewCurrent ? () => setOfacCode(item.code) : undefined}
                     ticked={ticked.has(item.code)}
                     onTick={(on) => setTicked((s) => {
                       const next = new Set(s);
@@ -474,6 +484,14 @@ export default function CashCheck() {
         onClose={() => setCtrOpen(false)}
       />
 
+      <OfacCheckDialog
+        item={items.find((i) => i.code === ofacCode) ?? null}
+        customerId={customerId} companyId={companyId}
+        canDecide={canApprove} canEdit={canEditCustomer}
+        onClose={() => setOfacCode(null)}
+        onSame={(party) => setOfacCode(`${party}_ofac_match`)}
+      />
+
       <Modal
         open={declining}
         onClose={() => { if (!busy) setDeclining(false); }}
@@ -509,7 +527,7 @@ export default function CashCheck() {
 }
 
 function ReviewRow({
-  item, canApprove, ticked, onTick, onCtrDetails,
+  item, canApprove, ticked, onTick, onCtrDetails, onOfac,
 }: {
   item: CheckReviewItem;
   canApprove: boolean;
@@ -517,6 +535,8 @@ function ReviewRow({
   onTick: (on: boolean) => void;
   /** ``ctr_details``: opens the customer's CTR details popup. */
   onCtrDetails?: () => void;
+  /** ``*_ofac_*``: opens the list entry beside the name. */
+  onOfac?: () => void;
 }) {
   const t = useT();
   const words = item.code === "cashed_today" && item.count === 1
@@ -537,6 +557,11 @@ function ReviewRow({
       {item.code === "ctr_details" && onCtrDetails && (
         <Button type="button" size="sm" onClick={onCtrDetails}>
           {t("checkCashing.ctrDetailsAdd")}
+        </Button>
+      )}
+      {ofacParty(item.code) && (
+        <Button type="button" size="sm" disabled={!onOfac} onClick={onOfac}>
+          {t("checkCashing.ofacCompare")}
         </Button>
       )}
       {item.level === "approve" && (
