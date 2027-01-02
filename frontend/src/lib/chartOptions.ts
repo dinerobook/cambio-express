@@ -12,6 +12,7 @@
 // doesn't mutate other charts.
 
 import type { ChartOptions, ChartType, ScriptableContext, TooltipItem } from "chart.js";
+import { drawSpeed } from "./chartMotion";
 import { fmtMoney } from "./formatters";
 
 // All Line + Bar charts in the SPA share these options. The
@@ -105,13 +106,19 @@ export function fadeFill(name: "positive" | "info") {
   };
 }
 
-/** The kit's speed for what opens, in ms, none for a person who asked
- *  for less motion: CSS cannot reach inside the canvas. */
-function chartSpeed(): number {
-  if (typeof window === "undefined") return 0;
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return 0;
-  const speed = _resolveToken("--ds-dur-slow", "0ms");
-  return (parseFloat(speed) || 0) * (speed.endsWith("ms") ? 1 : 1000);
+/** A chart draws from the left: each point rises from the axis a little
+ *  after the one before it. Pointing at a day answers at once. */
+function drawing() {
+  const speed = drawSpeed();
+  return {
+    duration: speed * 0.6,
+    easing: "easeOutCubic" as const,
+    delay: ({ type, mode, dataIndex, chart }: ScriptableContext<ChartType> & { mode?: string }) => (
+      type === "data" && mode === "default"
+        ? (speed * 0.4 * dataIndex) / Math.max(chart.data.labels?.length ?? 1, 1)
+        : 0
+    ),
+  };
 }
 
 
@@ -125,7 +132,10 @@ function baseOptions<T extends ChartType = "line">(
   return {
     responsive: true,
     maintainAspectRatio: false,
-    animation: { duration: chartSpeed() },
+    animation: drawing(),
+    // Points only rise and fall: sliding sideways too, a line folds over
+    // itself when a period with fewer days is picked.
+    animations: { x: { duration: 0, delay: 0 } },
     interaction: {
       // Index mode means a hover anywhere on the X axis lights up
       // every dataset at that index. Better for trend charts than

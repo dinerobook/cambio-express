@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from "react";
 
+import { useDrawnShares, useSeen } from "../lib/chartMotion";
 import { fmtMoney } from "../lib/formatters";
 import styles from "./RingChart.module.css";
 
@@ -51,18 +52,28 @@ export function RingChart({ parts, label, caption }: {
 }) {
   const [over, setOver] = useState<string | null>(null);
   const total = parts.reduce((sum, p) => sum + p.value, 0);
-  const arcs = parts.reduce<(RingPart & { from: number; to: number })[]>((done, p) => {
-    const from = done.at(-1)?.to ?? 0;
-    return [...done, { ...p, from, to: from + p.value / total }];
-  }, []);
+  const [box, seen] = useSeen<HTMLDivElement>();
+  const shares = useDrawnShares(
+    Object.fromEntries(parts.map((p) => [`${p.series}:${p.label}`, p.value / total])), seen,
+  );
+  // In the order of the colours, "Other" last, so a part that leaves
+  // when the period changes closes up where it was.
+  const arcs = Object.entries(shares)
+    .map(([key, share]) => ({ series: Number(key[0]), label: key.slice(2), share }))
+    .filter((a) => a.share > 0)
+    .sort((a, b) => (a.series || 9) - (b.series || 9))
+    .reduce<{ series: number; label: string; from: number; to: number }[]>((done, a) => {
+      const from = done.at(-1)?.to ?? 0;
+      return [...done, { ...a, from, to: from + a.share }];
+    }, []);
   const lit = parts.find((p) => p.label === over);
-  const hover = (p: RingPart) => ({
+  const hover = (p: { label: string }) => ({
     onPointerEnter: (e: PointerEvent) => { if (e.pointerType === "mouse") setOver(p.label); },
     onPointerLeave: () => setOver(null),
   });
   return (
     <div className={styles.chart}>
-      <div className={styles.ring}>
+      <div ref={box} className={styles.ring}>
         <svg viewBox="0 0 232 174" role="img" aria-label={label}>
           <g className={styles.sides}>
             {Array.from({ length: DEPTH }, (_, n) => DEPTH - n).map((drop) => arcs.map((a) => (
